@@ -300,7 +300,14 @@ function audit() {
         await check('4 where from');
         const cb = page.locator('.mlo-section input[type=checkbox]'); if (await cb.count()) await cb.check();
         await page.getByRole('button', { name: /^Import \d+/ }).click(); await page.locator('h2', { hasText: 'Imported' }).waitFor();
+        // D96: the dialog counts the import's people first, then shows the groups.
+        await page.getByRole('button', { name: 'Not now' }).waitFor({ timeout: 15000 });
         await check('5 done, permission dialog');
+        if (await page.getByRole('button', { name: 'Pick who' }).count()) { await page.getByRole('button', { name: 'Pick who' }).click(); await check('5 pick who'); }
+        if (await page.getByRole('button', { name: /^Allow for/ }).count()) {
+          await page.getByRole('button', { name: /^Allow for/ }).click();
+          if (await page.getByRole('button', { name: 'Go back' }).count()) { await check('5 confirm'); await page.getByRole('button', { name: 'Go back' }).click(); }
+        }
         // D93: "Not now" closes the permission dialog.
         await page.getByRole('button', { name: 'Not now' }).click();
         await check('5 done');

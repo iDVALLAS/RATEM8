@@ -132,6 +132,10 @@ export interface ContactStore {
   /** D73: each tag in a book (or every book, owner undefined) with how many people have it, most used first. */
   tagCounts(ownerUserId: string | undefined, kind?: "contact" | "agent"): Promise<TagCount[]>;
   addConsent(e: ConsentEntry): Promise<void>;
+  /** D96: many entries in one go (written in batches of CONSENT_BATCH rows per query). */
+  addConsents(es: readonly ConsentEntry[]): Promise<void>;
+  /** D96: many people saved in one go (batches of PUT_BATCH per query), for a change to a whole import. */
+  putMany(cs: readonly Contact[]): Promise<void>;
   consents(contactId: string): Promise<ConsentEntry[]>;
   consentsFor(contactIds: string[]): Promise<ConsentEntry[]>;
   /** D75: `keepConsents` leaves the consent log as it is (append-only; an undone import never erases a record). */
@@ -171,6 +175,10 @@ export const LIST_PAGE_MAX = 500;
 export const BOOK_CAP = 25_000;
 /** D87.2: the most people a page's picker lists (cards, videos, voicemail); past it the page says so. */
 export const PICKER_CAP = 5_000;
+/** D96: consent rows one query writes (10 values each, well under Postgres's limit). */
+export const CONSENT_BATCH = 500;
+/** D96: people one query saves (11 values each). */
+export const PUT_BATCH = 200;
 
 export class MemoryContactStore implements ContactStore {
   readonly kind = "memory";
@@ -251,6 +259,12 @@ export class MemoryContactStore implements ContactStore {
   }
   async addConsent(e: ConsentEntry) {
     this.log.push({ ...e });
+  }
+  async addConsents(es: readonly ConsentEntry[]) {
+    for (const e of es) this.log.push({ ...e });
+  }
+  async putMany(cs: readonly Contact[]) {
+    for (const c of cs) this.rows.set(c.id, structuredClone(c));
   }
   async consents(id: string) {
     return this.log.filter((e) => e.contactId === id);
@@ -336,13 +350,27 @@ export class NeonContactStore implements ContactStore {
     return r.map(toContact);
   }
   async put(c: Contact) {
+    await this.putMany([c]);
+  }
+  /** D96: one upsert per PUT_BATCH people (the same columns and conflict rule `put` always used). */
+  async putMany(cs: readonly Contact[]) {
+    if (!cs.length) return;
     await this.init();
-    const search = [c.firstName, c.lastName, c.email, c.phone, c.city, c.agent?.brokerage, ...c.tags].filter(Boolean).join(" ").toLowerCase();
-    await this.q(
-      `INSERT INTO cc_contacts (id, owner_user_id, kind, relationship, state, phone, email, sort_name, search, body, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    for (let i = 0; i < cs.length; i += PUT_BATCH) {
+      const part = cs.slice(i, i + PUT_BATCH);
+      const params: unknown[] = [];
+      const rows = part.map((c) => {
+        const search = [c.firstName, c.lastName, c.email, c.phone, c.city, c.agent?.brokerage, ...c.tags].filter(Boolean).join(" ").toLowerCase();
+        params.push(c.id, c.ownerUserId, c.kind, c.relationship, c.state, c.phone, c.email, `${c.lastName} ${c.firstName}`.toLowerCase(), search, JSON.stringify(c), c.updatedAt);
+        const b = params.length - 11;
+        return `(${Array.from({ length: 11 }, (_, j) => `$${b + j + 1}`).join(",")})`;
+      });
+      await this.q(
+        `INSERT INTO cc_contacts (id, owner_user_id, kind, relationship, state, phone, email, sort_name, search, body, updated_at) VALUES ${rows.join(",")}
        ON CONFLICT (id) DO UPDATE SET relationship = EXCLUDED.relationship, state = EXCLUDED.state, phone = EXCLUDED.phone, email = EXCLUDED.email, sort_name = EXCLUDED.sort_name, search = EXCLUDED.search, body = EXCLUDED.body, updated_at = EXCLUDED.updated_at`,
-      [c.id, c.ownerUserId, c.kind, c.relationship, c.state, c.phone, c.email, `${c.lastName} ${c.firstName}`.toLowerCase(), search, JSON.stringify(c), c.updatedAt],
-    );
+        params,
+      );
+    }
   }
   async get(id: string) {
     await this.init();
@@ -403,6 +431,21 @@ export class NeonContactStore implements ContactStore {
   async addConsent(e: ConsentEntry) {
     await this.init();
     await this.q(`INSERT INTO cc_consents (contact_id, channel, purpose, granted, evidence, proof, at, actor, import_id, merged_from) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [e.contactId, e.channel, e.purpose, e.granted, e.evidence, e.proof, e.at, e.actor, e.importId ?? null, e.mergedFrom ?? null]);
+  }
+  /** D96: one INSERT per CONSENT_BATCH entries. The log stays append-only. */
+  async addConsents(es: readonly ConsentEntry[]) {
+    if (!es.length) return;
+    await this.init();
+    for (let i = 0; i < es.length; i += CONSENT_BATCH) {
+      const part = es.slice(i, i + CONSENT_BATCH);
+      const params: unknown[] = [];
+      const rows = part.map((e) => {
+        params.push(e.contactId, e.channel, e.purpose, e.granted, e.evidence, e.proof, e.at, e.actor, e.importId ?? null, e.mergedFrom ?? null);
+        const b = params.length - 10;
+        return `(${Array.from({ length: 10 }, (_, j) => `$${b + j + 1}`).join(",")})`;
+      });
+      await this.q(`INSERT INTO cc_consents (contact_id, channel, purpose, granted, evidence, proof, at, actor, import_id, merged_from) VALUES ${rows.join(",")}`, params);
+    }
   }
   async consents(id: string) {
     return this.consentsFor([id]);

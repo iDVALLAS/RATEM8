@@ -373,7 +373,18 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     removes; SSN/DOB/account and protected labels refused). A loan edit keeps the subject property and application date. Needs a look with more
     than 10 (`BULK_AT`): a 44px box per row, "Select all N", "Select all like this" (field + reason code), and a sticky `.cc-bulkbar` with Skip N
     (same as one Skip: blank, kept in notes as written), Use the suggested fix (device's `localSuggestion`) and Fix these with M8 (Fix all on the
-    picked ones). Record permission "Consent for all" / left-out tagging (owner's part 3) is on hold for the owner's decision.
+    picked ones).
+    D96 permission in the pop-up (owner 2026-11-30, "A with C"; `lib/contacts/import-consent.ts` pure, `previewImportConsent`/`recordImportConsent`
+    in `lib/contacts/bulk-consent.ts`, `app/mlo/contacts/import/PermissionDialog.tsx`, copy `ic.done.dialog`): after a client import the dialog
+    counts the import's people on the server, then "N past clients" (ticked, proof line "Consent in our loan application", recorded as `written`)
+    and "Include the other N too" (unticked, `attested`, the LO's word), "Select all N", "Pick who" (search, `PICKER_CAP` per group, 300 drawn
+    at a time); "Consent for all" (mixed via `indeterminate` + `aria-checked`) over text/call × service/marketing; recorded or AI-voice calls
+    (`ai_call`) never part of all, own box off, past clients only. Allow → in-dialog confirm → `allowImportConsentAction.bind(null, importId)`
+    (zod; counts redone on the server; an unticked id outside the import refuses all; assistants can only tag). Left out and unchanged:
+    agents, a phone stop, on hold/previous employer, do-not-call. A pair already granted isn't rewritten (signed replaces "your word").
+    Entries carry `importId`, so undo takes them back (`takeBackYes` reads `written` too); D87.3 counts a `written` import yes and refreshes
+    existing lead events. The not-allowed rest get the removable tag "Check permission" (`?tag=…&import=…`). Batched: `addConsents`
+    (`CONSENT_BATCH` 500) and `putMany` (`PUT_BATCH` 200) on both stores. Not now changes nothing; "More ways" keeps the Record permission page.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -482,7 +493,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1267 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1283 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

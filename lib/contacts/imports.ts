@@ -320,7 +320,8 @@ async function takeBackYes(contactId: string, log: ConsentEntry[], run: ImportRu
   for (const channel of CHANNELS) {
     for (const purpose of PURPOSES) {
       const last = liveEntries(log).filter((e) => e.channel === channel && e.purpose === purpose).sort((a, b) => a.at.localeCompare(b.at)).pop();
-      if (!last || last.importId !== run.id || !last.granted || last.evidence !== "attested" || isUndoneYes(last)) continue;
+      // D96: the pop-up after an import records signed consent ("written") with the import's id too.
+      if (!last || last.importId !== run.id || !last.granted || (last.evidence !== "attested" && last.evidence !== "written") || isUndoneYes(last)) continue;
       await contactStore().addConsent({ contactId, channel, purpose, granted: false, evidence: "attested", proof: `import undone: ${run.files.join(", ")}`.slice(0, 200), at, actor: actor.email, importId: run.id });
     }
   }

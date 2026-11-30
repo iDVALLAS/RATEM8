@@ -18,6 +18,7 @@ import { importIssueText } from "@/lib/contacts/issues";
 import { onContactReply } from "@/lib/campaigns/service";
 import { contactStore } from "@/lib/contacts/store";
 import { UNLOCK_ATTESTATION } from "@/lib/contacts/attestation";
+import { previewImportConsent, recordImportConsent, type ImportConsentPreview, type ImportConsentResult } from "@/lib/contacts/bulk-consent";
 import { CHANNELS, EVIDENCE, PROVENANCE, PURPOSES } from "@/lib/contacts/store";
 import { bulkTags, deleteTag, MAX_BULK_IDS, mergeTag, renameTag, setContactTags } from "@/lib/contacts/tagging";
 import { bulkAssign, bulkCsv, bulkDelete, bulkEnroll } from "@/lib/contacts/bulk";
@@ -169,6 +170,26 @@ export async function undoImportAction(id: string, fd: FormData): Promise<void> 
   const pid = ImportId.safeParse(id);
   const r = pid.success ? await undoImport(actor, pid.data) : ({ ok: false, error: "gone" } as const);
   redirect(historyPage(r.ok ? { ok: true, lines: h.undone(r.result, r.done) } : { ok: false, lines: [h.refused[r.error]] }));
+}
+
+/** D96: the permission pop-up's two groups and who's left out, read on the server (saves nothing). */
+export async function importConsentPreviewAction(id: string): Promise<ImportConsentPreview> {
+  const actor = await currentUser();
+  const pid = ImportId.safeParse(id);
+  if (!actor || !pid.success) return { ok: false, error: "gone" };
+  return previewImportConsent(actor, pid.data);
+}
+
+const ConsentKinds = z.object({ text: z.boolean(), call: z.boolean(), service: z.boolean(), marketing: z.boolean(), aiCall: z.boolean() });
+const AllowInput = z.object({ past: z.boolean(), others: z.boolean(), unticked: z.array(z.string().max(60)).max(25_000), kinds: ConsentKinds, proof: z.string().max(400) });
+
+/** D96: Allow in the permission pop-up (bound: `allowImportConsentAction.bind(null, importId)`). The server works out every count again. */
+export async function allowImportConsentAction(id: string, input: unknown): Promise<ImportConsentResult> {
+  const actor = await currentUser();
+  const pid = ImportId.safeParse(id);
+  const parsed = AllowInput.safeParse(input);
+  if (!actor || !pid.success || !parsed.success) return { ok: false, error: contactsImportCopy.done.dialog.failed };
+  return recordImportConsent(actor, pid.data, parsed.data);
 }
 
 /** D75: the skipped rows of a past import (the history page's download). */

@@ -8531,3 +8531,119 @@ CSV header gains "Subject property"), `CLAUDE.md` (§1 D95, §3.4 count).
 - **Next up:** part 3 (Record permission "Consent for all" and flagging people left out) once the owner decides how
   consent after import should work; subject-property state and city in Lists (D78/D80 `ListRule`); promote on the
   owner's word.
+
+## D96 — Permission recorded in the pop-up after an import ("A with C") (2026-11-30)
+
+Owner's word: the D93 pop-up ("Did these contacts agree to be contacted?" → a separate Record permission page with
+permission types, "how they gave it", "where the proof is" and two confirmations: 7–9 taps plus typing, past clients only)
+was too slow. Shown options, he chose **"A with C"**: record it right in the pop-up, past clients pre-picked.
+
+What the loan officer sees (`app/mlo/contacts/import/PermissionDialog.tsx`, copy `ic.done.dialog`):
+- After a client import the dialog opens, says "Counting the people in this import…" (skeleton bars, no spinner) while
+  the server reads the import, then: **"Record permission for these people?"**
+  - "N past clients", ticked, with "Where their permission is" filled in as "Consent in our loan application" (editable).
+  - "Include the other N people too", unticked: "Recorded as your word that they agreed. Texts about their loan can go;
+    texts with offers still need their written permission."
+  - "Select all N" (both groups) and "Pick who": a search box and a scrolling list of everyone (past clients marked),
+    300 drawn at a time ("Show N more"), at most `PICKER_CAP` (5,000) per group from the server with a note past that.
+    Unticking someone makes the group box mixed; ticking someone in an unticked group turns it on with only them.
+  - "What they agreed to": **Consent for all** over Texts from me, Calls from me, About their loan or account, Offers and
+    check-ins (all ticked; mixed shows via `indeterminate` plus `aria-checked="mixed"`). **Recorded or AI-voice calls
+    (voicemail drops and M8)** is its own box, unticked, never ticked by Consent for all: "Needs their written
+    permission that covers a recorded or AI voice. Recorded for past clients only."
+  - "Left out, not changed: 1 person asked to stop · 3 on hold or from a previous employer's list · 2 on a do-not-call
+    list · 1 agent" (only the parts that apply).
+  - **Allow for N people** → a confirm step in the dialog (never `window.confirm`): "Allow texts and calls for N people?
+    Recorded as your word that each person agreed. Anyone who asked to stop, anyone on do-not-call and lists from a
+    previous employer stay blocked." plus "The M people you leave out get the tag “Check permission”…", with **Allow** and
+    **Go back**. Then "Recording permission for N people…" and the done state: "Allowed for N people…", what was left
+    out, "M people tagged Check permission" with **See who's tagged** (`/mlo/contacts?tag=Check permission&import=…`),
+    Close. **Not now** closes and changes nothing. **More ways** (a fold) keeps "Record permission page" and "Go through
+    them one by one".
+  - Native `<dialog>` with `showModal` (focus stays inside), Esc closes (not while recording), focus returns to the
+    done screen's heading. Phones: a full-height sheet, buttons full width, no horizontal scroll; 44px targets.
+- An assistant sees the groups and "Only the loan officer can record permission. You can tag these people Check
+  permission so they can." with one button, "Tag N people Check permission" (no yes is recorded).
+
+How it's recorded (`lib/contacts/import-consent.ts` pure rules; `previewImportConsent` / `recordImportConsent` in
+`lib/contacts/bulk-consent.ts`; `importConsentPreviewAction` and `allowImportConsentAction` in
+`app/mlo/contacts/actions.ts`, the second called bound as `allowImportConsentAction.bind(null, importId)`):
+- The same consent ledger and channel/purpose pairs as the Record permission page: text and call × service and
+  marketing, plus `ai_call` only when its box is ticked and only for past clients. Past clients: evidence `written`
+  (the page's "Signed" option) with the proof line; the others: `attested` (the LO's word, "Your word (from an import)")
+  with "The loan officer's word that they agreed". Each proof ends "(recorded by <email> after import, <date>)"; the
+  actor and time are on every entry; every entry carries the import's id.
+- The server reads the import itself (`getImport` → the run must be in the viewer's book; `byImport` up to `BOOK_CAP`,
+  each person `canSee`; assistants act in their officer's book), sorts it and works out every count again. The browser
+  sends only the two group switches, the ids it unticked, the boxes and the proof (zod). An unticked id that isn't one
+  of this import's people refuses the whole request before anything changes.
+- Left out and never changed: agents (kind or relationship), anyone on hold or from a previous employer's list
+  (`locked`, `provenance: prior_employer`), anyone whose latest answer on texts, calls or AI calls is a stop (a stop on
+  one is a stop on all three, as in the gate), anyone on a do-not-call list.
+- A pair already granted isn't written again; signed consent does replace a yes on the LO's word. Running Allow twice
+  adds nothing ("N people already had it on file").
+- Written in batches: new `addConsents` (one INSERT per `CONSENT_BATCH` 500 rows) and `putMany` (one upsert per
+  `PUT_BATCH` 200 people; `put` now uses it) on both stores. Consent logs are read 500 ids at a time.
+- "Check permission" goes on exactly the people who could have been allowed and weren't (the others when not included,
+  plus anyone unticked); never on the left-out people; a person already at the tag limit is counted, not tagged. A
+  "when I add this tag" campaign hears about it (`onTagsAdded`), like any bulk tag.
+- Audit: `consent.import_grant` (or `contacts.tags.add` for an assistant) with counts only.
+- Undo (D75): the entries carry the import's id, so they don't make a person "touched": undo deletes the untouched
+  people it created (their consent log stays, append-only) and `takeBackYes` now takes back the import's `written` yes as
+  well as its `attested` one for people kept or already in the book.
+- D87.3: `importedLeadCallable` counts a `written` import yes as well as `attested`, and Allow re-reads "you can call" for
+  imported leads whose lead event already exists (otherwise the event is made later with the yes in place).
+
+Files: new `lib/contacts/import-consent.ts`, `lib/contacts/d96.test.ts`; changed `lib/contacts/{bulk-consent,store,
+imports}.ts`, `lib/leads/backfill.ts`, `lib/content/contacts-import.ts` (the dialog's words; the done screen's undo note
+says pop-up permission is taken back), `app/mlo/contacts/actions.ts`, `app/mlo/contacts/import/PermissionDialog.tsx`,
+`app/mlo/cc-shell.css` (`.im-perm*`), `scripts/qa/{text-fit,buttons}.mjs` (wait for the counted dialog, then audit Pick
+who and the confirm step), `CLAUDE.md` (§1 D96 replaces D95's "on hold" sentence, §3.4 count).
+- **Tests:** `lib/contacts/d96.test.ts` (16): Consent for all states and that `ai_call` is never ticked by it; the pairs
+  per group; sorting and left-out counts (agents, holds, previous employer, stops incl. a later yes and an email-only
+  stop, do-not-call); selection and group states; no rewrite over an existing yes; batching helper and search; server
+  counts by group (another LO gets "gone"); "Not now"/preview changes nothing; Allow records `written` with the proof and
+  the import id, the gate allows a marketing text for a past client, the tag lands on exactly the not-allowed people and
+  never on the agent, stop or do-not-call person; including the others records `attested` (the gate still refuses a
+  marketing text on that alone) and AI-voice only for past clients; a second Allow adds nothing; server re-checks (another
+  book's id, another LO, nothing picked, no channel, short proof, assistant tag-only); undo deletes the untouched and
+  takes back a kept person's yes; an existing person the import touched gets the signed yes taken back; a D87.3 lead event
+  turns "you can call"; 1,200 people written in ≤500-row consent batches and ≤200-person tag batches; the Neon SQL is one
+  multi-row statement per batch. Suite: 1283 passed (was 1267), 83 skipped (live keys).
+- **Verified:** `npm run verify` passes (lint with no new warnings, check:copy, check:identity, check:licensing, 1283
+  tests, build, check:bundle). Fresh production server (`CC_DEV_LOGIN=1 … PORT=3100 npm start`) walk-through with made-up
+  files of 35 rows (24 past clients, 5 leads, 4 sphere, 1 past client whose file says SMS opt-out, 1 agent): the dialog
+  read "24 past clients", "Include the other 9 people too", "Select all 33", "Allow for 24 people", "Left out, not
+  changed: 1 person asked to stop · 1 agent"; Consent for all ticked, AI-voice unticked; unticking Offers made Consent
+  for all mixed (`indeterminate`, `aria-checked="mixed"`) and clicking it ticked all four but not AI-voice; Pick who
+  listed 33, search "ann" narrowed it; unticking two made the group mixed and the button "Allow for 22 people"; the
+  confirm read "Allow texts and calls for 22 people? Recorded as your word…" and "The 11 people you leave out get the
+  tag…"; done: "Allowed for 22 people", "11 people tagged Check permission"; Esc closed and focus went back to the done
+  heading. See who's tagged listed 11 (the two unticked past clients and the 9 others; not the allowed, not the stop, not
+  the agent). An allowed past client's Permission tab showed "Signed or written permission" on texts and calls for both
+  purposes, AI-voice and email "Nothing on file". Undo from Import history: "34 people removed… 1 person kept: they asked
+  not to be contacted"; the allowed person's page is gone (404); the kept stop has no yes. No page errors, no console
+  errors, nothing wider than the screen, every dialog control 44px or more.
+- **QA:** `text-fit.mjs` on a fresh server (locked server on 3101): 151 pages, 3,146 views (the import steps now include
+  the counted dialog, Pick who and the confirm step at every width and theme), FINDINGS none. `buttons.mjs` 544 views
+  (76 pages × 390/1280 × Night/Paper, incl. the dialog, Pick who and the confirm), PROBLEMS none. `hydration.mjs` 240
+  slow-stream + 240 busy-server loads, React #418 / hydration errors 0, PROBLEMS none. (The last CSS line, done-state
+  buttons full width on phones, landed after these three; it was checked by the walk-through screenshots.)
+  Screenshots (390 and 1280, Night and Paper) in the session scratchpad `d96/`: the dialog, Pick who (searching),
+  the confirm step, the done state, and a contact's Permission tab after Allow.
+- **Decisions (owner chose A with C on 2026-11-30); details the owner can change:** (a) Past clients are recorded as
+  signed consent (`written`) with the proof line, so marketing texts can go to them; the others as the loan officer's
+  word (`attested`), which the gate accepts for texts about their loan and hand-dialed calls but not for marketing texts
+  or AI calls. (b) Recorded or AI-voice calls apply to past clients only, and ticking the box stands in for the Record
+  permission page's separate "covers an AI voice" confirmation. (c) People on a do-not-call list are left out (the
+  confirm text promises they stay blocked; on the Record permission page signed consent would let a past client on a
+  list through). (d) "Check permission" goes only on people who could have been allowed; people left out (stop, hold,
+  do-not-call, agents) aren't tagged. (e) An assistant can tag but not allow. (f) The proof line needs 12+ characters,
+  as on the page. (g) Pick who draws 300 at a time; the server sends up to 5,000 names per group.
+- **Known issues:** (1) For someone who was already in the book with their own yes, an Allow that upgrades a yes on
+  the LO's word to signed, then an undo, leaves "nothing on file" rather than the earlier yes (the same rule D75 uses for
+  an import's own yes). (2) A lead event that was already "you can call" isn't re-read after an undo takes the yes back
+  (pre-existing D87.3 behaviour; created people are deleted with their events). (3) The take-back for a kept, messaged
+  person was tested in unit tests only (no texting provider in QA). (4) A held (previous employer) import in the browser
+  wasn't walked; unit tests cover it.
+- **Next up:** subject-property state and city in Lists (D78/D80 `ListRule`); promote on the owner's word.

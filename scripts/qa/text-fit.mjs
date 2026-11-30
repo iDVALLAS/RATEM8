@@ -459,7 +459,19 @@ if (!ONLY.length || ONLY.includes('import steps')) {
     // D93: Import, then the permission dialog and the done screen.
     const cb = p.locator('.mlo-section input[type=checkbox]'); if (await cb.count()) await cb.check();
     await p.getByRole('button', { name: /^Import \d+ (people|person)/ }).click(); await p.getByRole('dialog').waitFor();
+    // D96: once its groups are counted, the dialog, Pick who and the confirm step.
+    const dlg = p.getByRole('dialog');
+    await dlg.getByRole('button', { name: 'Not now' }).waitFor({ timeout: 15000 });
     await auditHere(p, L('5 permission dialog'), w);
+    if (await dlg.getByRole('button', { name: 'Pick who' }).count()) {
+      await dlg.getByRole('button', { name: 'Pick who' }).click();
+      await auditHere(p, L('5 pick who'), w);
+    }
+    const allowBtn = dlg.getByRole('button', { name: /^Allow for/ });
+    if (await allowBtn.count()) {
+      await allowBtn.click();
+      if (await dlg.getByRole('button', { name: 'Go back' }).count()) { await auditHere(p, L('5 confirm'), w); await dlg.getByRole('button', { name: 'Go back' }).click(); }
+    }
     await p.keyboard.press('Escape');
     await auditHere(p, L('5 done'), w);
   });

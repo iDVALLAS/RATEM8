@@ -91,6 +91,9 @@ const IMPORT_PROOF = /^opt-in column in /;
  * yes or reset after a new phone at or after it. A yes from anywhere else (a
  * later delivery, a recorded form, a later import, a merged record's copy)
  * isn't the import's and doesn't count. Pure.
+ * D96: the pop-up after an import records its yes with the import's id too:
+ * on the loan officer's word ("attested") or, for past clients, as signed
+ * consent ("written"); either counts as the import's.
  */
 export function importedLeadCallable(c: BackfillContact, entries: readonly BackfillEntry[]): boolean {
   const own = entries.filter((e) => e.contactId === c.id && !e.mergedFrom);
@@ -98,7 +101,7 @@ export function importedLeadCallable(c: BackfillContact, entries: readonly Backf
   return own.some(
     (y) =>
       y.granted &&
-      y.evidence === "attested" &&
+      (y.evidence === "attested" || y.evidence === "written") &&
       y.purpose === "marketing" &&
       (y.channel === "text" || y.channel === "call") &&
       ofThisImport(y) &&
