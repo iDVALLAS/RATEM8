@@ -30,6 +30,10 @@ import { canSee } from "./service";
 import { changedFields, checkEdit, checkLoanEdit, type EditField, type EditInput, type LoanEditInput } from "./editing";
 import { mergeConsent, mergeFields, nameOf, type PairOutcome } from "./merge";
 import { lastFour } from "./normalize";
+import { anyLoan, type LoanDetails } from "./loan";
+import { PROTECTED_HEADER, SENSITIVE_HEADER } from "./mapping";
+import { ADD_KINDS, cleanAddress, cleanLabel, detailIssue, MAX_DETAIL_VALUE, MAX_PROPERTIES, mergeDetails, mergeProperties, type Address, type CustomDetail, type PropertyKind } from "./property";
+import { contactPropertyCopy as pp } from "@/lib/content/contact-property";
 import { CHANNELS, contactStore, liveEntries, PROVENANCE, PURPOSES, type Channel, type ConsentEntry, type Contact, type Provenance } from "./store";
 
 const PHONE: Channel[] = ["call", "ai_call", "text"];
@@ -156,10 +160,104 @@ export async function updateLoan(actor: User, id: string, input: LoanEditInput, 
   if (c.kind === "agent") return { ok: false, errors: [lc.loan.errors.agent] };
   const chk = checkLoanEdit(input);
   if (!chk.ok) return { ok: false, errors: Object.values(chk.errors).filter((x): x is string => !!x) };
-  if (JSON.stringify(chk.loan) === JSON.stringify(c.loan ?? null)) return { ok: true, changed: false };
+  // D95: the form doesn't show the subject property or the application date, so they're kept as they are.
+  const keep = { ...(c.loan?.appliedOn ? { appliedOn: c.loan.appliedOn } : {}), ...(c.loan?.subject ? { subject: c.loan.subject } : {}) };
+  const loan = chk.loan || Object.keys(keep).length ? { ...(chk.loan ?? { closedOn: null, amount: null, noteRate: null }), ...keep } : null;
+  if (JSON.stringify(loan) === JSON.stringify(c.loan ?? null)) return { ok: true, changed: false };
   const at = now.toISOString();
-  await store.put({ ...c, loan: chk.loan, updatedAt: at });
+  await store.put({ ...c, loan, updatedAt: at });
   await audit(actor, at, "contact.loan", { contactId: c.id, ...(c.ownerUserId !== actor.id ? { book: c.ownerUserId } : {}) });
+  return { ok: true, changed: true };
+}
+
+// ---- D95: the subject property, other properties and the loan officer's own fields ----
+
+type Saved = { ok: true; changed: boolean } | { ok: false; errors: string[] };
+const addressErrors = (bad: string[]) => bad.map((b) => (b === "state" ? pp.errors.state : pp.errors.zip));
+
+/** The subject property on their loan (Loan & agent). All blank clears it. Never the mailing address. */
+export async function updateSubject(actor: User, id: string, input: Partial<Record<keyof Address, string>>, now = new Date()): Promise<Saved> {
+  const store = contactStore();
+  const c = await store.get(id);
+  if (!c || !canSee(actor, c)) return { ok: false, errors: [cp.errors.gone] };
+  if (c.kind === "agent") return { ok: false, errors: [lc.loan.errors.agent] };
+  const read = cleanAddress(input);
+  if (read.bad.length) return { ok: false, errors: addressErrors(read.bad) };
+  const base: LoanDetails = { ...(c.loan ?? { closedOn: null, amount: null, noteRate: null }) };
+  delete base.subject;
+  const next: LoanDetails = read.address ? { ...base, subject: read.address } : base;
+  const loan = anyLoan(next) ? next : null;
+  if (JSON.stringify(loan) === JSON.stringify(c.loan ?? null)) return { ok: true, changed: false };
+  const at = now.toISOString();
+  await store.put({ ...c, loan, updatedAt: at });
+  await audit(actor, at, "contact.subject", { contactId: c.id });
+  return { ok: true, changed: true };
+}
+
+/** Another property they own or owned (an investment, a second home, one they sold). */
+export async function addProperty(actor: User, id: string, input: Partial<Record<keyof Address | "kind", string>>, now = new Date()): Promise<Saved> {
+  const store = contactStore();
+  const c = await store.get(id);
+  if (!c || !canSee(actor, c)) return { ok: false, errors: [cp.errors.gone] };
+  const kind = (ADD_KINDS as readonly string[]).includes(input.kind ?? "") ? (input.kind as PropertyKind) : null;
+  if (!kind) return { ok: false, errors: [pp.errors.kind] };
+  const read = cleanAddress(input);
+  if (read.bad.length) return { ok: false, errors: addressErrors(read.bad) };
+  if (!read.address) return { ok: false, errors: [pp.errors.empty] };
+  if ((c.properties ?? []).length >= MAX_PROPERTIES) return { ok: false, errors: [pp.errors.full(MAX_PROPERTIES)] };
+  const properties = mergeProperties(c.properties, [{ ...read.address, kind, id: `p_${randomBytes(6).toString("base64url")}` }]);
+  if (properties.length === (c.properties ?? []).length) return { ok: true, changed: false };
+  const at = now.toISOString();
+  await store.put({ ...c, properties, updatedAt: at });
+  await audit(actor, at, "contact.property", { contactId: c.id, added: true });
+  return { ok: true, changed: true };
+}
+
+export async function removeProperty(actor: User, id: string, propertyId: string, now = new Date()): Promise<Saved> {
+  const store = contactStore();
+  const c = await store.get(id);
+  if (!c || !canSee(actor, c)) return { ok: false, errors: [cp.errors.gone] };
+  const properties = (c.properties ?? []).filter((p) => p.id !== propertyId);
+  if (properties.length === (c.properties ?? []).length) return { ok: true, changed: false };
+  const at = now.toISOString();
+  await store.put({ ...c, properties, updatedAt: at });
+  await audit(actor, at, "contact.property", { contactId: c.id, added: false });
+  return { ok: true, changed: true };
+}
+
+/**
+ * Their own fields, as edited on Details: each label's new value (blank
+ * removes it), plus one new label and value. Never private data or a
+ * protected trait. Information only.
+ */
+export async function updateDetails(actor: User, id: string, input: { values: (string | undefined)[]; label?: string; value?: string }, now = new Date()): Promise<Saved> {
+  const store = contactStore();
+  const c = await store.get(id);
+  if (!c || !canSee(actor, c)) return { ok: false, errors: [cp.errors.gone] };
+  const refuse = { sensitive: SENSITIVE_HEADER, protectedTrait: PROTECTED_HEADER };
+  const cur = c.details ?? [];
+  const errors: string[] = [];
+  const kept: CustomDetail[] = [];
+  cur.forEach((d, i) => {
+    const v = (input.values[i] ?? d.value).trim();
+    if (!v) return;
+    const issue = detailIssue(d.label, v, refuse);
+    if (issue) errors.push(pp.errors[issue]);
+    else kept.push({ label: d.label, value: v.slice(0, MAX_DETAIL_VALUE) });
+  });
+  const label = cleanLabel(input.label ?? "");
+  const value = (input.value ?? "").trim();
+  let details = kept;
+  if (label || value) {
+    const issue = !value ? "value" : detailIssue(label, value, refuse);
+    if (issue) errors.push(issue === "value" && !value ? pp.errors.noValue : pp.errors[issue]);
+    else details = mergeDetails(kept, [{ label, value }], true);
+  }
+  if (errors.length) return { ok: false, errors: [...new Set(errors)] };
+  if (JSON.stringify(details) === JSON.stringify(cur)) return { ok: true, changed: false };
+  const at = now.toISOString();
+  await store.put({ ...c, details, updatedAt: at });
+  await audit(actor, at, "contact.details", { contactId: c.id, count: details.length });
   return { ok: true, changed: true };
 }
 

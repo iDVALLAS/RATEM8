@@ -9,6 +9,7 @@
 import { cleanEmail, cleanState, dateProblem, emailProblem, isoDate, isPlaceholder, isPlaceholderEmail, isPlaceholderPhone, phoneProblem, splitName, stateFromZip, toE164, type DateOrder, type NameOrder } from "./normalize";
 import { AGENT_TAG, MAX_TAG, MAX_TAGS, mergeTags, splitTags, withExtraTags } from "./tags";
 import type { Csv } from "./csv";
+import { cleanAddress, isSubjectHeader, mergeAddress, MAX_DETAIL_VALUE, cleanLabel, type Address, type CustomDetail } from "./property";
 import { anyLoan, readLender, readMargin, readOccupancy, readProgram, readPropertyType, readPurpose, readRateType, readTerm, type LoanDetails } from "./loan";
 
 export type ImportKind = "contacts" | "agents";
@@ -24,6 +25,11 @@ export const CONTACT_FIELDS = {
   city: "City",
   state: "State",
   zip: "ZIP",
+  // D95: the home the loan was on, kept on the loan apart from where they live (information only).
+  subjectStreet: "Subject property street",
+  subjectCity: "Subject property city",
+  subjectState: "Subject property state",
+  subjectZip: "Subject property ZIP",
   relationship: "Relationship (past client, lead…)",
   // D74: where a lead came from, and who sent them.
   leadSource: "Lead source",
@@ -110,6 +116,8 @@ const CO_WORD = "co[\\s_.-]?borrower|\\bspouse|\\bborrower ?(?:2|two|#2)\\b|\\b(
 /** D69: a second borrower's details never fill the person's own name, phone or email (D93: they go to the co-borrower). */
 export const CO_BORROWER = new RegExp(CO_WORD, "i");
 const PERSON_FIELDS = new Set<Field>(["firstName", "lastName", "fullName", "email", "phone", "phone2"]);
+/** D95: the mailing address. A subject-property column ("Subject Property State") never feeds it. */
+export const MAILING_FIELDS = new Set<Field>(["street", "city", "state", "zip"]);
 export const CO_FIELDS = ["coFirstName", "coLastName", "coFullName", "coPhone", "coEmail"] as const;
 /** D93: a co-borrower on the borrower's contact. Information only: the send gate never reads it. */
 export type CoBorrower = { firstName: string; lastName: string; phone: string | null; email: string | null };
@@ -133,6 +141,11 @@ const SYNONYMS: [Field, RegExp][] = [
   ["coEmail", new RegExp(`(${CO_WORD}).*e-?mail|e-?mail.*(${CO_WORD})`)],
   ["coPhone", new RegExp(`(${CO_WORD}).*(phone|mobile|cell|tel)|(phone|mobile|cell)\\b.*(${CO_WORD})`)],
   ["coFullName", new RegExp(`^(${CO_WORD})('?s)?( (full )?name)?$|^(full )?name.*(${CO_WORD})\\)?$`)],
+  // D95: the subject property ("Subject Property City", "Collateral Address", "Property State") before the mailing address.
+  ["subjectZip", /(subject|collateral|property).*\b(zip|postal)/],
+  ["subjectState", /(subject|collateral|property).*\b(state|st)$|(subject|collateral|property).*\bstate\b/],
+  ["subjectCity", /(subject|collateral|property).*\b(city|town)\b/],
+  ["subjectStreet", /(subject|collateral|property).*\b(address|addr|street|line ?1)\b|^(subject|collateral)( property)?$/],
   // D93: one column with "Last, First" names (the order is read from the header).
   ["fullName", /^last( name)?\s*[,/&]?\s*first( name)?$|^name\s*\(last,? first\)$|^(borrower|client|customer|contact|primary)'?s? (full )?name$/],
   ["buyerUnits", /buy(er)?.*(side|units|sides|transactions)/],
@@ -183,6 +196,8 @@ export function headerAllowed(field: Field, header: string): boolean {
   if ((OPT_OUT_FIELDS as readonly string[]).includes(field)) return optOut;
   if (optOut) return false;
   if (PERSON_FIELDS.has(field) && CO_BORROWER.test(h)) return false;
+  // D95: the subject property never fills the mailing address (the gate reads the mailing state).
+  if (MAILING_FIELDS.has(field) && isSubjectHeader(h)) return false;
   return true;
 }
 
@@ -267,6 +282,11 @@ export type ImportRecord = {
    * consent carries to them from the borrower.
    */
   coBorrower?: CoBorrower | null;
+  /**
+   * D95: the loan officer's own fields: a column made into "its own field" on
+   * Check columns, labelled by the column's title. Information only.
+   */
+  details?: CustomDetail[];
   /** D80: plus program, fixed or ARM, term, purpose, occupancy, property type, lender and the ARM's change date and margin. */
   loan: LoanDetails | null;
   agent: { brokerage: string | null; units: number | null; volume: number | null; buyerUnits: number | null; listingUnits: number | null; avgPrice: number | null; topLender: string | null } | null;
@@ -322,8 +342,14 @@ export type BuildOptions = {
   dateOrder?: DateOrder;
   /** How a one-column name without a comma is written (default First Last). */
   nameOrder?: NameOrder;
-  /** Columns matched to no field: added to notes as "Header: value", or made into tags. */
-  columns?: { notes?: readonly number[]; tags?: readonly number[] };
+  /** Columns matched to no field: added to notes as "Header: value", or made into tags. D95: or kept as their own field. */
+  columns?: { notes?: readonly number[]; tags?: readonly number[]; own?: readonly number[] };
+  /**
+   * D95: the loan officer said this file's subject property is also where
+   * they live: a row with no mailing address of its own takes the subject
+   * property's. Off unless they tick it.
+   */
+  subjectAsMailing?: boolean;
   /** The loan officer's reading of an opt-in column's values (lowercased value → yes or no; "*" = any other value). */
   consent?: Partial<Record<"optInText" | "optInCall" | "optInEmail", Record<string, boolean>>>;
   fixes?: RowFixes;
@@ -421,6 +447,8 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
   const extraCols = (cols: readonly number[] | undefined) => (cols ?? []).filter((c) => c >= 0 && c < csv.headers.length && !used.has(c) && !OPT_OUT_HEADER.test(csv.headers[c] ?? "") && !PROTECTED_HEADER.test(csv.headers[c] ?? ""));
   const noteCols = extraCols(opts.columns?.notes);
   const tagCols = extraCols(opts.columns?.tags).filter((c) => !noteCols.includes(c));
+  // D95: a column kept as its own field (never private data: SSN, birth date, account numbers).
+  const ownCols = extraCols(opts.columns?.own).filter((c) => !noteCols.includes(c) && !tagCols.includes(c) && !SENSITIVE_HEADER.test(csv.headers[c] ?? "")).slice(0, 30);
   const header = (f: Field) => (safe[f] !== undefined ? (csv.headers[safe[f]!] ?? "").trim() : "");
   // D73: the tags the loan officer picked for the whole import and for this list, on every row.
   const extra = mergeTags(opts.extraTags ?? []);
@@ -558,11 +586,33 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
       if (rawCoEmail && !coEmail && !isPlaceholder(rawCoEmail)) asWritten.push(`${label("coEmail")} (as written): ${rawCoEmail.slice(0, 120)}`);
       if (cf || cl || coPhone || coEmail) coBorrower = { firstName: cf.slice(0, 60), lastName: cl.slice(0, 80), phone: coPhone, email: coEmail };
     }
+    // D95: the subject property, on the loan. A state or ZIP that doesn't read is kept in notes as written (information only, never "needs a look").
+    let subject: Address | null = null;
+    if (kind === "contacts" && !isAgentRow) {
+      const raw = { street: cell("subjectStreet"), city: cell("subjectCity"), state: cell("subjectState"), zip: cell("subjectZip") };
+      const read = cleanAddress(raw);
+      // Like the mailing state: a subject property with a ZIP and no state reads its state from the ZIP.
+      subject = read.address && !read.address.state && read.address.zip ? { ...read.address, state: stateFromZip(read.address.zip) } : read.address;
+      if (read.bad.includes("state") && !isPlaceholder(raw.state)) asWritten.push(`${label("subjectState")} (as written): ${raw.state.slice(0, 120)}`);
+      if (read.bad.includes("zip") && !isPlaceholder(raw.zip)) asWritten.push(`${label("subjectZip")} (as written): ${raw.zip.slice(0, 120)}`);
+    }
+    const details: CustomDetail[] = ownCols
+      .map((c) => ({ label: cleanLabel(csv.headers[c] ?? "") || `Column ${c + 1}`, value: (row[c] ?? "").trim().replace(/\s+/g, " ").slice(0, MAX_DETAIL_VALUE) }))
+      .filter((d) => d.value && !isPlaceholder(d.value));
     // D93.1: a value the loan officer moved to notes (or a shifted row's value with nowhere else to go), as written.
     const movedToNotes = (fix?.note ?? "").split("\n").map((l) => l.trim().slice(0, 160));
     const noteLines = [cell("notes"), ...noteCols.map((c) => ((row[c] ?? "").trim() ? `${(csv.headers[c] ?? "").trim() || `Column ${c + 1}`}: ${(row[c] ?? "").trim()}` : "")), ...asWritten, ...movedToNotes].filter(Boolean);
     const leadSource = get("leadSource").slice(0, 120) || null;
     const referredBy = get("referredBy").slice(0, 120) || null;
+    // D95: only when the loan officer said so, and only for a row with no mailing address at all.
+    let street = get("street").slice(0, 120) || null;
+    let city = get("city").slice(0, 60) || null;
+    let mailState = state;
+    let mailZip = zip;
+    if (opts.subjectAsMailing && subject && !street && !city && !mailState && !mailZip) {
+      const m = mergeAddress(null, subject)!;
+      [street, city, mailState, mailZip] = [m.street, m.city, m.state, m.zip];
+    }
     const brokerage = isAgentRow && opts.brokerageCol !== undefined ? (row[opts.brokerageCol] ?? "").trim().slice(0, 120) || null : null;
     records.push({
       firstName: first.slice(0, 60),
@@ -570,17 +620,18 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
       email,
       phone: phone ?? phone2,
       phone2: phone ? phone2 : null,
-      street: get("street").slice(0, 120) || null,
-      city: get("city").slice(0, 60) || null,
-      state,
-      zip,
+      street,
+      city,
+      state: mailState,
+      zip: mailZip,
       // D42: a file named "Past clients…" makes "past client" the default when a row doesn't say. D93: an agent row is an agent.
       relationship: isAgentRow ? "agent" : get("relationship") || !opts.defaultRelationship || kind === "agents" ? relationshipOf(get("relationship"), kind) : opts.defaultRelationship,
       tags,
       notes: noteLines.join("\n").slice(0, 2000) || null,
       ...(kind === "contacts" && !isAgentRow && (leadSource || referredBy) ? { leadSource, referredBy } : {}),
       ...(coBorrower ? { coBorrower } : {}),
-      loan: kind === "contacts" && !isAgentRow && (closedOn || amount || noteRate || anyLoan(loanMore)) ? { closedOn, amount, noteRate: noteRate !== null && noteRate > 0 && noteRate < 20 ? noteRate : null, ...loanMore } : null,
+      ...(details.length ? { details } : {}),
+      loan: kind === "contacts" && !isAgentRow && (closedOn || amount || noteRate || anyLoan(loanMore) || subject) ? { closedOn, amount, noteRate: noteRate !== null && noteRate > 0 && noteRate < 20 ? noteRate : null, ...loanMore, ...(subject ? { subject } : {}) } : null,
       agent:
         kind === "agents"
           ? { brokerage: get("brokerage").slice(0, 120) || null, units: num(get("units")), volume: num(get("volume")), buyerUnits: num(get("buyerUnits")), listingUnits: num(get("listingUnits")), avgPrice: num(get("avgPrice")), topLender: get("topLender").slice(0, 120) || null }

@@ -358,6 +358,22 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     rides `lm8_cc_faceid` and opens `/sign-in/face-id` after sign-in; challenges once, 5 min, bound to `lm8_cc_pk`, stored hashed in `cc_login_tokens`;
     rpID = request host, exact origin; counter must rise; `cc_passkeys`; owner's reset and disabling remove them, phone code on/off and sign-out don't.
     "Remember this device for 30 days" / "Forget my remembered devices" (was "computer"; cookie and row names unchanged).
+    D95 subject property and own fields (`lib/contacts/property.ts` pure, `look-bulk.ts`, copy `lib/content/contact-property.ts`): `Contact.loan.subject`
+    {street, city, state, zip} is the home the loan was on, apart from the mailing address; `Contact.properties` (kind: investment, second home,
+    sold, home, other) holds the others; `Contact.details` [{label, value}] are the loan officer's own fields. All three are information only: the
+    gate reads the mailing `state` only (Arizona's rules don't follow an AZ subject property). Import fields `subjectStreet/City/State/Zip`; a
+    "Subject …", "Collateral …" or "Property Address/City/State/Zip" header maps there by rules (M8's guess too) and `headerAllowed` never lets
+    one feed the mailing street/city/state/ZIP; a bad subject state or ZIP is kept in notes as written (never Needs a look; never an Edit chip);
+    a subject ZIP with no state reads its state from the ZIP; "Also use the subject property as their mailing address" (per file, off, only rows
+    with no mailing address of their own). Check columns: a 44px "+" beside each title ("Add <title> as its own field") makes a subject header
+    its subject box, else choice `own` ("Its own field"); never private, protected or opt-out columns. Own fields and the subject property carry
+    through in-file merges, re-import fill-blank/newer (snapshot `details`), D77 merge and Download everything (`details.<label>`,
+    `loan.subject.*`, properties in one cell); the bulk CSV adds "Subject property". Contact page: Loan & agent `#subject-property` (pencil →
+    `#subject-edit`), `#other-properties` (add, Remove as `removePropertyAction.bind(null, id, propertyId)`); Details `#own-fields` (edit, blank
+    removes; SSN/DOB/account and protected labels refused). A loan edit keeps the subject property and application date. Needs a look with more
+    than 10 (`BULK_AT`): a 44px box per row, "Select all N", "Select all like this" (field + reason code), and a sticky `.cc-bulkbar` with Skip N
+    (same as one Skip: blank, kept in notes as written), Use the suggested fix (device's `localSuggestion`) and Fix these with M8 (Fix all on the
+    picked ones). Record permission "Consent for all" / left-out tagging (owner's part 3) is on hold for the owner's decision.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -466,7 +482,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1247 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1267 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

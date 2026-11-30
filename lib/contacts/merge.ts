@@ -15,6 +15,7 @@
  */
 import { formatPhone } from "./normalize";
 import { mergeTags, POSSIBLE_DUPLICATE_TAG } from "./tags";
+import { mergeAddress, mergeDetails, mergeProperties } from "./property";
 import { CHANNELS, liveEntries, PURPOSES, type Channel, type ConsentEntry, type Contact, type Purpose } from "./store";
 
 export const MAX_MERGED_TAGS = 30;
@@ -51,7 +52,11 @@ export function mergeFields(keep: Contact, drop: Contact, at: string): Contact {
     zip: pick(keep.zip, drop.zip),
     leadSource: pick(keep.leadSource, drop.leadSource),
     referredBy: pick(keep.referredBy, drop.referredBy),
-    loan: keep.loan ?? drop.loan ?? null,
+    // D95: the kept record's loan, with the other's subject property when it has none.
+    loan: keep.loan ? (mergeAddress(keep.loan.subject, drop.loan?.subject) ? { ...keep.loan, subject: mergeAddress(keep.loan.subject, drop.loan?.subject) } : keep.loan) : drop.loan ?? null,
+    // D95: own fields (the kept record's value wins) and other properties from both. Information only.
+    ...(keep.details?.length || drop.details?.length ? { details: mergeDetails(keep.details, drop.details) } : {}),
+    ...(keep.properties?.length || drop.properties?.length ? { properties: mergeProperties(keep.properties, drop.properties) } : {}),
     agent: keep.agent ?? drop.agent ?? null,
     // D93: the kept record's co-borrower, else the other's (information only).
     coBorrower: keep.coBorrower ?? drop.coBorrower ?? null,

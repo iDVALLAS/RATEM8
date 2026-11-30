@@ -33,7 +33,8 @@ import { LOAN_PROGRAMS, LOAN_PURPOSES, OCCUPANCIES, PROPERTY_TYPES, RATE_TYPES }
 import { askForList } from "@/lib/contacts/ask";
 import { suggestListsAI } from "@/lib/contacts/suggest-ai";
 import { freezeList, saveSuggested } from "@/lib/contacts/lists";
-import { updateLoan } from "@/lib/contacts/manage";
+import { addProperty, removeProperty, updateDetails, updateLoan, updateSubject } from "@/lib/contacts/manage";
+import { contactPropertyCopy } from "@/lib/content/contact-property";
 import { accountStore } from "@/lib/accounts/store";
 import type { ListRule } from "@/lib/contacts/filter";
 
@@ -73,8 +74,12 @@ const Record_ = z.object({
       occupancy: z.enum(OCCUPANCIES).nullable().optional(),
       propertyType: z.enum(PROPERTY_TYPES).nullable().optional(),
       lender: s(120).nullable().optional(),
+      // D95: the subject property (information only; the gate reads the mailing state).
+      subject: z.object({ street: s(120).nullable(), city: s(60).nullable(), state: z.string().regex(/^[A-Z]{2}$/).nullable(), zip: z.string().regex(/^\d{5}(-\d{4})?$/).nullable() }).nullable().optional(),
     })
     .nullable(),
+  // D95: the loan officer's own fields, labelled by a column's title (information only).
+  details: z.array(z.object({ label: s(60).min(1), value: s(200).min(1) })).max(30).optional(),
   agent: z.object({ brokerage: s(120).nullable(), units: n, volume: n, buyerUnits: n, listingUnits: n, avgPrice: n, topLender: s(120).nullable() }).nullable(),
   attestedOptIns: z.array(z.enum(["text", "call", "email"])).max(3),
   // D69: where each opt-out came from ("<file> column <header>").
@@ -519,6 +524,47 @@ export async function updateLoanAction(contactId: string, fd: FormData): Promise
   const r = await updateLoan(actor, String(contactId), p.data);
   const l = contactListsCopy.loan;
   redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? l.saved : l.nothing] } : { ok: false, lines: r.errors }, "#loan-details", "loan"));
+}
+
+// ---- D95: the subject property, other properties and own fields (bound actions) ----
+
+const str = (fd: FormData, k: string, max: number) => String(fd.get(k) ?? "").slice(0, max);
+
+/** D95: the Loan & agent tab's subject property (bound: `updateSubjectAction.bind(null, contactId)`). */
+export async function updateSubjectAction(contactId: string, fd: FormData): Promise<void> {
+  const actor = await currentUser();
+  if (!actor) redirect("/sign-in");
+  const r = await updateSubject(actor, String(contactId), { street: str(fd, "street", 200), city: str(fd, "city", 100), state: str(fd, "state", 40), zip: str(fd, "zip", 20) });
+  const t = contactPropertyCopy.subject;
+  redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? t.saved : t.nothing] } : { ok: false, lines: r.errors }, "#subject-property", "loan"));
+}
+
+/** D95: "Add a property" (bound: `addPropertyAction.bind(null, contactId)`). */
+export async function addPropertyAction(contactId: string, fd: FormData): Promise<void> {
+  const actor = await currentUser();
+  if (!actor) redirect("/sign-in");
+  const r = await addProperty(actor, String(contactId), { kind: str(fd, "kind", 20), street: str(fd, "street", 200), city: str(fd, "city", 100), state: str(fd, "state", 40), zip: str(fd, "zip", 20) });
+  const t = contactPropertyCopy;
+  redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? t.other.added : t.subject.nothing] } : { ok: false, lines: r.errors }, "#other-properties", "loan"));
+}
+
+/** D95: Remove on one property (bound: `removePropertyAction.bind(null, contactId, propertyId)`). */
+export async function removePropertyAction(contactId: string, propertyId: string): Promise<void> {
+  const actor = await currentUser();
+  if (!actor) redirect("/sign-in");
+  const r = await removeProperty(actor, String(contactId), String(propertyId));
+  const t = contactPropertyCopy;
+  redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? t.other.removed : t.subject.nothing] } : { ok: false, lines: r.errors }, "#other-properties", "loan"));
+}
+
+/** D95: Details' own fields (bound: `updateDetailsAction.bind(null, contactId)`): `v0…vN` in order, then a new `label` and `value`. */
+export async function updateDetailsAction(contactId: string, fd: FormData): Promise<void> {
+  const actor = await currentUser();
+  if (!actor) redirect("/sign-in");
+  const values = Array.from({ length: 30 }, (_, i) => (fd.has(`v${i}`) ? str(fd, `v${i}`, 400) : undefined));
+  const r = await updateDetails(actor, String(contactId), { values, label: str(fd, "label", 100), value: str(fd, "value", 400) });
+  const t = contactPropertyCopy;
+  redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? t.details.saved : t.subject.nothing] } : { ok: false, lines: r.errors }, "#own-fields", "details"));
 }
 
 const tagsPage = (kind: string, flash: { ok: boolean; lines: string[] }) => `/mlo/contacts?${kind === "agent" ? "kind=agent&" : ""}f=${encodeFlash(flash)}#tags`;

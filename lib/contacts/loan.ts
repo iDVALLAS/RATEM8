@@ -19,6 +19,7 @@
  * into a message.
  */
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
+import type { Address } from "./property";
 
 export const LOAN_PROGRAMS = ["conventional", "fha", "va", "usda", "jumbo", "heloc", "non_qm", "other"] as const;
 export type LoanProgram = (typeof LOAN_PROGRAMS)[number];
@@ -49,6 +50,12 @@ export type LoanDetails = {
   propertyType?: PropertyType | null;
   /** The investor or wholesale lender, from the file or the loan officer only. */
   lender?: string | null;
+  /**
+   * D95: the subject property, the home this loan was on. Kept apart from the
+   * person's mailing address; information only (the send gate reads the
+   * mailing state, never this one).
+   */
+  subject?: Address | null;
 };
 
 const has = (v: unknown) => v !== null && v !== undefined && v !== "";

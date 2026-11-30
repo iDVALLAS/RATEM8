@@ -538,6 +538,12 @@
 .cc-app .im-col[data-status="check"] { border-color: transparent; box-shadow: inset 0 0 0 2px var(--cc-warn); }
 .im-col__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .im-col__h { min-width: 0; overflow-wrap: anywhere; color: var(--fg); font-weight: 600; }
+/* D95: the "+" beside a column's title (its own field), a 44px target; the subject-property note. */
+.im-col__tools { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
+.cc-app .im-col__plus { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 1px solid var(--rule-strong); border-radius: 9999px; background: transparent; color: var(--fg); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.cc-app .im-col__plus:hover { border-color: var(--accent); color: var(--accent); }
+.cc-app .im-col__plus:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cc-app .im-subject { margin-top: 14px; }
 .im-col__ex { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .im-col__note { margin: 0; font-size: 13.5px; color: var(--fg-soft); }
 .im-col__note--check { color: var(--cc-warn-text); }
@@ -568,6 +574,17 @@
 .im-look__field { font-family: var(--font-jetbrains), monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .im-look__raw { color: var(--cc-warn-text); font-size: 14px; }
 @media (max-width: 639px) { .im-look__row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
+/* D95: Select all on Needs a look (more than 10): a 44px box per row, Select all like this, and the bar. */
+.im-bulk { display: grid; gap: 10px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--rule-strong); border-radius: 14px; background: var(--cc-card-2); min-width: 0; }
+.im-bulk__groups { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.im-bulk__eyebrow { flex: 1 1 100%; font-family: var(--font-jetbrains), monospace; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.cc-app .im-bulk__groups .im-choice { max-width: 100%; white-space: normal; text-align: left; }
+.im-look__row--pick { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.5fr); }
+.im-look__row[data-picked] { background: var(--accent-soft); }
+.im-look__pick { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; cursor: pointer; }
+.im-look__pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+@media (max-width: 639px) { .im-look__row--pick { grid-template-columns: 44px minmax(0, 1fr) auto; } }
+.cc-app .im-bulkbar { margin-top: 14px; }
 .im-fixed { display: grid; gap: 6px; min-width: 0; }
 .im-fixed__msg { margin: 0; font-size: 13.5px; color: var(--fg-soft); }
 .im-fixed__msg--bad { color: var(--cc-warn-text); }
@@ -910,6 +927,11 @@
 .cc-dl__sub { display: block; margin-top: 4px; font-size: 13.5px; }
 @media (min-width: 640px) { .cc-dl > div { grid-template-columns: 160px minmax(0, 1fr); gap: 16px; } }
 .cc-details__tags { margin-top: 18px; }
+/* D95: other properties on Loan & agent. */
+.cc-props { list-style: none; margin: 10px 0 0; padding: 0; }
+.cc-props__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.cc-props__what { min-width: 0; overflow-wrap: anywhere; color: var(--fg-soft); }
+.cc-props__what strong { color: var(--fg); font-weight: 600; }
 .cc-details__tags h3, .cc-merge h3, .cc-ctabs__panel .mlo-section h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; color: var(--fg); }
 .cc-edit__h { margin: 0; font-size: 18px; font-weight: 600; color: var(--fg); }
 .cc-edit__co { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 10px; }

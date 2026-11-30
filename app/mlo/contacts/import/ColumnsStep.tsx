@@ -2,7 +2,8 @@
 
 import { fieldsFor, readsOptOut, RELATIONSHIP_LABELS, type Field, type ImportKind } from "@/lib/contacts/mapping";
 import { splitName, type NameOrder, type DateOrder } from "@/lib/contacts/normalize";
-import { cardCounts, consentReadings, namePreview, OPT_IN_FIELDS, unanswered, type ColumnCard, type ColumnTarget, type Question } from "@/lib/contacts/review";
+import { cardCounts, consentReadings, namePreview, OPT_IN_FIELDS, plusTarget, unanswered, type ColumnCard, type ColumnTarget, type Question } from "@/lib/contacts/review";
+import { SUBJECT_FIELDS } from "@/lib/contacts/property";
 import { contactsImportCopy as ic } from "@/lib/content/contacts-import";
 import { cardGuesses, nameGuess, type Guess } from "@/lib/contacts/guess";
 import { setTarget, type Item } from "./types";
@@ -29,6 +30,9 @@ export default function ColumnsStep({ kind, files, update }: { kind: ImportKind;
         const counts = cardCounts(cards);
         const open = it.expanded ?? counts.check > 0;
         const guesses = cardGuesses(it.table, it.mapping, it.m8, (f) => fields[f] ?? f);
+        // D95: a subject property and no mailing address: the loan officer may say it's also where they live.
+        const hasSubject = kind === "contacts" && SUBJECT_FIELDS.some((f) => it.mapping[f] !== undefined);
+        const noMailing = (["street", "city", "state", "zip"] as const).every((f) => it.mapping[f] === undefined);
         return (
           <section key={it.id} className="mlo-section im-file" aria-labelledby={`im-f-${it.id}`}>
             <h2 id={`im-f-${it.id}`} className="im-file__name">{it.name}</h2>
@@ -52,9 +56,24 @@ export default function ColumnsStep({ kind, files, update }: { kind: ImportKind;
             <details className="mlo-details im-colpanel" open={open} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== open) update(it.id, (x) => ({ ...x, expanded: o })); }}>
               <summary>{c.summary(cards.length)}</summary>
               <ol className="im-cols">
-                {cards.map((card) => <Card key={card.col} it={it} card={card} fields={fields} update={update} guess={card.sensitive ? null : guesses[card.col] ?? null} />)}
+                {cards.map((card) => <Card key={card.col} it={it} card={card} fields={fields} update={update} guess={card.sensitive ? null : guesses[card.col] ?? null} plus={card.sensitive ? null : plusTarget(it.table, it.mapping, it.choice, card.col, kind)} />)}
               </ol>
             </details>
+            {hasSubject ? (
+              <div className="im-q im-subject" role="group" aria-labelledby={`im-subj-${it.id}`}>
+                <p id={`im-subj-${it.id}`} className="im-q__eyebrow">{c.subjectTitle}</p>
+                <p className="mlo-note">{c.subjectNote}</p>
+                {noMailing ? (
+                  <>
+                    <label className="mlo-check">
+                      <input type="checkbox" checked={!!it.subjectHome} onChange={(e) => update(it.id, (x) => ({ ...x, subjectHome: e.target.checked }))} aria-describedby={`im-subj-n-${it.id}`} />
+                      <span>{c.subjectAsMailing}</span>
+                    </label>
+                    <p id={`im-subj-n-${it.id}`} className="mlo-note">{c.subjectAsMailingNote}</p>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             {questions.length ? (
               <div className="im-qs">
                 {questions.filter((x) => x.kind !== "optout").map((x) => <QuestionCard key={`${x.kind}-${x.col}`} it={it} q={x} update={update} />)}
@@ -67,7 +86,7 @@ export default function ColumnsStep({ kind, files, update }: { kind: ImportKind;
   );
 }
 
-function Card({ it, card, fields, update, guess }: { it: Item; card: ColumnCard; fields: Record<string, string>; update: (id: string, fn: (it: Item) => Item) => void; guess: Guess | null }) {
+function Card({ it, card, fields, update, guess, plus }: { it: Item; card: ColumnCard; fields: Record<string, string>; update: (id: string, fn: (it: Item) => Item) => void; guess: Guess | null; plus: ColumnTarget | null }) {
   const confirmed = it.answers.optOutOk?.includes(card.col) ?? false;
   const optOutField = card.optOut && !card.sensitive;
   const consent = OPT_IN_FIELDS.includes(card.target as (typeof OPT_IN_FIELDS)[number]) || (optOutField && card.target in fields);
@@ -84,7 +103,21 @@ function Card({ it, card, fields, update, guess }: { it: Item; card: ColumnCard;
     <li className="cc-card im-col" data-status={card.status}>
       <div className="im-col__head">
         <strong id={id} className="im-col__h">{card.header}</strong>
-        <span className={`im-chip im-chip--${card.status}`}>{c.status[card.status]}</span>
+        <span className="im-col__tools">
+          {/* D95: the "+": this column becomes its own field on the contact (a subject header: the subject property box). */}
+          {plus ? (
+            <button
+              type="button"
+              className="im-col__plus"
+              aria-label={plus === "own" ? c.plus(card.header) : c.plusSubject(card.header, fields[plus] ?? plus)}
+              title={plus === "own" ? c.plus(card.header) : c.plusSubject(card.header, fields[plus] ?? plus)}
+              onClick={() => update(it.id, (x) => setTarget(x, card.col, plus))}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          ) : null}
+          <span className={`im-chip im-chip--${card.status}`}>{c.status[card.status]}</span>
+        </span>
       </div>
       {card.samples.length && !card.sensitive ? <p className="im-col__ex">{c.examples}: {card.samples.join(" · ")}</p> : null}
       <label className="mlo-field">
@@ -100,6 +133,7 @@ function Card({ it, card, fields, update, guess }: { it: Item; card: ColumnCard;
           {optOutField ? null : (
             <>
               <option value="notes">{c.choices.notes}</option>
+              <option value="own">{c.choices.own}</option>
               <option value="tag">{c.choices.tag}</option>
               <option value="skip">{c.choices.skip}</option>
             </>

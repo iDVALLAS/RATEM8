@@ -8421,3 +8421,113 @@ Files: new `lib/accounts/passkeys.ts`, `lib/accounts/passkeys.test.ts`, `app/api
   - The owner sets up Face ID on loanm8.com (a login made on a preview URL won't work there).
   - The owner re-imports contacts as the first real test of the AI path.
   - The core 11 pricing scenarios wait for the owner's go-ahead.
+
+## D95 — Subject property on the loan, "+" for a column as its own field, Select all on Needs a look (2026-11-30)
+
+Owner's report (the D93/D93.1 import on loanm8.com, a file of about 1,945 rows):
+1. "Subject Property Address / City / State / Zip Code": Address went to Street address (mailing), State to State
+   (mailing), Zip to ZIP (mailing), City to notes. "I need there to be a add next to the title, such as subject property
+   city. Needs to be like a plus sign, and then that becomes what it is in the contact, because this is a subject
+   property… They could have an investment house, a second home, etc."
+2. Needs a look listed many rows like "Michael Loetscher · OTHER PHONE · ROW 3543 · "1" is 9 digits short" and
+   "(206) 123-1111 doesn't look like a real US number": "a select all option if there's more than 10 things to look at".
+3. Record permission: "Consent for all" and flag the people left out. **On hold for the owner's decision** (the
+   coordinator's word, mid-patch: the owner is rethinking how consent works after import). Nothing in
+   `app/mlo/contacts/permission/*`, `lib/contacts/bulk-consent.ts` or `PermissionDialog.tsx` was changed.
+
+The model (`lib/contacts/property.ts`, pure):
+- `Contact.loan.subject` {street, city, state, zip}: the home the loan was on. It lives on the loan, apart from the
+  mailing address (`street`/`city`/`state`/`zip`), which stays where they live and get mail.
+- `Contact.properties` [{id, kind, street, city, state, zip}], kind investment / second home / sold / home / other:
+  any other home. Added and removed by hand on Loan & agent (no import column feeds it yet).
+- `Contact.details` [{label, value}]: the loan officer's own fields (a column made "its own field" on import, or added on
+  Details). At most 30, label 60, value 200.
+- All three are information only. The send gate reads `contact.state` (licensing, calling hours, state rules) and the
+  phone's area-code state; it never reads the subject property, other properties or own fields (checked: `gateFor` in
+  `lib/messaging/service.ts`, `decide` in `lib/send-gate/gate.ts`, the Zapier dialer list; a test shows an AZ subject
+  property doesn't bring Arizona's rule to a WA client, and an AZ mailing state does).
+
+What the loan officer sees:
+- **Check columns:** "Subject …", "Collateral …" and "Property Address / City / State / Zip" headers read Sure and go to
+  Subject property street / city / state / ZIP ("Saved on their loan as the subject property, apart from their mailing
+  address."). They can never feed the mailing street, city, state or ZIP: `headerAllowed` refuses it, so neither the
+  rules, the contents match (2-letter states, 5-digit ZIPs) nor M8 can put them there. "Property Type" and "Property Use"
+  are still the loan's own fields; a "Mailing …" header is never a subject header. A file with subject columns gets a
+  "Subject property" note; with no mailing columns at all, one more box (off): "Also use the subject property as their
+  mailing address (only for rows with no address of their own)".
+- **The "+":** a 44px round button beside a column's title ("Add Branch as its own field"; a subject header: "Add Subject
+  Property City as Subject property city"). It shows for columns headed for notes, a tag or nowhere, and for a subject
+  header whose box is free; never for private data (SSN, birth date, account numbers), a protected trait, an opt-out
+  column, or a column already feeding a field (Email stays Email). Goes into also lists "Its own field". An own field
+  reads Sure: "Kept as its own field on each person, named by this column's title. Information only…".
+- **Needs a look, more than 10:** a "Select all N" box (mixed while some are picked), "Select all like this" buttons per
+  field and kind of problem ("Other phone · too short (20)", "Mobile · not a real US number (4)"), a 44px box on each row,
+  and a sticky bar: "N selected", Skip N (blank, and the value kept in their notes as written: the same as one Skip),
+  "Use the suggested fix (N)" when the device's `localSuggestion` has one, "Fix these with M8" (Fix all for the picked
+  ones only), Clear. Ten or fewer: as before.
+- **Contact page:** Loan & agent gets Subject property (the address, a pencil to "Edit the subject property", a form with
+  Street, City, a state list and ZIP; all blank removes it) and Other properties (each with Remove; "Add a property" with
+  What it is). Details shows Subject property (its pencil opens the Loan & agent form) and "Your own fields" (edit each
+  value, blank removes; add one; private and protected labels refused).
+
+Rules and carry-through:
+- A subject state or ZIP that doesn't read is kept in notes as written (never Needs a look, and never offered as a "From
+  the file" chip for the mailing boxes in Edit). A subject ZIP with no state reads its state from the ZIP (as the
+  mailing state does). Agent rows get no subject property.
+- D93.1 shifted rows: unchanged; only the mailing boxes and Closed on take part (`slotsOf` never sees a subject column).
+- Merge in a file (`mergeRecords`), re-import (`applyImport`: fill blanks part by part, "newer" takes the file's; own
+  fields: new labels added, "newer" takes the file's value; both in the undo snapshot), D77 merge (`mergeFields`: the kept
+  record's loan with the other's subject when it has none; own fields and other properties from both), the clean CSV
+  ("Subject property"), the bulk spreadsheet ("Subject property") and Download everything (`loan.subject.*`,
+  `details.<label>` columns, other properties in one cell; README line updated).
+- A loan edit on Loan & agent now keeps the subject property and the application date (the form shows neither; before
+  this, saving the form dropped the D83 application date).
+- M8's column read is told about subject columns (`READ_SYSTEM`); its field list takes the four new fields; its answer is
+  still checked by `headerAllowed`. Nothing new goes to a model: own fields and properties are never sent.
+
+Files: new `lib/contacts/{property,look-bulk}.ts`, `lib/content/contact-property.ts`, `lib/contacts/d95.test.ts`;
+changed `lib/contacts/{mapping,review,loan,store,smart,reimport,merge,manage,editing,issues,sheet,ai-read}.ts`,
+`lib/export/service.ts`, `lib/content/contacts-import.ts`, `app/mlo/contacts/actions.ts` (zod for `loan.subject` and
+`details`; `updateSubjectAction`, `addPropertyAction`, `removePropertyAction`, `updateDetailsAction`, all bound),
+`app/mlo/contacts/import/{ColumnsStep,ReviewStep,ImportWizard,types}.tsx`, `app/mlo/contacts/[id]/page.tsx`,
+`app/mlo/cc-shell.css`, `lib/contacts/{smart,lists}.test.ts` (a "Property ZIP" column is now the subject ZIP; the bulk
+CSV header gains "Subject property"), `CLAUDE.md` (§1 D95, §3.4 count).
+- **Tests:** `lib/contacts/d95.test.ts` (20): subject headers and their boxes; never the mailing address (by name, by
+  contents, by a hand mapping, by M8's read and `applyM8`); both addresses in one file; the owner-like file (mailing
+  state blank, bad ZIP in notes, nothing in Needs a look, agent rows none); "also use as mailing" only when asked and only
+  for rows with none; shifted rows unaffected; no subject chip in Edit; re-import, merge, in-file merge, clean CSV, bulk
+  CSV and export; a batch error names "Subject property"; the gate with an AZ subject property vs an AZ mailing state;
+  edits (subject, other properties, own fields with SSN and protected labels refused, another LO's person refused, a loan
+  edit keeping subject and application date); the "+" targets; own fields built (never an SSN column), merged,
+  re-imported, exported formula-safe; Select all groups, bulk Skip equal to single Skip, suggested fixes only where one
+  can be worked out. Suite: 1267 passed (was 1247), 83 skipped (live keys).
+- **Verified:** `npm run verify` passes. Fresh production server (`CC_DEV_LOGIN=1 … PORT=3100 npm start`, no AI key)
+  with a made-up 60-row file shaped like the owner's (Subject Property Address/City/State/Zip Code, no mailing columns,
+  20 Other phones of "1", four "(206) 123-1111", past clients, leads and sphere, a Branch column): the four subject cards
+  read Sure on the subject boxes; "+" on Branch (44×44) made it Its own field; Needs a look showed Select all 24 and the
+  two groups; picking "Other phone · too short (20)" left Select all mixed; Skip 20 took Needs a look from 24 to 4 ("20
+  values done."); with 4 left the select-all bar went away. After import, a contact's Loan & agent showed "100 Desert
+  Rd, Bellevue, WA 98004"; the pencil opened the form, a new ZIP saved; an investment property added and listed;
+  Details showed Branch · North under Your own fields. No page errors, no page wider than the screen.
+- **QA:** `text-fit.mjs` on a fresh server (locked server on 3101): 151 pages, 3,126 views, FINDINGS none (run before
+  the last small change that hides the "+" on columns already in a field). On the rebuilt final code: `buttons.mjs`
+  536 views (76 pages × 390/1280 × Night/Paper), PROBLEMS none; `hydration.mjs` 240 slow-stream + 240 busy-server loads,
+  React #418 / hydration errors 0, PROBLEMS none.
+  Screenshots (390 and 1280, Night and Paper) in the session scratchpad `d95/`: Check columns with the subject cards and
+  the "+", after the "+", the subject note, Needs a look with a group picked and the bar, Select all, Loan & agent's
+  subject property, its edit form, other properties, Details' own fields. No Record permission screenshots (part 3 on hold).
+- **Decisions the owner can change:** (a) The subject property lives on the loan (`loan.subject`) and other homes in a
+  `properties` list, rather than one list holding everything. (b) A file with only subject-property columns leaves the
+  mailing state blank, so texts and calls for offers wait until a mailing state is added (the gate fails closed without
+  a state); "Also use the subject property as their mailing address" is the per-file way out, off by default. (c) Any
+  header with Subject, Collateral or "Property Address/City/State/Zip" is the subject property. (d) The "+" shows only
+  for columns not already feeding a field. (e) Select all appears past 10 values; bulk Skip keeps each value in notes
+  as written, as one Skip does. (f) Own fields are labelled by the column's title and are never used to send anything.
+- **Known issues:** (1) Contacts imported before D95 from files like the owner's still have the subject property in
+  their mailing address; a re-import adds the subject property but never clears those mailing values (an import never
+  blanks a field), so they're fixed by hand on Details for now. (2) Lists (`ListRule`) can't filter on the subject
+  property's state or city yet. (3) No import column feeds Other properties yet. (4) M8's subject guesses were tested with
+  mocked answers only (no key in QA).
+- **Next up:** part 3 (Record permission "Consent for all" and flagging people left out) once the owner decides how
+  consent after import should work; subject-property state and city in Lists (D78/D80 `ListRule`); promote on the
+  owner's word.

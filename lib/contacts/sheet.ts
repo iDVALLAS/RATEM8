@@ -13,10 +13,11 @@ import { toCsv } from "@/lib/export/csv";
 import { RELATIONSHIP_LABELS } from "./mapping";
 import { reachBadge } from "./reach";
 import { loanKind } from "./loan";
+import { addressLine } from "./property";
 import type { ConsentSummary } from "./service";
 import type { Contact } from "./store";
 
-export const SHEET_COLUMNS = ["First name", "Last name", "Phone", "Other phone", "Email", "Street", "City", "State", "ZIP", "Relationship", "Brokerage", "Tags", "Can reach", "Added", "Closed on", "Loan type", "Note rate"] as const;
+export const SHEET_COLUMNS = ["First name", "Last name", "Phone", "Other phone", "Email", "Street", "City", "State", "ZIP", "Relationship", "Brokerage", "Tags", "Can reach", "Added", "Closed on", "Loan type", "Note rate", "Subject property"] as const;
 
 export function contactsCsv(rows: { contact: Contact; summary: ConsentSummary }[]): string {
   return toCsv(
@@ -38,6 +39,8 @@ export function contactsCsv(rows: { contact: Contact; summary: ConsentSummary }[
       "Closed on": c.loan?.closedOn ?? "",
       "Loan type": loanKind(c.loan),
       "Note rate": typeof c.loan?.noteRate === "number" ? c.loan.noteRate.toFixed(3) : "",
+      // D95: the home the loan was on (the mailing address stays in Street, City, State, ZIP).
+      "Subject property": addressLine(c.loan?.subject),
     })),
     { first: [...SHEET_COLUMNS] },
   );

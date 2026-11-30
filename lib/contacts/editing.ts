@@ -13,6 +13,7 @@ import { contactPageCopy as cp } from "@/lib/content/contact-page";
 import type { Contact } from "./store";
 import { isDay } from "./filter";
 import { isoDate } from "./normalize";
+import { isSubjectHeader } from "./property";
 import { anyLoan, LOAN_PROGRAMS, LOAN_PURPOSES, OCCUPANCIES, PROPERTY_TYPES, RATE_TYPES, readMargin, readTerm, type LoanDetails } from "./loan";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import { titleCase } from "./reslot";
@@ -127,7 +128,8 @@ const AS_WRITTEN = /^(.{1,80}?) \(as written\): (.+)$/;
 export function asWrittenLines(notes: string): AsWritten[] {
   return notes.split("\n").flatMap((l, line) => {
     const m = AS_WRITTEN.exec(l.trim());
-    return m && m[2].trim() ? [{ line, label: m[1].trim(), value: m[2].trim() }] : [];
+    // D95: a subject property's value is never offered for the mailing address boxes.
+    return m && m[2].trim() && !isSubjectHeader(m[1]) ? [{ line, label: m[1].trim(), value: m[2].trim() }] : [];
   });
 }
 

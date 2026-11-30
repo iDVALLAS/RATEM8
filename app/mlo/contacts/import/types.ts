@@ -33,6 +33,8 @@ export type Item = {
   /** D93: in a mixed import, M8's sort of rows the rules couldn't sort (row index → kind), and the loan officer's moves. */
   m8Sorts?: Record<number, RowSort>;
   moves: Record<number, "client" | "agent">;
+  /** D95: the loan officer said the subject property is also where these people live (rows with no mailing address). */
+  subjectHome?: boolean;
 };
 
 /** A "Needs a look" row with the list it came from. */
@@ -45,7 +47,7 @@ export function setTarget(it: Item, col: number, target: ColumnTarget): Item {
   const m: Mapping = { ...it.mapping };
   for (const [f, c] of Object.entries(m) as [Field, number | undefined][]) if (c === col) delete m[f];
   const choice = { ...it.choice };
-  if (target === "notes" || target === "tag" || target === "skip") choice[col] = target;
+  if (target === "notes" || target === "tag" || target === "skip" || target === "own") choice[col] = target;
   else {
     m[target] = col;
     delete choice[col];

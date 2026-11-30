@@ -9,6 +9,7 @@
  * book. Nothing secret goes in (no connection tokens or loan-system keys).
  * D83: each expense's lead source, the lead-event log and the monthly
  * amounts per source. D86: the saved lead plan and its earlier versions.
+ * D95: each contact's subject property, other properties and own fields.
  */
 import type { User } from "@/lib/accounts/store";
 import { CONFIG, mloById } from "@/lib/config";
@@ -27,6 +28,8 @@ import { monthlyStore } from "@/lib/leads/spend";
 import { planStore } from "@/lib/leads/plan-store";
 import { signatureFor } from "@/lib/profile/signature";
 import { toCsv } from "./csv";
+import { detailsRecord, propertiesLine } from "@/lib/contacts/property";
+import { contactPropertyCopy } from "@/lib/content/contact-property";
 import { zip, type ZipFile } from "./zip";
 
 /** Vercel caps a response at about 4.5 MB; receipts fill what's left of this. */
@@ -45,7 +48,8 @@ export async function buildExport(user: User, now = new Date()): Promise<ExportR
   const all = book.contacts.filter((c) => c.ownerUserId === owner);
   const byId = new Map(all.map((c) => [c.id, c]));
   const who = (id: string | null | undefined) => (id ? nameOf(byId.get(id)) : "");
-  const contactRow = (c: Contact) => ({ name: nameOf(c), ...c });
+  // D95: own fields as one column each ("details.<label>"), other properties in one readable cell; the subject property flattens as loan.subject.*.
+  const contactRow = (c: Contact) => ({ name: nameOf(c), ...c, details: detailsRecord(c.details), properties: propertiesLine(c.properties, contactPropertyCopy.kinds) });
 
   const consents = [];
   for (let i = 0; i < all.length; i += 500) consents.push(...(await contactStore().consentsFor(all.slice(i, i + 500).map((c) => c.id))));
@@ -139,7 +143,7 @@ export async function buildExport(user: User, now = new Date()): Promise<ExportR
       ...(left ? ["", `${left} receipt file${left === 1 ? " is" : "s are"} too large to fit in this download. Download them one by one from Expenses.`] : []),
       "",
       "What each file holds:",
-      "contacts.csv, agents.csv: everyone in your book, with addresses, tags, notes, loan details and do-not-call checks.",
+      "contacts.csv, agents.csv: everyone in your book, with addresses, tags, notes, loan details (subject property included), other properties, your own fields and do-not-call checks.",
       "permission-records.csv: every permission and opt-out on file, with its proof. Keep this: it's your record of consent.",
       "messages.csv: every text, email and call logged in Command Center, newest first.",
       "notes.csv, reminders.csv, concierge-drafts.csv: your Concierge's notes, reminders and drafts.",

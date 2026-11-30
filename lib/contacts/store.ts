@@ -11,6 +11,7 @@
 import { neon } from "@neondatabase/serverless";
 import { databaseUrl } from "@/lib/m8/server";
 import type { ImportRecord } from "./mapping";
+import type { Property } from "./property";
 import { touchStore } from "@/lib/messaging/store";
 import { matches as ruleMatches, needsConsents, needsTouches, NOT_CONTACT_STATUSES, ruleSql, type ListRule, type RuleFacts } from "./filter";
 
@@ -56,6 +57,8 @@ export type Contact = Omit<ImportRecord, "attestedOptIns" | "optOuts"> & {
   partnerUpdates?: { allowed: boolean; agentContactId: string | null; proof: string; at: string; by: string } | null;
   /** D53: they asked for no cards by mail. */
   noMail?: boolean;
+  /** D95: the person's other properties (an investment, a second home, one they sold). Information only; the gate never reads it. */
+  properties?: Property[];
   ownerUserId: string;
   kind: "contact" | "agent";
   source: string;

@@ -23,15 +23,17 @@ import { headerAllowed, OPT_OUT_FIELDS, OPT_OUT_HEADER, PROTECTED_HEADER, readOp
 import { cleanEmail, cleanState, formatPhone, isoDate, scanDates, spellDate, splitName, toE164, type DateOrder, type NameOrder } from "./normalize";
 import { MAX_TAG, MAX_TAGS, mergeTags, splitTags } from "./tags";
 import { usStateName } from "@/lib/us-states";
+import { SUBJECT_FIELDS, subjectFieldOf } from "./property";
 
 // ---- Columns ----
 
-export type ColumnChoice = "notes" | "tag" | "skip";
+/** D95: "own" = kept as its own field on the contact, named by the column's title (the "+" on a card). */
+export type ColumnChoice = "notes" | "tag" | "skip" | "own";
 export type ColumnTarget = Field | ColumnChoice;
 export type ColumnStatus = "sure" | "check" | "none";
 /** Why a matched column needs a look: M8 wasn't sure, M8 and the name match disagree, or it was matched by its contents only. */
 export type ColumnFlag = "unsure" | "disagree" | "contents" | "m8";
-export type ColumnNote = "private" | "protected" | "optout" | "question" | ColumnFlag | "notes" | "stage" | "tags" | "empty" | "skip" | null;
+export type ColumnNote = "private" | "protected" | "optout" | "question" | ColumnFlag | "notes" | "stage" | "tags" | "empty" | "skip" | "own" | "subject" | null;
 export type OptInField = "optInText" | "optInCall" | "optInEmail";
 export const OPT_IN_FIELDS: readonly OptInField[] = ["optInText", "optInCall", "optInEmail"];
 
@@ -86,15 +88,36 @@ export function targetOf(t: Csv, mapping: Mapping, choice: Record<number, Column
 }
 
 /** The columns that go into notes and tags, for `buildRecords`. */
-export function extraColumns(t: Csv, mapping: Mapping, choice: Record<number, ColumnChoice>): { notes: number[]; tags: number[] } {
+export function extraColumns(t: Csv, mapping: Mapping, choice: Record<number, ColumnChoice>): { notes: number[]; tags: number[]; own: number[] } {
   const notes: number[] = [];
   const tags: number[] = [];
+  const own: number[] = [];
   t.headers.forEach((_, i) => {
     const target = targetOf(t, mapping, choice, i);
     if (target === "notes") notes.push(i);
     else if (target === "tag") tags.push(i);
+    else if (target === "own") own.push(i);
   });
-  return { notes, tags };
+  return { notes, tags, own };
+}
+
+/**
+ * D95: what the "+" beside a column's title makes it: the subject-property
+ * box a subject header names (when that box is free), else its own field on
+ * the contact. Null for a column that can't be one: private data, a
+ * protected trait, an opt-out column, one already its own field, or one
+ * already feeding a field (Email stays Email).
+ */
+export function plusTarget(t: Csv, mapping: Mapping, choice: Record<number, ColumnChoice>, col: number, kind: ImportKind = "contacts"): Field | "own" | null {
+  const header = t.headers[col] ?? "";
+  if (isSensitive(header, columnValues(t, col, 60)) || OPT_OUT_HEADER.test(header)) return null;
+  const now = targetOf(t, mapping, choice, col);
+  const sub = kind === "contacts" ? subjectFieldOf(header) : null;
+  if (sub && now === sub) return null;
+  if (sub && (mapping[sub] === undefined || mapping[sub] === col)) return sub;
+  // A column already feeding a field (Email, Mobile…) keeps it: the "+" is for what would land in notes, a tag or nowhere.
+  if (now !== "notes" && now !== "tag" && now !== "skip") return null;
+  return "own";
 }
 
 /** The fields a column may be matched to (D69: an opt-out column only to an opt-out field). */
@@ -275,6 +298,9 @@ export function columnCards(t: Csv, mapping: Mapping, kind: ImportKind, choice: 
     else if (review.flags?.[col]) [status, note] = ["check", review.flags[col]];
     else if (target === "notes") [status, note] = STAGE_HEADER.test(header.trim()) ? ["sure", "stage"] : ["check", "notes"];
     if (status === "sure" && note === null && target === "tags") note = "tags";
+    // D95: a column kept as its own field, or the subject property (on the loan, apart from the mailing address).
+    if (status === "sure" && note === null && target === "own") note = "own";
+    if (status === "sure" && note === null && (SUBJECT_FIELDS as readonly string[]).includes(target)) note = "subject";
     return { col, header, samples: samplesOf(t, col), target, status, note, sensitive, optOut, options: optionsFor(kind, header), suggest: sensitive ? null : reachSuggestion(t, mapping, choice, col) };
   });
 }

@@ -187,6 +187,8 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
           columns: extraColumns(it.table, it.mapping, it.choice),
           ...buildAnswers(it.table, it.mapping, it.answers),
           fixes: it.fixes,
+          // D95: only for a file with no mailing address columns, and only when the loan officer ticked it.
+          subjectAsMailing: !!it.subjectHome && (["street", "city", "state", "zip"] as const).every((f) => it.mapping[f] === undefined),
           ...(sort ? { agentRows: sort.agent, brokerageCol: rules?.brokerageCol ?? undefined } : {}),
         }),
       };
@@ -240,7 +242,7 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
   };
 
   // D75: after the build, who's already in the book (the server's own matching rules; nothing is saved).
-  const sig = useMemo(() => JSON.stringify(built.records.map((r) => [r.firstName, r.lastName, r.phone, r.phone2, r.email, r.street, r.city, r.state, r.zip, r.notes, r.loan, r.agent, r.coBorrower ?? null, r.relationship, r.matchTo ?? ""])), [built.records]);
+  const sig = useMemo(() => JSON.stringify(built.records.map((r) => [r.firstName, r.lastName, r.phone, r.phone2, r.email, r.street, r.city, r.state, r.zip, r.notes, r.loan, r.agent, r.coBorrower ?? null, r.details ?? null, r.relationship, r.matchTo ?? ""])), [built.records]);
   const checkedSig = existing && typeof existing === "object" ? existing.sig : null;
   useEffect(() => {
     if (step < 3 || !built.records.length || checkedSig === sig) return;
@@ -646,6 +648,12 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
             knownTags={knownTags}
             dateOrderOf={dateOrderOf}
             onFix={(l, v) => update(l.itemId, (it) => setFix(it, l.at, l.field, v))}
+            onFixMany={(list) => {
+              // D95: many values at once (Skip or the suggested fix for a selection), one update per file.
+              const byItem = new Map<string, typeof list>();
+              for (const x of list) byItem.set(x.look.itemId, [...(byItem.get(x.look.itemId) ?? []), x]);
+              for (const [id, xs] of byItem) update(id, (it) => xs.reduce((acc, x) => setFix(acc, x.look.at, x.look.field, x.value), it));
+            }}
             onUseColumn={(s) => update(s.itemId, (it) => setTarget(it, s.col, s.field))}
             update={update}
             m8Allowed={m8Allowed}

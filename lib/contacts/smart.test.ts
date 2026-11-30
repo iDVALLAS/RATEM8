@@ -30,10 +30,12 @@ describe("Reading Excel without a library (D42)", () => {
     const sheets = await readXlsx(new Uint8Array(readFileSync(FIXTURE)), inflate);
     const t = toTable(sheets[0].rows);
     const m = smartMap(t, "contacts");
-    expect(m).toMatchObject({ fullName: 0, phone: 1, email: 2, zip: 3, closedOn: 4, loanAmount: 5, noteRate: 6 });
+    // D95: "Property ZIP" is the subject property's ZIP (on the loan), never the mailing ZIP.
+    expect(m).toMatchObject({ fullName: 0, phone: 1, email: 2, subjectZip: 3, closedOn: 4, loanAmount: 5, noteRate: 6 });
+    expect(m.zip).toBeUndefined();
     const { records, problems } = buildRecords(t, m, "contacts", { defaultRelationship: relationshipFromName(sheets[0].name) });
-    expect(records[0]).toMatchObject({ firstName: "Ann", lastName: "Lee", email: "ann@example.com", phone: "+12065551234", state: "WA", relationship: "past_client", loan: { closedOn: "2021-04-01", amount: 450000, noteRate: 3.125 } });
-    expect(records.map((r) => r.state)).toEqual(["WA", "WA", "OR", null]);
+    expect(records[0]).toMatchObject({ firstName: "Ann", lastName: "Lee", email: "ann@example.com", phone: "+12065551234", state: null, relationship: "past_client", loan: { closedOn: "2021-04-01", amount: 450000, noteRate: 3.125, subject: { zip: "98033", state: "WA" } } });
+    expect(records.map((r) => r.loan?.subject?.state ?? null)).toEqual(["WA", "WA", "OR", null]);
     expect(problems).toEqual([]);
   });
 });

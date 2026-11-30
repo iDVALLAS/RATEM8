@@ -18,6 +18,8 @@ const LABELS: Record<string, string> = {
   optOuts: "Opt-outs",
   attestedOptIns: "Opt-ins",
   relationship: "Relationship",
+  subject: "Subject property",
+  details: "Your own fields",
 };
 
 /** "(yes/no)" and "(12 months)" make a label read badly mid-sentence. */
@@ -31,7 +33,7 @@ export function importIssueText(issue: IssueLike | undefined, offset = 0): strin
   if (typeof idx !== "number") return c.generic;
   // The field is the last named part of the path ("tags", or "closedOn" inside "loan").
   const names = issue.path.slice(at + 2).filter((p): p is string => typeof p === "string");
-  const key = names.find((n) => n === "optOuts" || n === "attestedOptIns") ?? names[names.length - 1];
+  const key = names.find((n) => n === "optOuts" || n === "attestedOptIns" || n === "subject" || n === "details") ?? names[names.length - 1];
   const field = key && LABELS[key] ? bare(LABELS[key]) : c.fallbackField;
   const onArray = names.length > 0 && typeof issue.path[issue.path.length - 1] === "string" && issue.origin === "array";
   const problem =

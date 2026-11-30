@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import DetailSheet from "@/components/ui/DetailSheet";
 import { fieldsFor, RELATIONSHIP_LABELS, type Field, type ImportKind, type ImportRecord } from "@/lib/contacts/mapping";
 import { formatPhone, type DateOrder } from "@/lib/contacts/normalize";
 import { FIX_LABELS, skipReason, skippedCsv, type SkippedRow } from "@/lib/contacts/review";
+import { BULK_AT, lookGroups, skipValues, suggestedFixes } from "@/lib/contacts/look-bulk";
 import { MAX_IMPORT_TAGS } from "@/lib/contacts/tags";
 import { contactsImportCopy as ic } from "@/lib/content/contacts-import";
 import { contactTagsCopy as tc } from "@/lib/content/contact-tags";
@@ -75,6 +76,8 @@ export default function ReviewStep(props: {
   knownTags: string[];
   dateOrderOf: (itemId: string) => DateOrder | undefined;
   onFix: (l: Look, value: string) => void;
+  /** D95: many values at once (Skip or the suggested fix for a selection). */
+  onFixMany: (list: { look: Look; value: string }[]) => void;
   onUseColumn: (s: ReachSuggestion) => void;
   update: (id: string, fn: (it: Item) => Item) => void;
   /** D75: "X new · Y already in your contacts · Z merged inside your files". */
@@ -106,6 +109,50 @@ export default function ReviewStep(props: {
   const isSlot = (f: string): f is SlotField => (SLOT_FIELDS as readonly string[]).includes(f);
   const failingAt = (l: Look) => looks.filter((x) => x.itemId === l.itemId && x.at === l.at && isSlot(x.field)).map((x) => x.field as SlotField);
   const acceptPlan = (p: RowPlan) => props.onSlots(p.itemId, p.at, p.plan.fixes);
+  // D95: with more than 10 to look at, a box on each, Select all, Select all like this, and a bar of actions for the picked ones.
+  const bulk = looks.length > BULK_AT;
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [done, setDone] = useState<string | null>(null);
+  const [fixAllKeys, setFixAllKeys] = useState<Set<string> | null>(null);
+  const liveKeys = useMemo(() => new Set(looks.map((l) => l.key)), [looks]);
+  const chosen = looks.filter((l) => picked.has(l.key));
+  const groups = useMemo(() => lookGroups(looks), [looks]);
+  const fixes = useMemo(() => suggestedFixes(chosen, props.dateOrderOf), [chosen, props.dateOrderOf]);
+  const allBox = useRef<HTMLInputElement>(null);
+  const allOn = bulk && chosen.length === looks.length;
+  const some = chosen.length > 0 && !allOn;
+  useEffect(() => {
+    if (allBox.current) allBox.current.indeterminate = some;
+  }, [some]);
+  // A value fixed elsewhere drops out of the selection.
+  useEffect(() => {
+    setPicked((cur) => {
+      const next = new Set([...cur].filter((k) => liveKeys.has(k)));
+      return next.size === cur.size ? cur : next;
+    });
+  }, [liveKeys]);
+  const toggle = (key: string) => setPicked((cur) => {
+    const next = new Set(cur);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+  const setMany = (keys: string[], on: boolean) => setPicked((cur) => {
+    const next = new Set(cur);
+    for (const k of keys) if (on) next.add(k); else next.delete(k);
+    return next;
+  });
+  const bulkSkip = () => {
+    props.onFixMany(skipValues(chosen));
+    setDone(rv.bulk.done(chosen.length));
+    setPicked(new Set());
+  };
+  const bulkFix = () => {
+    props.onFixMany(fixes);
+    setDone(rv.bulk.done(fixes.length));
+    setPicked(new Set());
+  };
+  const fixAllLooks = fixAllKeys ? looks.filter((l) => fixAllKeys.has(l.key)) : looks;
 
   return (
     <>
@@ -170,7 +217,7 @@ export default function ReviewStep(props: {
             looks.length || fixing || fixingAll ? (
               <>
                 {fixingAll ? (
-                  <FixAll looks={looks} kind={kind} allowed={props.m8Allowed} contextOf={props.contextOf} dateOrderOf={props.dateOrderOf} onAccept={props.onFix} plans={props.plans} slotsAt={props.slotsAt} onAcceptRow={acceptPlan} onClose={() => setFixingAll(false)} />
+                  <FixAll looks={fixAllLooks} kind={kind} allowed={props.m8Allowed} contextOf={props.contextOf} dateOrderOf={props.dateOrderOf} onAccept={props.onFix} plans={props.plans} slotsAt={props.slotsAt} onAcceptRow={acceptPlan} onClose={() => { setFixingAll(false); setFixAllKeys(null); }} />
                 ) : fixing ? (
                   <FixWithM8 looks={looks} kind={kind} dateOrderOf={props.dateOrderOf} onSave={props.onFix} onSkip={skip} onClose={() => setFixing(false)} />
                 ) : (
@@ -182,9 +229,33 @@ export default function ReviewStep(props: {
                 {looks.length ? <p className="mlo-note">{rv.lookNote}</p> : null}
                 {props.placeholders ? <p className="mlo-note">{rv.placeholders(props.placeholders)}</p> : null}
                 {!fixingAll ? <ShiftCards plans={props.plans} multi={items.length > 1} onAccept={acceptPlan} /> : null}
+                {done ? <p className="mlo-note" role="status">{done}</p> : null}
+                {bulk ? (
+                  <div className="im-bulk" role="group" aria-label={rv.bulk.region}>
+                    <label className="mlo-check im-bulk__all">
+                      <input ref={allBox} type="checkbox" checked={allOn} onChange={(e) => setMany(looks.map((l) => l.key), e.target.checked)} />
+                      <span>{rv.bulk.selectAll(looks.length)}</span>
+                    </label>
+                    {groups.length > 1 ? (
+                      <div className="im-bulk__groups" role="group" aria-label={rv.bulk.groupsLabel}>
+                        <span className="im-bulk__eyebrow" aria-hidden="true">{rv.bulk.groupsLabel}</span>
+                        {groups.map((g) => {
+                          const on = g.keys.every((k) => picked.has(k));
+                          const label = `${FIX_LABELS[g.field]} · ${rv.bulk.reasons[g.reason]}`;
+                          return <button key={g.id} type="button" className="mlo-btn mlo-btn--ghost im-choice" aria-pressed={on} onClick={() => setMany(g.keys, !on)}>{rv.bulk.group(label, g.keys.length)}</button>;
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 <ul className="im-look">
                   {looks.slice(0, LOOK_SHOWN).map((l) => (
-                    <li key={l.key} className="im-look__row">
+                    <li key={l.key} className={`im-look__row${bulk ? " im-look__row--pick" : ""}`} data-picked={picked.has(l.key) ? "" : undefined}>
+                      {bulk ? (
+                        <label className="im-look__pick">
+                          <input type="checkbox" checked={picked.has(l.key)} onChange={() => toggle(l.key)} aria-label={rv.bulk.pick(`${l.name} · ${FIX_LABELS[l.field]} · row ${l.row}`)} />
+                        </label>
+                      ) : null}
                       <div className="im-look__who">
                         <strong>{l.name}</strong>
                         <span className="im-look__field">{FIX_LABELS[l.field]}{items.length > 1 ? ` · ${l.file}, row ${l.row}` : ` · row ${l.row}`}</span>
@@ -213,6 +284,18 @@ export default function ReviewStep(props: {
                   ))}
                 </ul>
                 {looks.length > LOOK_SHOWN ? <p className="mlo-note">{rv.lookMore(looks.length - LOOK_SHOWN)}</p> : null}
+                {bulk && chosen.length ? (
+                  <div className="cc-bulkbar im-bulkbar" role="region" aria-label={rv.bulk.selected(chosen.length)}>
+                    <p className="cc-bulkbar__count"><strong>{rv.bulk.selected(chosen.length)}</strong></p>
+                    <div className="cc-bulkbar__row">
+                      <button type="button" className="mlo-btn" onClick={bulkSkip}>{rv.bulk.skip(chosen.length)}</button>
+                      {fixes.length ? <button type="button" className="mlo-btn mlo-btn--ghost" onClick={bulkFix}>{rv.bulk.useFix(fixes.length)}</button> : null}
+                      {!fixingAll ? <button type="button" className="mlo-btn mlo-btn--ghost" onClick={() => { setFixAllKeys(new Set(chosen.map((l) => l.key))); setFixingAll(true); setFixing(false); }}>{kind === "contacts" ? rv.bulk.askM8 : rv.bulk.askLocal}</button> : null}
+                      <button type="button" className="mlo-btn mlo-btn--ghost" onClick={() => setPicked(new Set())}>{rv.bulk.clear}</button>
+                    </div>
+                    <p className="mlo-note cc-bulkbar__note">{fixes.length ? rv.bulk.skipNote : `${rv.bulk.skipNote} ${rv.bulk.noFix}`}</p>
+                  </div>
+                ) : null}
               </>
             ) : (
               <>

@@ -56,7 +56,9 @@ import CallButton from "./CallButton";
 import EditDetails from "./EditDetails";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, loanKind, OCCUPANCIES, PROPERTY_TYPES, RATE_TYPES, showRate } from "@/lib/contacts/loan";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
-import { updateLoanAction } from "../actions";
+import { addPropertyAction, removePropertyAction, updateDetailsAction, updateLoanAction, updateSubjectAction } from "../actions";
+import { ADD_KINDS, addressLine } from "@/lib/contacts/property";
+import { contactPropertyCopy as pc } from "@/lib/content/contact-property";
 import "../../mlo.css";
 import "../../scripts/scripts.css";
 import PageHead from "@/app/mlo/PageHead";
@@ -345,6 +347,9 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
     </>
   );
 
+  // D95: the loan's subject property, shown on Details and Loan & agent.
+  const subj = c.kind === "contact" ? c.loan?.subject ?? null : null;
+  const editable = me.status === "active";
   // D93.1: a pencil beside each detail opens Edit with that box focused (EditDetails listens for `data-edit-field`).
   const pen = (field: string, label: string) => (
     <button type="button" className="cc-pen" data-edit-field={field} aria-label={cp.edit.pen(label)}>
@@ -370,6 +375,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
             {c.leadSource ? <div><dt>Lead source</dt><dd className="cc-dl__val"><span>{c.leadSource}</span>{pen("leadSource", "Lead source")}</dd></div> : null}
             {c.referredBy ? <div><dt>Referred by</dt><dd className="cc-dl__val"><span>{c.referredBy}</span>{pen("referredBy", "Referred by")}</dd></div> : null}
             {c.coBorrower ? <div><dt>{cp.edit.coHeading}</dt><dd className="cc-dl__val"><span>{[`${c.coBorrower.firstName} ${c.coBorrower.lastName}`.trim(), c.coBorrower.phone ? formatPhone(c.coBorrower.phone) : "", c.coBorrower.email ?? ""].filter(Boolean).join(" · ") || "Not known"}<span className="mlo-note cc-dl__sub">{cp.edit.coNote}</span></span>{pen("coFirstName", cp.edit.coHeading)}</dd></div> : null}
+            {subj ? <div><dt>{pc.subject.heading}</dt><dd className="cc-dl__val"><span>{addressLine(subj)}</span>{editable ? <a href="#subject-edit" className="cc-pen" aria-label={pc.subject.pen}><Icon name="pen" size={18} /></a> : null}</dd></div> : null}
             {c.loan ? <div><dt>Their loan</dt><dd className="cc-dl__val"><span>{[c.loan.closedOn ? `closed ${c.loan.closedOn}` : "", loanKind(c.loan), money(c.loan.amount), c.loan.noteRate ? `${showRate(c.loan.noteRate)} note rate` : ""].filter(Boolean).join(" · ")}</span>{c.kind === "contact" && me.status === "active" ? <a href="#loan-edit" className="cc-pen" aria-label={cp.edit.pen("Their loan")}><Icon name="pen" size={18} /></a> : null}</dd></div> : null}
             {c.agent ? <div><dt>Production</dt><dd>{[c.agent.brokerage, c.agent.units !== null ? `${c.agent.units} units` : "", c.agent.volume !== null ? `${money(c.agent.volume)} volume` : "", c.agent.buyerUnits !== null ? `${c.agent.buyerUnits} buyer-side` : "", c.agent.listingUnits !== null ? `${c.agent.listingUnits} listings` : "", c.agent.topLender ? `usually works with ${c.agent.topLender}` : ""].filter(Boolean).join(" · ") || "Not known"}</dd></div> : null}
             {c.notes ? <div><dt>Notes</dt><dd className="cc-dl__val"><span className="cc-dl__pre">{c.notes}</span>{pen("notes", "Notes")}</dd></div> : null}
@@ -378,6 +384,34 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
             {c.mergedFrom?.length ? <div><dt>Merged in</dt><dd>{c.mergedFrom.map((m) => `${m.name} (${fmt(m.at)})`).join(", ")}</dd></div> : null}
           </dl>
         </EditDetails>
+        {/* D95: the loan officer's own fields (the "+" on import, or added here). Information only. */}
+        <div className="cc-details__tags" id="own-fields">
+          <h3>{pc.details.heading}</h3>
+          {c.details?.length ? (
+            <dl className="cc-dl">
+              {c.details.map((d) => <div key={d.label}><dt>{d.label}</dt><dd className="cc-dl__val"><span>{d.value}</span>{editable ? <a href="#own-fields-edit" className="cc-pen" aria-label={cp.edit.pen(d.label)}><Icon name="pen" size={18} /></a> : null}</dd></div>)}
+            </dl>
+          ) : null}
+          <p className="mlo-note">{pc.details.note}</p>
+          {editable ? (
+            <details className="mlo-details" id="own-fields-edit">
+              <summary>{pc.details.edit}</summary>
+              <form action={updateDetailsAction.bind(null, c.id)} className="mlo-grid">
+                {c.details?.length ? (
+                  <div className="mlo-grid mlo-grid--2">
+                    {c.details.map((d, i) => <label key={d.label} className="mlo-field" {...(i === 0 ? { "data-focus": "" } : {})}><span>{d.label}</span><input name={`v${i}`} maxLength={200} defaultValue={d.value} autoComplete="off" /></label>)}
+                  </div>
+                ) : null}
+                {c.details?.length ? <p className="mlo-note">{pc.details.blankRemoves}</p> : null}
+                <div className="mlo-grid mlo-grid--2">
+                  <label className="mlo-field" {...(!c.details?.length ? { "data-focus": "" } : {})}><span>{pc.details.newLabel}</span><input name="label" maxLength={60} autoComplete="off" /></label>
+                  <label className="mlo-field"><span>{pc.details.newValue}</span><input name="value" maxLength={200} autoComplete="off" /></label>
+                </div>
+                <div className="mlo-actions"><button type="submit" className="mlo-btn">{pc.details.save}</button></div>
+              </form>
+            </details>
+          ) : null}
+        </div>
         <div className="cc-details__tags" id="tags">
           <h3>Tags</h3>
           <ContactTags initial={c.tags} suggestions={bookTags.map((t) => t.tag)} max={MAX_CONTACT_TAGS} action={setTagsAction.bind(null, c.id)} />
@@ -549,9 +583,81 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
     </section>
   ) : null;
 
+  // D95: the subject property (on the loan, apart from the mailing address) and any other properties.
+  const stateSelect = (value: string | null | undefined) => (
+    <select name="state" defaultValue={value ?? ""} className="mlo-select">
+      <option value="">{pc.notSet}</option>
+      {US_STATES.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+    </select>
+  );
+  const addressBoxes = (a: { street?: string | null; city?: string | null; state?: string | null; zip?: string | null } | null, focus: boolean) => (
+    <div className="mlo-grid mlo-grid--2">
+      <label className="mlo-field" {...(focus ? { "data-focus": "" } : {})}><span>{pc.fields.street}</span><input name="street" maxLength={120} defaultValue={a?.street ?? ""} autoComplete="off" /></label>
+      <label className="mlo-field"><span>{pc.fields.city}</span><input name="city" maxLength={60} defaultValue={a?.city ?? ""} autoComplete="off" /></label>
+      <label className="mlo-field"><span>{pc.fields.state}</span>{stateSelect(a?.state)}</label>
+      <label className="mlo-field"><span>{pc.fields.zip}</span><input name="zip" maxLength={10} inputMode="numeric" defaultValue={a?.zip ?? ""} autoComplete="off" /></label>
+    </div>
+  );
+  const properties = c.kind === "contact" ? (
+    <>
+      <section className="mlo-section" id="subject-property">
+        <h2>{pc.subject.heading}</h2>
+        <p className="mlo-note">{pc.subject.note}</p>
+        {subj ? (
+          <dl className="cc-dl">
+            <div><dt>{pc.subject.heading}</dt><dd className="cc-dl__val"><span>{addressLine(subj)}</span>{editable ? <a href="#subject-edit" className="cc-pen" aria-label={pc.subject.pen}><Icon name="pen" size={18} /></a> : null}</dd></div>
+          </dl>
+        ) : <p className="mlo-note">{pc.subject.none}</p>}
+        {editable ? (
+          <details className="mlo-details" id="subject-edit">
+            <summary>{pc.subject.edit}</summary>
+            <form action={updateSubjectAction.bind(null, c.id)} className="mlo-grid">
+              {addressBoxes(subj, true)}
+              <p className="mlo-note">{pc.subject.clear}</p>
+              <div className="mlo-actions"><button type="submit" className="mlo-btn">{pc.subject.save}</button></div>
+            </form>
+          </details>
+        ) : null}
+      </section>
+      <section className="mlo-section" id="other-properties">
+        <h2>{pc.other.heading}</h2>
+        <p className="mlo-note">{pc.other.note}</p>
+        {c.properties?.length ? (
+          <ul className="cc-props">
+            {c.properties.map((x) => (
+              <li key={x.id} className="cc-props__row">
+                <span className="cc-props__what"><strong>{pc.kinds[x.kind]}</strong> <span>{addressLine(x)}</span></span>
+                {editable ? (
+                  <form action={removePropertyAction.bind(null, c.id, x.id)}>
+                    <button type="submit" className="mlo-btn mlo-btn--ghost" aria-label={pc.other.removeLabel(`${pc.kinds[x.kind]}: ${addressLine(x)}`)}>{pc.other.remove}</button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mlo-note">{pc.other.none}</p>}
+        {editable ? (
+          <details className="mlo-details" id="property-add">
+            <summary>{pc.other.add}</summary>
+            <form action={addPropertyAction.bind(null, c.id)} className="mlo-grid">
+              <label className="mlo-field" data-focus><span>{pc.other.kind}</span>
+                <select name="kind" defaultValue="investment" className="mlo-select">
+                  {ADD_KINDS.map((k) => <option key={k} value={k}>{pc.kinds[k]}</option>)}
+                </select>
+              </label>
+              {addressBoxes(null, false)}
+              <div className="mlo-actions"><button type="submit" className="mlo-btn">{pc.other.save}</button></div>
+            </form>
+          </details>
+        ) : null}
+      </section>
+    </>
+  ) : null;
+
   const loan = (
     <>
       {loanDetails}
+      {properties}
       {c.kind === "contact" ? (
         <section className="mlo-section" id="partner">
           <h2>Updates to their agent</h2>
