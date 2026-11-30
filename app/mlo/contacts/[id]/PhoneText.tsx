@@ -3,13 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { phoneTextAction } from "../actions";
+import WriteWithM8 from "./WriteWithM8";
+import type { WriteResult } from "@/lib/concierge/write";
 
 /**
  * D67: "Text from my phone". Command Center checks the contact rules and
  * writes the text, then opens Messages on the loan officer's own phone with
  * it filled in. They press send there; it goes from their own number.
  */
-export default function PhoneText({ contactId, first, maxLength, serviceOk, marketingOk, refresh = false, stopWhere = "under More ways to reach them" }: { contactId: string; first: string; maxLength: number; serviceOk: boolean; marketingOk: boolean; /** D79: read the page again once it's logged (the Inbox moves the conversation out of Needs reply). */ refresh?: boolean; /** Where "They asked to stop" is, from this page. */ stopWhere?: string }) {
+export default function PhoneText({ contactId, first, maxLength, serviceOk, marketingOk, refresh = false, stopWhere = "under More ways to reach them", write }: { contactId: string; first: string; maxLength: number; serviceOk: boolean; marketingOk: boolean; /** D79: read the page again once it's logged (the Inbox moves the conversation out of Needs reply). */ refresh?: boolean; /** Where "They asked to stop" is, from this page. */ stopWhere?: string; /** D97: "Write it with M8" above the box (the contact page's main composer only). */ write?: { action: (input: { topic: string | null; ask: string }) => Promise<WriteResult>; topics: { id: string; label: string }[]; permission: string[] } }) {
   const router = useRouter();
   const [body, setBody] = useState("");
   const [purpose, setPurpose] = useState<"service" | "marketing">("service");
@@ -46,6 +48,8 @@ export default function PhoneText({ contactId, first, maxLength, serviceOk, mark
   }
 
   return (
+    <>
+    {write ? <WriteWithM8 {...write} onDraft={(d) => { setBody(d.body); setPurpose(d.purpose); }} /> : null}
     <form onSubmit={go} className="mlo-grid" id="phone-text">
       <label className="mlo-field">
         <span>Text {first || "them"} from my phone</span>
@@ -72,5 +76,6 @@ export default function PhoneText({ contactId, first, maxLength, serviceOk, mark
         </div>
       ) : null}
     </form>
+    </>
   );
 }

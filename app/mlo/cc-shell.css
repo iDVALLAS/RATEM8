@@ -1450,3 +1450,19 @@
 .cc-faceid-list li > span { display: inline-flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
 .cc-faceid-list li > span svg { flex: none; color: var(--accent); }
 .cc-faceid-list form { margin: 0; }
+
+/* D97: "Write it with M8" above a composer: the button, the ask box (disclosure, permission, 44px quick picks, the box),
+   and the line the draft leaves. The section or row gives buttons their spacing (D72). */
+.cc-write { display: grid; gap: 10px; margin: 0 0 12px; min-width: 0; }
+.mlo-details > .cc-write { margin-top: 12px; }
+.cc-write .mlo-row-form { margin: 0; }
+.cc-write__box { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--bg-sunken); min-width: 0; }
+.cc-write__box > .mlo-note { margin: 0; }
+.cc-write__perm strong { color: var(--fg); font-weight: 500; }
+.cc-write__h { margin: 0; color: var(--fg); font-weight: 500; }
+.cc-write__chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.cc-write__chip { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; box-sizing: border-box; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--cc-card-2); color: var(--fg); font: inherit; font-size: 14.5px; line-height: 1.2; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.cc-write__chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.cc-write__chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cc-write .mlo-flash { margin: 0; }
+.cc-write .mlo-field { margin: 0; }

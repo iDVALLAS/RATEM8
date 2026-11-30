@@ -24,10 +24,13 @@ import { RELATIONSHIP_LABELS } from "@/lib/contacts/mapping";
 import { formatPhone, initialsOf } from "@/lib/contacts/normalize";
 import { US_STATES, usStateName } from "@/lib/us-states";
 import { FlashBox } from "../../MloChrome";
-import { addNoteAction, approveHereAction, campaignAddAction, checkLineAction, consentAction, contactRepliedAction, deleteContactAction, dialAction, dncAction, draftClientLinkAction, mergeContactsAction, phoneStopAction, remindAction, rndAction, rotateClientLinkAction, sendEmailAction, sendTextAction, setTagsAction, skipHereAction, updateContactAction } from "../actions";
+import { addNoteAction, approveHereAction, campaignAddAction, checkLineAction, consentAction, contactRepliedAction, deleteContactAction, dialAction, dncAction, draftClientLinkAction, mergeContactsAction, phoneStopAction, remindAction, rndAction, rotateClientLinkAction, sendEmailAction, sendTextAction, setTagsAction, skipHereAction, updateContactAction, writeWithM8Action } from "../actions";
 import ContactTags from "./ContactTags";
 import { MAX_CONTACT_TAGS, tagHref } from "@/lib/contacts/tags";
 import PhoneText from "./PhoneText";
+import WriteWithM8 from "./WriteWithM8";
+import { topicsFor } from "@/lib/concierge/write";
+import { TOPIC_LABELS, writeCopy as wcp } from "@/lib/content/write-with-m8";
 import { emailReadyFor } from "@/lib/messaging/email";
 import { campaignStore } from "@/lib/campaigns/store";
 import { cardStore } from "@/lib/cards/store";
@@ -151,6 +154,9 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const initial = TABS.includes(sp.tab as (typeof TABS)[number]) ? sp.tab! : sp.merge || sp.mq ? "details" : sp.script ? "loan" : "conversation";
   const sub = [c.kind === "agent" ? c.agent?.brokerage || "Agent" : RELATIONSHIP_LABELS[c.relationship], [c.city, c.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const draft = drafts[0] ?? null;
+  // D97: "Write it with M8" in the composers: the quick picks for who they are, and what the gate says right now.
+  const writeTopics = topicsFor(c).map((t) => ({ id: t, label: TOPIC_LABELS[t] }));
+  const permFor = (ch: "email" | "text") => PURPOSES.map((p) => wcp.permissionLine(wcp.purposeLabel[p], gate[ch][p].allowed, gate[ch][p].reasons[0] ?? null));
 
   const conversation = (
     <>
@@ -159,6 +165,8 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         {!c.phone ? (
           <p className="mlo-note">{cp.noPhone}</p>
         ) : texting ? (
+          <>
+          <WriteWithM8 action={writeWithM8Action.bind(null, c.id, "text")} topics={writeTopics} formId="compose-text" permission={permFor("text")} />
           <form action={sendTextAction} className="mlo-grid" id="compose-text" data-focus="">
             <input type="hidden" name="contactId" value={c.id} />
             <label className="mlo-field">
@@ -174,16 +182,18 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
             </div>
             <p className="mlo-note">Your first text, and every offer, ends with who it&apos;s from and “Reply STOP to opt out.”</p>
           </form>
+          </>
         ) : (
           // Texting from Command Center isn't on: the composer is "Text from my phone" (the same checks, then Messages opens).
           <div id="compose-text" data-focus="">
-            <PhoneText contactId={c.id} first={c.firstName} maxLength={MAX_TEXT} serviceOk={gate.text.service.allowed} marketingOk={gate.text.marketing.allowed} />
+            <PhoneText contactId={c.id} first={c.firstName} maxLength={MAX_TEXT} serviceOk={gate.text.service.allowed} marketingOk={gate.text.marketing.allowed} write={{ action: writeWithM8Action.bind(null, c.id, "text"), topics: writeTopics, permission: permFor("text") }} />
           </div>
         )}
         {c.email ? (
           <details className="mlo-details" id="email">
             <summary>{cp.compose.emailFold(c.email)}</summary>
-            <form action={sendEmailAction} className="mlo-grid" data-focus="">
+            <WriteWithM8 action={writeWithM8Action.bind(null, c.id, "email")} topics={writeTopics} formId="compose-email" permission={permFor("email")} />
+            <form action={sendEmailAction} className="mlo-grid" id="compose-email" data-focus="">
               <input type="hidden" name="contactId" value={c.id} />
               <label className="mlo-field">
                 <span>Subject</span>

@@ -52,6 +52,7 @@ const EXACT: Record<string, string> = {
   "call.logged": "Logged a call",
   "concierge.settings": "Changed Concierge settings",
   "concierge.draft_reply": "Concierge drafted a reply (from the Inbox)",
+  "concierge.write": "Your Marketing assistant wrote a draft to check (from a contact's page; nothing sent)",
   "lead.alert": "New-lead alert",
   "inbox.done": "Marked a conversation done",
   "inbox.reopen": "Marked a conversation not done",

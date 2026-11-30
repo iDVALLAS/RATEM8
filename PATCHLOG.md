@@ -8671,3 +8671,104 @@ who and the confirm step), `CLAUDE.md` (§1 D96 replaces D95's "on hold" sentenc
 - **Not verified:**
   - The pop-up on the owner's real 1,945-person import. QA used a 35-person file.
   - Undo for someone kept because they were messaged; unit tests only.
+
+## D97 — "Write it with M8" on the contact page; Command Center link previews (2026-11-30)
+
+**Owner:** on an agent's contact page, "there is no option for AI marketing manager to write a one-off email?"; and a
+shared loanm8.com/sign-up or /sign-in link previews as "Loan intelligence. Free for the people. · loanm8.com" instead
+of MLO Command Center.
+
+### Changes
+- **Write it with M8** (`lib/concierge/write.ts` new, `app/mlo/contacts/[id]/WriteWithM8.tsx` new, copy
+  `lib/content/write-with-m8.ts` new, `writeWithM8Action` in `app/mlo/contacts/actions.ts`, CSS `.cc-write*` at the end
+  of `app/mlo/cc-shell.css`):
+  - A "Write it with M8" button above the text composer (the Twilio form, or Text from my phone through `PhoneText`'s
+    new `write` prop) and inside the Email fold. Tapping it opens one short box: the AI disclosure, the gate's answer
+    for both purposes ("Permission right now: About their loan or account: … · An offer or check-in: …"), "What's it
+    about?" quick picks (clients: Birthday, Check in, Thank you, Market update, Home anniversary, Loan update; agents:
+    Check in, Thank you for working together, New listing help), "Or say it in your own words", and "Write the draft".
+  - The draft lands in the composer's own subject and body boxes (or the text box) and sets "What it's about" to the
+    purpose it was written for. It says "Drafted by your Marketing assistant · check it before you send." (or, for the
+    plain draft, why it's plain). "Put back what I had" restores what was in the boxes. **Nothing is sent from here**:
+    Send goes through `sendEmail` / `sendText` / Text from my phone exactly as a typed message.
+  - Before any model call, in order: `canSee` (an assistant works `assistsUserId`'s book) and the hold; the Concierge's
+    `laneFor`, read for the book's owner (a stop: nothing; a hard life event or protected topic in their latest
+    message: "Reply to … personally"); the ask (`LEAD_ADVICE`, the rate finder, hard life events, `protectedTopic`, and
+    for agents anything of value at all, `AGENT_VALUE`); then `gateFor` for that channel and purpose (not allowed: "Email
+    with an offer or check-in isn't allowed for them right now: <reason>. Nothing was written.").
+  - The model (D41 route `concierge`, one call, JSON schema) gets constants plus the first name, the ask and the loan
+    officer's voice notes in nonce data blocks (SSN, birth dates and account numbers masked first with the chat's
+    redactor), the relationship, and a client's closed year. Agents: "a real estate agent the MLO works with" and the
+    first name only (never brokerage, production, RETR data, phone or email).
+  - The answer is zod-checked and kept only if it passes what Send runs (`checkSubject`, `checkDraft`) plus fair
+    housing, `LEAD_ADVICE`, `leadPromiseIssue`, no blanks, nothing masked, and for agents `AGENT_VALUE`; otherwise, and
+    without a key or allowance, the plain draft for the pick (or the closest pick to the words).
+  - Audit `concierge.write` (contact id, channel, pick, outcome, m8/template; never the text); Activity words added.
+- **Link previews** (`ccShareMeta`, `CC_OG_IMAGE`, `CC_SITE_NAME` in `lib/content/mlo-command-meta.ts`; the
+  `app/sign-in`, `app/sign-up` and `app/mlo` layouts; `public/brand/mlo-command-center-og.png` new):
+  - og/twitter title "MLO Command Center · Sign in" (every /sign-in page), "MLO Command Center · Sign up" (every
+    /sign-up page), "MLO Command Center" (/mlo; a shared /mlo link goes to /sign-in for a bot anyway); description
+    `CC_TAGLINE` "Quit renting your CRM and start owning it."; `siteName` MLO Command Center; `summary_large_image`.
+  - The image: the owner's lime MLO Command Center logo (`mlo-command-center-lime.png`), only scaled to 1040px wide
+    and placed on a Night (#050B08) 1200×630 card, with the tagline under it in Geist Light. It's in `/brand/`, which is
+    already public in stealth and open while the site is locked; a route-made `opengraph-image` would have needed a new
+    open path. The consumer site's tags are unchanged.
+
+### Verified
+- `npm run verify` passes: lint, check:copy, check:identity, check:licensing, 1309 vitest tests (83 skipped, unchanged), build, check:bundle.
+- New tests: `lib/concierge/write.test.ts` (21: never sends or leaves a Concierge draft, no sender import; a stop, a
+  hard life event, hold and other books before any model call; refused asks (rates, protected topics, hardship, and five
+  things-of-value asks to agents) with no model call; gate-disallowed says why and writes nothing; loan update asks for
+  service; what the model sees (nonce blocks, no phone/email/address/city/ZIP/rate/amount/last name; agents no
+  brokerage, production or RETR); SSN/DOB/account masked; agent drafts with lunch, covering costs, a gift card or
+  co-marketing held; every plain draft passes the send's checks; the no-key note) and `app/mlo/share-meta.test.ts` (5:
+  titles, description, siteName, image and twitter on the three layouts; the PNG is 1200×630; /brand/, /sign-in and
+  /sign-up are open in stealth and while locked).
+- `curl` against a local `npm start` (stealth off): every /sign-in and /sign-up page serves og:title, og:description,
+  og:site_name, og:image (absolute, `https://loanm8.com/brand/mlo-command-center-og.png`, 1200×630 with alt) and the
+  twitter tags, with `robots noindex, nofollow` unchanged; `/` still serves LoanM8's own tags; a bot asking for
+  `/mlo/contacts` gets 307 → `/sign-in?next=…` (so it reads the sign-in card); the PNG is 200 image/png. Against a
+  second server with stealth on and `SITE_LOCK=true`: /sign-in, /sign-up and the PNG are 200 with the same tags; `/chat`
+  → /demo as before. `lib/public-paths.ts`, robots and middleware are unchanged.
+- Walk-through on a fresh server (no AI key): added a past client and an agent; on each, the text composer (Text from
+  my phone) and the Email fold show "Write it with M8"; the ask box shows the disclosure, "Permission right now: About
+  their loan or account: allowed now · An offer or check-in: allowed now", the client's six picks or the agent's three
+  ("Check in | Thank you for working together | New listing help"); Home anniversary / Thank you for working together
+  filled the subject and message, switched the purpose to "An offer or check-in (allowed now)" and said "A plain
+  starting draft from your Marketing assistant (the AI isn't turned on yet)…"; a text pick with no text permission said
+  "A text with an offer or check-in isn't allowed for them right now: No permission to text on file. Nothing was
+  written." and left the box empty; the timeline stayed "Nothing yet" (nothing sent). Every button and pick 44px or more,
+  nothing wider than the screen, no page errors (the only 404 is Vercel Analytics' script, not served locally).
+
+### QA
+- `text-fit.mjs` on a fresh server (locked server on 3101; `QA_CHROME` = the full Chromium, `QA_PAR=2`, because the
+  headless shell crashed twice on `newPage` with "Target.createTarget: Not supported"): 151 pages, 3,146 views,
+  FINDINGS none. `buttons.mjs` 544 views (76 pages × 390/1280 × Night/Paper), PROBLEMS none. `hydration.mjs` 240
+  slow-stream + 240 busy-server loads, React #418 / hydration errors 0, PROBLEMS none. The ask box is closed by default,
+  so these audits saw the button; the open box and the drafted state were checked by the walk-through at 390 and 1280
+  in Night and Paper. (The last two changes, the not-allowed line's doubled period and starting the drafted message box
+  at its top, came after the three audits; rebuilt and re-walked.)
+- Screenshots in the session scratchpad `d97/`: `composer-*`, `askbox-*`, `drafted-*` for a client and an agent at
+  390 and 1280 in Night and Paper, `text-drafted-*-1280-night` (the not-allowed line), and `og-image.png`.
+
+### Known issues
+- `checkDraft` (run by `sendEmail`) folds blank lines, so an email's paragraph breaks become single line breaks when
+  sent. Pre-existing; drafts are written with blank lines and read fine either way.
+- iMessage caches link previews per URL on each phone (and Slack and others on their side). A link already shared shows
+  the old card until the cache refreshes; a fresh share, or adding something like `?v=2`, shows the new one.
+- The model path was tested with stand-in answers only (no key in this environment); the real model's drafts are
+  unverified.
+- Text drafts through the Twilio composer weren't walked in the browser (no texting provider in QA); Text from my
+  phone was.
+
+### Decisions the owner can change
+- Every quick pick except Loan update asks the gate for "an offer or check-in" (marketing), including the agent picks.
+- Drafting stops before the model when the gate says no (rather than drafting and disabling Send).
+- For agents, anything of value is held even without a referral in the sentence (coffee, lunch, tickets, covering
+  costs, co-marketing).
+- The Concierge doesn't have to be turned on for this (it's on demand, like D38's template writer); it's metered on the
+  person who taps it, on the `concierge` route.
+- Birthday is a pick (the date isn't stored; the loan officer knows it); the draft never mentions age.
+
+### Next up
+- The floating Concierge button (separate design, owner reviewing). Promote on the owner's word.

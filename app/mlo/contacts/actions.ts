@@ -708,3 +708,19 @@ export async function skipHereAction(contactId: string, fd: FormData): Promise<v
   await dismiss(actor, String(fd.get("id") ?? ""));
   redirect(contactHref(contactId, { ok: true, lines: [contactPageCopy.suggestion.skipped] }));
 }
+
+/**
+ * D97: "Write it with M8" (bound: `writeWithM8Action.bind(null, contactId, "email" | "text")`). Returns a draft
+ * for the composer, or why not. Nothing is sent here: the loan officer presses Send, which goes through the gate.
+ */
+const WriteInput = z.object({ topic: z.string().max(40).nullable(), ask: z.string().max(300) });
+export async function writeWithM8Action(contactId: string, channel: string, input: unknown): Promise<import("@/lib/concierge/write").WriteResult> {
+  const actor = await currentUser();
+  if (!actor) return { kind: "skip", message: "Sign in again." };
+  const p = WriteInput.safeParse(input);
+  if (!p.success) return { kind: "refused", message: "Pick a topic or type a few words first." };
+  const { writeForContact } = await import("@/lib/concierge/write");
+  const { WRITE_TOPICS } = await import("@/lib/content/write-with-m8");
+  const topic = (WRITE_TOPICS as readonly string[]).includes(p.data.topic ?? "") ? (p.data.topic as (typeof WRITE_TOPICS)[number]) : null;
+  return writeForContact(actor, String(contactId), channel === "text" ? "text" : "email", { topic, ask: p.data.ask }).catch(() => ({ kind: "skip" as const, message: "That didn't work. Try again." }));
+}

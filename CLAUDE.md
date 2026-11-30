@@ -385,6 +385,21 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     Entries carry `importId`, so undo takes them back (`takeBackYes` reads `written` too); D87.3 counts a `written` import yes and refreshes
     existing lead events. The not-allowed rest get the removable tag "Check permission" (`?tag=…&import=…`). Batched: `addConsents`
     (`CONSENT_BATCH` 500) and `putMany` (`PUT_BATCH` 200) on both stores. Not now changes nothing; "More ways" keeps the Record permission page.
+    D97 Write it with M8 (`lib/concierge/write.ts`, `app/mlo/contacts/[id]/WriteWithM8.tsx`, copy `lib/content/write-with-m8.ts`): above the
+    contact page's text composer (Twilio form, or Text from my phone via `PhoneText`'s `write` prop) and inside the Email fold; the AI
+    disclosure and the gate's answer for both purposes, then quick picks (clients: Birthday, Check in, Thank you, Market update, Home
+    anniversary, Loan update; agents: Check in, Thank you for working together, New listing help) or a few words; the Marketing assistant's
+    draft fills the composer's own boxes and purpose (with "Put back what I had"); NEVER sent from here, Send goes through the gate as typed.
+    Before any model call: `canSee`, hold, `laneFor` for the book's owner (stop: nothing; hardship/protected: reply personally), the ask
+    (`LEAD_ADVICE`, rates, protected topics, hardship; for agents anything of value), then `gateFor` (not allowed: it says why, writes
+    nothing). The model ("concierge" route) gets first name, relationship (agents: "a real estate agent" only, never brokerage, production
+    or RETR data), a client's closed year, the ask and voice notes in nonce blocks; zod-checked, then kept only if `checkSubject` and
+    `checkDraft` (the send's own checks) plus fair housing, `LEAD_ADVICE`, `leadPromiseIssue` and, for agents, `AGENT_VALUE` pass; else the
+    plain template (also without a key or allowance). Bound `writeWithM8Action.bind(null, id, channel)`; audit `concierge.write` (no text).
+    D97 link previews (`ccShareMeta` in `lib/content/mlo-command-meta.ts`, used by the `/sign-in`, `/sign-up` and `/mlo` layouts): og/twitter
+    "MLO Command Center · Sign in" / "· Sign up" / "MLO Command Center", `CC_TAGLINE`, `siteName` MLO Command Center, image
+    `public/brand/mlo-command-center-og.png` (1200×630, the owner's lime logo only scaled onto Night, tagline under it; in `/brand/`, so
+    readable in stealth and while locked).
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -493,7 +508,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1283 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1309 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.
