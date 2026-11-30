@@ -92,7 +92,7 @@ export default async function Concierge({ searchParams }: { searchParams: Promis
                           {emailReady && people.find((x) => x?.id === d.contactId)?.email ? (
                             <details className="mlo-details" open={!d.gate.allowed}>
                               <summary>{d.gate.allowed ? "Send it as an email instead" : "Texting isn't allowed now: send it as an email"}</summary>
-                              <label className="mlo-field"><span>Subject</span><input name="subject" className="mlo-input" maxLength={78} placeholder={d.purpose === "service" ? "A quick update on your loan" : "Checking in"} /></label>
+                              <label className="mlo-field"><span>Subject</span><input name="subject" className="mlo-input" maxLength={78} defaultValue={d.subject ?? ""} placeholder={d.purpose === "service" ? "A quick update on your loan" : "Checking in"} /></label>
                               <button type="submit" formAction={approveEmailAction} className="mlo-btn mlo-btn--ghost">Approve and email</button>
                             </details>
                           ) : null}

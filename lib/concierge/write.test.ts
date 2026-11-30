@@ -163,7 +163,8 @@ describe("Write it with M8 (D97): what the model sees", () => {
     expect(seen[0]).not.toMatch(/2065551234|ann@x\.com|Main St|Seattle|98101|6\.25|450,?000|Lee\b/);
     await writeForContact(lo, "c_agent00001", "email", { topic: "agent_check_in", ask: "" }, { now: NOW, call: model({ subject: "Checking in", body: "Hi Jordan,\n\nHope business is going well. If any of your buyers have financing questions, I'm glad to help." }, seen) });
     expect(seen[1]).toMatch(/a real estate agent the MLO works with/);
-    expect(seen[1]).not.toMatch(/Big Brokerage|87|2065559999|jordan@|Reyes|retr|closed in/i);
+    // The block tags carry a random nonce (hex digits), so they're set aside before looking for numbers.
+    expect(seen[1].replace(/data-d[a-f0-9]+/g, "data-x")).not.toMatch(/Big Brokerage|87|2065559999|jordan@|Reyes|retr|closed in/i);
   });
 
   it("an SSN, birth date or account number typed in the ask or the voice notes is masked before the model", async () => {

@@ -77,7 +77,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
           </section>
         ) : (
           <>
-            <nav className="cc-tabs-inline cc-ibx-tabs" aria-label={ic.tabs.label}>
+            <nav className="cc-tabs-inline cc-ibx-tabs" aria-label={ic.tabs.label} data-cc-help="inbox.tabs">
               {INBOX_TABS.map((k) => (
                 <Link key={k} href={`/mlo/inbox?tab=${k}`} aria-current={k === tab ? "page" : undefined}>
                   {ic.tabs[k]}{k !== "all" ? ` (${counts[k]})` : ""}
@@ -85,7 +85,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
               ))}
             </nav>
             <div className="cc-ibx" data-open={sp.c && open ? "1" : "0"}>
-              <section className="cc-ibx__list" aria-label="Conversations">
+              <section className="cc-ibx__list" aria-label="Conversations" data-cc-help="inbox.list">
                 {shown.length ? (
                   <ul className="cc-threads">
                     {shown.map((t) => (
@@ -204,7 +204,7 @@ async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: Us
         </form>
       ) : null}
 
-      <section className="mlo-section cc-ibx-reply" aria-label={ic.reply.heading}>
+      <section className="mlo-section cc-ibx-reply" aria-label={ic.reply.heading} data-cc-help="inbox.reply">
         <h2>{ic.reply.heading}</h2>
         {!c.phone ? (
           <p className="mlo-note">{ic.reply.noPhone}</p>

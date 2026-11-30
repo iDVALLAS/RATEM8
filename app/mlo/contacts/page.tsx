@@ -126,7 +126,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
           </section>
         ) : (
           <>
-            <nav className="cc-tabs-inline" aria-label="Contact type">
+            <nav className="cc-tabs-inline" aria-label="Contact type" data-cc-help="contacts.kinds">
               <Link href="/mlo/contacts" aria-current={kind === "contact" ? "page" : undefined}>Clients and contacts</Link>
               <Link href="/mlo/contacts?kind=agent" aria-current={kind === "agent" ? "page" : undefined}>Agents</Link>
               {kind === "contact" ? <Link href="/mlo/contacts/permission">Record permission for past clients</Link> : null}
@@ -144,7 +144,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
               </form>
             ) : null}
             {lists.length ? (
-              <nav className="cc-tagrow cc-listrow" aria-label={lc.lists}>
+              <nav className="cc-tagrow cc-listrow" aria-label={lc.lists} data-cc-help="contacts.lists">
                 <span className="cc-tagrow__label">{lc.lists}</span>
                 <Link href="/mlo/contacts" className="cc-tag" aria-current={!filtered && kind === "contact" ? "page" : undefined}>{lc.everyone}</Link>
                 {lists.map((l) => (
@@ -315,7 +315,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                 ))}
               </nav>
             ) : null}
-            <section className="mlo-section">
+            <section className="mlo-section" data-cc-help="contacts.table">
               {total === 0 && filtered ? (
                 <p className="mlo-note">Nobody matches. <Link href={kind === "agent" ? "/mlo/contacts?kind=agent" : "/mlo/contacts"}>See everyone</Link>.</p>
               ) : total === 0 ? (

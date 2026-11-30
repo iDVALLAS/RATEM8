@@ -33,7 +33,7 @@ export default function AskPanel({ period, example }: { period: string; example:
   };
 
   return (
-    <section className="mlo-section cc-leadask" id="ask" aria-labelledby="leads-ask">
+    <section className="mlo-section cc-leadask" id="ask" aria-labelledby="leads-ask" data-cc-help="leads.ask">
       <h2 id="leads-ask" className="sr-only">{a.label}</h2>
       <p className="mlo-note cc-leadask__ai" id="leads-ask-ai">{example ? LEAD_ASK.disclosureExample : LEAD_ASK.disclosure}</p>
       <form

@@ -51,7 +51,7 @@ export function ExampleScorecard() {
     </div>
   );
   return (
-    <section className="mlo-section cc-score" id="scorecard" aria-labelledby="leads-score" data-example="true">
+    <section className="mlo-section cc-score" id="scorecard" aria-labelledby="leads-score" data-cc-help="leads.scorecard" data-example="true">
       <Head id="leads-score" title={s.title} example aside={periods} />
       <div className="cc-leadbanner">
         <p><strong>{s.bannerWho}</strong> {EXAMPLES.banner}</p>
@@ -154,7 +154,7 @@ export function RealScorecard({ card, move, review }: { card: LeadScorecard; mov
   const name = r.periodNames[period];
   const q = period === DEFAULT_PERIOD ? "" : `period=${period}&`;
   return (
-    <section className="mlo-section cc-score" id="scorecard" aria-labelledby="leads-score" data-example="false" data-period={period}>
+    <section className="mlo-section cc-score" id="scorecard" aria-labelledby="leads-score" data-cc-help="leads.scorecard" data-example="false" data-period={period}>
       <Head id="leads-score" title={s.title} aside={<PeriodSwitch period={period} />} />
       <p className="mlo-note cc-score__sub">{r.sub(name)}</p>
       {move ? (
@@ -347,7 +347,7 @@ export function AddSource({ compact, endpoint, owner, connected }: { compact: bo
   const a = LEADS.add;
   const how = <p className="mlo-note">{LEADS.how} {a.nameTip}</p>;
   return (
-    <section className={`mlo-section cc-addsrc${compact ? " cc-addsrc--compact" : ""}`} id="add" aria-labelledby="leads-add">
+    <section className={`mlo-section cc-addsrc${compact ? " cc-addsrc--compact" : ""}`} id="add" aria-labelledby="leads-add" data-cc-help="leads.add">
       <h2 id="leads-add">{a.title}</h2>
       {compact ? null : how}
       <div className="cc-permline">
@@ -377,7 +377,7 @@ export function AddSource({ compact, endpoint, owner, connected }: { compact: bo
 /** Recent leads from the fixture: plain names (never links into contacts), the same pills and i as the real list. */
 export function ExampleRecent() {
   return (
-    <section className="mlo-section cc-recent" id="recent" aria-labelledby="leads-recent" data-example="true">
+    <section className="mlo-section cc-recent" id="recent" aria-labelledby="leads-recent" data-cc-help="leads.recent" data-example="true">
       <Head id="leads-recent" title={LEADS.recent.title(EXAMPLES.recent.length)} example />
       <table className="mlo-table mlo-table--plain">
         <tbody>
@@ -407,7 +407,7 @@ export type RecentRow = { id: string; name: string; source: string; at: string; 
 /** Recent leads from the loan officer's own book (D14, D81). */
 export function RealRecent({ rows }: { rows: RecentRow[] }) {
   return (
-    <section className="mlo-section cc-recent" id="recent" aria-labelledby="leads-recent" data-example="false">
+    <section className="mlo-section cc-recent" id="recent" aria-labelledby="leads-recent" data-cc-help="leads.recent" data-example="false">
       <h2 id="leads-recent">{LEADS.recent.title(rows.length)}</h2>
       {rows.length === 0 ? <p className="mlo-note">{LEADS.recent.none}</p> : (
         <table className="mlo-table mlo-table--plain">

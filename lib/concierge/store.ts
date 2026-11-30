@@ -38,6 +38,8 @@ export type Proposal = {
   kind: "text";
   purpose: Purpose;
   body: string;
+  /** D98: an email draft's subject (a batch draft for someone with no texting permission but email allowed). */
+  subject?: string;
   why: string;
   /** "model" when drafted by the AI, "template" when written from a rule, "automation" from a D10 recipe. */
   source: "model" | "template" | "automation";

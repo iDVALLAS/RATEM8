@@ -7,6 +7,8 @@ import CcTopBar from "./CcTopBar";
 import Folds from "./Folds";
 import { pilotOn } from "@/lib/pilot/service";
 import { repliesWaiting } from "@/lib/messaging/replies";
+import { floatOn } from "@/lib/concierge/float/switch";
+import ConciergeFloat from "./ConciergeFloat";
 import "./cc-shell.css";
 
 /**
@@ -35,10 +37,13 @@ export default async function CcShell({ children }: { children: React.ReactNode;
       await sendHeldAlerts(user).catch(() => undefined);
     });
   }
+  // D98: the floating Concierge, for anyone signed in with their own account (the sign-in pages use CcAuthShell, not this).
+  const float = !!user && user.status === "active" && floatOn();
   return (
     <div className="cc-app">
-      <CcTopBar admin={admin} signedIn={!!user} pilot={pilotOn()} name={user?.name ?? (basic ? "Shared admin login" : "")} email={user?.email ?? ""} role={user ? ROLE_LABELS[user.role] : ""} tenantId={listTenants()[0]?.id ?? ""} badges={{ concierge: drafts, inbox: replies }} />
+      <CcTopBar admin={admin} signedIn={!!user} pilot={pilotOn()} name={user?.name ?? (basic ? "Shared admin login" : "")} email={user?.email ?? ""} role={user ? ROLE_LABELS[user.role] : ""} tenantId={listTenants()[0]?.id ?? ""} badges={{ concierge: drafts, inbox: replies }} float={float} />
       <main id="main" className="cc-main">{children}</main>
+      {float ? <ConciergeFloat /> : null}
       <Folds />
       <footer className="cc-foot">
         <span>MLO Command Center · for licensed loan officers</span>

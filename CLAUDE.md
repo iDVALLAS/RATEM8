@@ -400,6 +400,21 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     "MLO Command Center · Sign in" / "· Sign up" / "MLO Command Center", `CC_TAGLINE`, `siteName` MLO Command Center, image
     `public/brand/mlo-command-center-og.png` (1200×630, the owner's lime logo only scaled onto Night, tagline under it; in `/brand/`, so
     readable in stealth and while locked).
+    D98 floating Concierge (`app/mlo/ConciergeFloat.tsx` button, `ConciergePanel.tsx` loaded on first open, `float-actions.ts`,
+    `lib/concierge/float/{pages,guide,brainstorm,service,switch}.ts`, copy `lib/content/concierge-float.ts`): CcShell mounts it for a signed-in
+    account (never the sign-in/sign-up pages, which use CcAuthShell); desktop a 48px breathing orb above the Report flag, phones/tablets
+    (≤1100px) no floating button: the raised Concierge tab opens the panel (no JS: still the desk link). Modal `<dialog class="cc-flt cc-dsheet">`,
+    right drawer / bottom sheet under 640px, Tab kept inside, Esc closes, focus back to the opener; no localStorage. Inside: the page's top
+    job (pure `suggestionFor(floatPageOf(path), facts)`; Home: home anniversaries in two weeks, then 90-day quiet, both "Draft N notes" handed to
+    Marketing, then replies, new leads, drafts; Contacts: Clean up / Ask M8 for a list; a contact: Write it with M8; a loan: its LOA), four
+    tiles (Team brainstorm: 9 rule ideas from a names-free pack, AI rewording kept only if `figuresOk` + `answerIssue`, "Add to Today" re-derived
+    on the server as `idea-step:` plan moves on Home; Help me here: "Point at something" outlines `data-cc-help` keys from `HELP_TIPS` and
+    blocks clicks while pointing, plus page questions; Import contacts; Drum up business: counts with links/batches), and the ask box (refusals
+    and, on a contact, `laneFor` first; rules route to one of the nine + a nav.ts destination; AI answer zod-checked to the same lists, else the
+    guide; mic via `/api/cc/loa/listen` when `listenOn("cc")`). "Draft N notes" = `writeForContact` per person (≤25, 4 at a time): text, else
+    email when allowed and email is set up (`Proposal.subject`, gate shown as not allowed so the desk opens "send as email"), else counted;
+    agents plain template only; pending on the book owner's desk, never sent. Birthdays: none (no birth dates kept; owner decision).
+    Assistants: the `assistsUserId` book, no spend. `CC_CONCIERGE_FLOAT="false"` hides it and refuses every action.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -508,7 +523,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1309 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1336 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

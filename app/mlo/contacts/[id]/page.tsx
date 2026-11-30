@@ -160,7 +160,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
 
   const conversation = (
     <>
-      <section className="mlo-section cc-compose" id="conversation">
+      <section className="mlo-section cc-compose" id="conversation" data-cc-help="contact.conversation">
         <h2>{cp.compose.heading}</h2>
         {!c.phone ? (
           <p className="mlo-note">{cp.noPhone}</p>
@@ -752,7 +752,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         </table>
       </section>
 
-      <section className="mlo-section" id="permission">
+      <section className="mlo-section" id="permission" data-cc-help="contact.permission">
         <h2>Permission to contact</h2>
         <p className="mlo-note">You can always call people you know yourself. M8 only texts or calls with permission on file, and AI calls and offers need proof, not just your word. A “stop” on calls or texts turns off every phone channel at once.</p>
         <table className="mlo-table mlo-table--plain">
@@ -866,7 +866,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           </div>
         </section>
 
-        <nav className="cc-contact-actions" aria-label={cp.actions.label}>
+        <nav className="cc-contact-actions" aria-label={cp.actions.label} data-cc-help="contact.actions">
           {c.phone && callGate.allowed ? (
             <CallButton tel={c.phone} label={cp.actions.call} action={dialAction.bind(null, c.id)} />
           ) : (

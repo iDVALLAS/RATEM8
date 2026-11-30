@@ -46,7 +46,7 @@ export default async function Pipeline() {
                 </ol>
               </section>
             ) : null}
-            <section className="mlo-section">
+            <section className="mlo-section" data-cc-help={loans.length === 0 ? "pipeline.connect" : "pipeline.list"}>
               <h2>{loans.length === 0 ? PIPELINE.empty : `Active loans (${active.length})`}</h2>
               {loans.length === 0 ? (
                 <>

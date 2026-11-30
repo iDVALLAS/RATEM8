@@ -91,7 +91,7 @@ export default function AskList({ rule, asked }: { rule: ListRule; asked: "m8" |
 
   const groups = (kind === "agent" ? (["state", "tag"] as Group[]) : (["relationship", ...LOAN_GROUPS, "state", "tag"] as Group[]));
   return (
-    <section className="cc-ask" aria-labelledby="cc-ask-title">
+    <section className="cc-ask" id="ask-list" aria-labelledby="cc-ask-title" data-cc-help="contacts.ask">
       <form className="cc-ask__form" onSubmit={ask}>
         <label id="cc-ask-title" htmlFor="cc-ask-input" className="cc-ask__title">{a.title}</label>
         <div className="mlo-row-form cc-ask__row">

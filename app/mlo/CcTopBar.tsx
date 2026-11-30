@@ -8,6 +8,7 @@ import { activeKey, DIRECT, GROUPS, hrefOf, TABS, visibleDests, type Dest, type 
 import { Icon } from "./icons";
 import { ReportDialog, openReport } from "./ReportProblem";
 import Brand from "./Brand";
+import { openConcierge } from "./ConciergeFloat";
 
 /**
  * D48: how much of the menu fits, measured, not guessed from the screen
@@ -19,7 +20,7 @@ const FITS = ["full", "compact", "mixed", "icons"] as const;
 // Runs before paint in the browser; a plain effect on the server.
 const useFitEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-type Props = { admin: boolean; signedIn: boolean; pilot?: boolean; name: string; email: string; role: string; tenantId: string; badges: Record<string, number> };
+type Props = { admin: boolean; signedIn: boolean; pilot?: boolean; name: string; email: string; role: string; tenantId: string; badges: Record<string, number>; float?: boolean };
 
 const initials = (name: string, email: string) => (name || email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((s) => s[0]!.toUpperCase()).join("") || "M8";
 
@@ -87,7 +88,7 @@ const MENU_ICON: Record<GroupKey, Dest["icon"]> = { day: "spark", people: "users
  * middle, and "More" for everything else. The phone sheet is rendered
  * outside the header (v20: a header's backdrop filter would trap it).
  */
-export default function CcTopBar({ admin, signedIn, pilot = false, name, email, role, tenantId, badges }: Props) {
+export default function CcTopBar({ admin, signedIn, pilot = false, name, email, role, tenantId, badges, float = false }: Props) {
   const path = usePathname() ?? "/mlo";
   const current = activeKey(path);
   const dests = visibleDests({ admin, signedIn });
@@ -182,8 +183,10 @@ export default function CcTopBar({ admin, signedIn, pilot = false, name, email, 
           const d = tab(k);
           if (!d) return null;
           const center = k === "concierge";
+          // D98: on phones the raised Concierge tab opens the floating Concierge (its desk is one tap inside); without JS it's still the link.
+          const opens = center && float;
           return (
-            <Link key={k} href={hrefOf(d, tenantId)} className={`cc-tab ${center ? "cc-tab--center" : ""} ${current === k ? "is-active" : ""}`} aria-current={current === k ? "page" : undefined} aria-label={badges[k] ? `${d.label}, ${badges[k]} waiting` : undefined}>
+            <Link key={k} href={hrefOf(d, tenantId)} className={`cc-tab ${center ? "cc-tab--center" : ""} ${current === k ? "is-active" : ""}`} aria-current={current === k ? "page" : undefined} aria-label={badges[k] ? `${d.label}, ${badges[k]} waiting` : undefined} aria-haspopup={opens ? "dialog" : undefined} onClick={opens ? (e) => { e.preventDefault(); openConcierge(); } : undefined}>
               <span className="cc-tab__icon"><Icon name={d.icon} size={center ? 24 : 22} />{badges[k] ? <span className="cc-badge cc-badge--dot" aria-hidden="true">{badges[k]}</span> : null}</span>
               <span className="cc-tab__label">{d.label}</span>
             </Link>

@@ -8772,3 +8772,157 @@ of MLO Command Center.
 
 ### Next up
 - The floating Concierge button (separate design, owner reviewing). Promote on the owner's word.
+
+## D98 — The floating Concierge on every Command Center page (2026-11-30)
+
+**Owner (Jason), after approving the clickable mockup `floating-concierge.html`:** "we need to have AI concierge button
+floating on this page and all pages that is a platform expert and can guide anyone through or delegate the appropriate
+ai agent to take over for the MLO … a breakout after it's pressed where an option for a full 9 team brainstorm pops up,
+support help where they highlight or talk to it … to complete tasks or import, or drum up business". "build it".
+
+### Changes
+- **Where it lives** (`app/mlo/CcShell.tsx`, `app/mlo/CcTopBar.tsx`, `app/mlo/ConciergeFloat.tsx` new):
+  - CcShell mounts it for anyone signed in with their own active account. The sign-in and sign-up pages use
+    CcAuthShell, so they never get it (a test checks every /sign-in and /sign-up page). The shared admin login doesn't.
+  - **Desktop (over 1100px):** a 48px round button with a breathing orb (CSS, still under reduced motion), 56px above
+    the D44 Report a problem flag in the same corner, with safe-area insets; its word "Concierge" shows on hover and
+    keyboard focus, the same way the flag's does. The two never overlap.
+  - **Phones and tablets (1100px and under, where the bottom tabs are):** no floating button, so nothing covers the
+    tabs. The raised Concierge tab in the middle opens the panel (`openConcierge()`; without JavaScript it's still the
+    link to the Concierge desk, and the desk is one tap inside the panel and in More).
+  - The panel's code (`ConciergePanel.tsx`) is a separate chunk loaded on the first open (or a hover or focus just
+    before); the page carries only the button. Nothing runs on the server until it's opened.
+- **The panel** (`app/mlo/ConciergePanel.tsx` new, CSS `.cc-flt*` at the end of `app/mlo/cc-shell.css`):
+  - A modal `<dialog class="cc-flt cc-dsheet">`: a 440px right drawer on desktop, a bottom sheet under 640px; the page
+    behind is inert, Tab stays inside, Esc and the backdrop close it, focus goes back to the button or tab that opened
+    it, and leaving the page closes it. Nothing is kept in localStorage.
+  - Header (orb, "Concierge", what it's doing), the body, and a footer with the ask box and the AI disclosure ("The
+    Concierge is AI. It drafts and plans; you approve anything that goes to a person. Nothing is sent from here.").
+- **The page's top job** (`lib/concierge/float/pages.ts` new, pure; facts from `floatFacts` in
+  `lib/concierge/float/service.ts`, counts only, from the viewer's own book):
+  - Home: home anniversaries in the next two weeks ("Draft N anniversary notes"), then people with permission quiet
+    for 90 days ("Draft N check-ins"), both handed to Marketing; then replies waiting (Inbox), new leads (call session),
+    drafts waiting; an empty book offers the import, a caught-up one the brainstorm. Up to two more show under "Also
+    waiting".
+  - Contacts: Clean up when the weekly scan found tidy-ups, else Ask M8 for a list (`#ask-list`). A contact: Write it
+    with M8 on their page (Partner for an agent). A loan: that loan's LOA. Pipeline: what the LOA needs from you. Inbox,
+    Import, Lead sources, the desk, Clean up and every other page have their own.
+- **"Draft N notes"** (`draftBatch`): one draft per person with D97's `writeForContact` (canSee, hold, `laneFor` for
+  the book's owner, the ask check and `gateFor`, per person, before any model call), at most 25, four at a time:
+  - a text when texting is allowed; else an email when email is allowed and set up (saved with `Proposal.subject`
+    (new, optional) and the gate shown as not allowed, so the desk opens "send it as an email" with the subject filled);
+    else left out and counted (no permission, said stop, needs a personal reply, on hold, already waiting);
+  - agents (the D54 partner agents, quiet 90 days): the plain template only, never the model, nothing of value;
+  - every draft lands **pending on the Concierge desk** of the book's owner. **Nothing is sent**; Approve there
+    re-checks and goes through the gate as before. The panel shows Marketing → Compliance → You with the counts and
+    "Review and send" (→ `/mlo/concierge#drafts`).
+- **Four tiles:**
+  - **Team brainstorm** (`lib/concierge/float/brainstorm.ts` new, pure; `brainstormFor`, `addIdeas`): a goal box (the
+    Coach's goal worked to loans a month when one is set) and one idea from each of the nine, by rules from a pack of
+    counts from the book (replies, new leads, anniversaries, quiet, Refi watch, no permission, partner agents, open
+    loans, LOA items, the Coach's plan, campaign on, card season; for the loan officer only, expense drafts, receipts and
+    the 90-day scorecard's best and pause sources). No names, phones, emails or rates. The AI ("concierge" route) may
+    reword each line: the goal and source names in nonce blocks, a zod-checked answer, a line kept only if every figure
+    is in the pack or the goal (`figuresOk`) and it passes `answerIssue` (rates, promises, referral value, contacting
+    without permission, audiences); a refused goal (`leadQuestionIssue`, hardship, protected topics) never goes to the
+    model. "Add to Today" and "Add all" are bound to the ideas' keys; the server works the ideas out again and adds only
+    those (never Compliance's reminder) as Business-Manager-style plan moves `idea-step:<agent>:<kind>:<day>` (id fixed
+    by the key, Compliance's lead review), shown on Home as "From your team brainstorm (N)" with Done
+    (`ideaStepDoneAction`).
+  - **Help me here:** "Point at something" closes the panel, dims the page a little, outlines every `data-cc-help`
+    part (tabbable while pointing), blocks clicks and links, and a tap or Enter shows its tip (`HELP_TIPS`; a bottom card
+    on phones); Done or Esc goes back. `data-cc-help` added to the main parts of Home, Contacts (and Ask M8 for a list),
+    a contact's page, Inbox, Pipeline, Import and Lead sources. Plus three suggested questions per page (buttons that ask).
+  - **Import contacts:** the four steps in plain words, Start an import, Past imports and undo.
+  - **Drum up business** (`drumUp`): the Business Finder's list with counts: past clients Refi watch flags (or with a
+    closed rate on file when there's no priced example today; counts only, never a rate), home anniversaries (Draft
+    them), people quiet 90 days (Start a call list → `/mlo/calls?from=filter&rel=past_client&contacted=q90`, or Draft
+    them), partner agents quiet 90 days (the Partner drafts; Open the list), new leads (call session), past clients with
+    no permission (Record permission), tidy-ups (Clean up).
+- **The ask box** (`askFloat`, `lib/concierge/float/guide.ts` new, pure):
+  - Before anything: rates, things of value for referrals, contacting without permission, trigger leads, protected
+    topics, audiences by who people are and hard life events are refused in code (no model call). On a contact's page a
+    request to write runs `laneFor` first (a stop: "nothing to write"; hardship/protected: reply personally).
+  - `GUIDE` is every nav.ts destination (except the public /rates link) with its menu line, a how-to for the main
+    ones, the words people use and its owner among the nine. Rules route the words to one member and one destination
+    (on a contact: Write it with M8 there; on a loan: that loan's LOA). The AI ("ask" route) gets the guide (constants),
+    the page, the person's still-to-do setup items (the D50 checklist, live) and the question in a nonce block; its
+    answer must name one of the nine and a destination this person can open (zod enums), pass `answerIssue`, carry no
+    figure that isn't in the facts or the question, no links or addresses; otherwise the guide's keyword answer.
+  - It shows "Handed to <member>" with "Open <page>". It never sends anything; 40 asks an hour each.
+  - The microphone: D16/C16's `useMic` with D62's `/api/cc/loa/listen` (Command Center's Google key), shown only when
+    `listenOn("cc")`; the words land in the box, never sent by themselves.
+- **Roles:** every count, batch and idea reads the viewer's own book (an assistant's: `assistsUserId`'s; none: nothing).
+  Assistants get no spend in the pack and their batch drafts wait on their loan officer's desk.
+- **Kill switch:** `CC_CONCIERGE_FLOAT="false"` (`lib/concierge/float/switch.ts`) hides the button, puts the center tab
+  back to a plain link, and makes every action refuse.
+- Desk: an email-instead draft's subject box starts with the draft's subject (`app/mlo/concierge/page.tsx`). Audit
+  codes `concierge.float.{batch,ask,brainstorm,ideas}` (never text) with Activity words.
+
+### Verified
+- `npm run verify` passes: lint, check:copy, check:identity, check:licensing, 1336 vitest tests (83 skipped), build, check:bundle.
+- New `lib/concierge/float/float.test.ts` (27): path → page and page → job (pure, every page kind; no birthday wording
+  anywhere); the guide covers every destination and routes 20 phrasings to the right member and place, every suggested
+  question routes somewhere real, admin pages left out for others; nine ideas in order, Compliance not addable, every
+  figure in every idea from the pack, no spend/source names for assistants, no rates/phones/emails; the rewording's
+  nonce blocks and its checks (new figures, rates, promises, referral value, an email address); the book counts only
+  the viewer's own; Draft N notes makes texts and email-instead drafts, counts the rest, never calls the model for a
+  hard-life-event person or one who said stop, doesn't draft twice, sends nothing; agents get the template with no
+  model call; assistants see only their loan officer's book, no spend; the brainstorm keeps only passing wording, never
+  sends names, refuses a trigger-lead goal before the model; Add to Today re-derives and refuses Compliance and unknown
+  keys; the ask refuses five unsafe asks with no model call, a stop lane on a contact page, and keeps the model's answer
+  only with a real member, a real destination and no new figures or promises; the kill switch refuses everything; the
+  shell mounts it only for a signed-in account; the panel is a lazy chunk and nothing in it imports a sender; every
+  `data-cc-help` key has a tip and the seven main pages have some.
+- `lib/concierge/write.test.ts`: the "no 87 in what the model sees" check now sets the random nonce aside first (it
+  failed once when the nonce happened to contain 87).
+
+### QA
+- `text-fit.mjs` first, on a fresh server (locked server on 3101, `QA_CHROME` = the full Chromium): 151 pages, 3,146
+  views at 360/390/768/1024/1280 in Night and Paper, FINDINGS none. Then, rebuilt with the last wording changes (the
+  guide's extra matches and the setup to-do lines; both only inside the open panel): `buttons.mjs` 544 views (76 pages
+  × 390/1280 × Night/Paper), PROBLEMS none; `hydration.mjs` 240 slow-stream + 240 busy-server loads, React #418 /
+  hydration errors 0, PROBLEMS none. Fixed elements are outside the audits' overlap checks by design, so the walk-through
+  measured the button itself.
+- Walk-through on a separate fresh server (a dummy Resend key so email counts as set up; no AI key, so every answer is
+  the no-AI path): imported five past clients (three with home anniversaries in the next two weeks). At 1280 the button
+  is 48×48 at the bottom right, 12px above the Report flag (no overlap); at 390 there's no floating button and the
+  center tab opens the panel. Open → focus on the title; Esc closes and focus returns to the button; 30 Tabs stay inside.
+  Home's job "3 home anniversaries in the next two weeks" → Draft 3 anniversary notes → "3 are drafted as emails
+  because there's no texting permission. Nothing has been sent." → the desk shows "Drafts for you (3)" with the subject
+  filled; the Inbox has no conversations (nothing sent). Team brainstorm shows 9 ideas; Add to Today → "Added 1 step to
+  Today on Home." and Home shows "From your team brainstorm (1)". Drum up business: 3 lists with their buttons. Import:
+  the steps and Start an import. Point at something outlined 5 parts of Home, a tap showed the tip and didn't navigate,
+  Done reopened the panel. "How do I import my past clients?" → handed to your Chief of Staff, Open Import; "what's
+  today's rate…" refused with no answer from anywhere else. /sign-in and /sign-up have no Concierge. No page errors; the
+  panel isn't loaded until opened. Nothing wider than the screen in the panel at 390 or 1280 in either theme.
+- Screenshots in the session scratchpad `d98/`: `<390|1280>-<night|paper>-{button,panel-home,brainstorm,point-tip,ask}`,
+  plus `1280-night-{panel-batch,business,help}`.
+
+### Known issues
+- The AI paths (brainstorm wording, ask answers, the batch's model drafts) were tested with stand-in answers only (no
+  key here); the real model's output is unverified, though every answer passes the same code checks.
+- Texting wasn't set up in QA, so the walk-through's batch made email drafts; text drafts are covered by the tests.
+- Home's "Your Concierge" card says "N texts are drafted…" even when some drafts are email-instead ones (its wording
+  predates D98).
+- "Draft N notes" writes up to 25 at a time, four at once, inside one server action; with the AI on, a full batch can
+  take a minute.
+- Counts use the same 500 latest conversations Home's Today uses, so in a very large book someone outside them can
+  count as never contacted (pre-existing in Today).
+
+### Decisions the owner can change
+- **Birthdays:** none. Command Center keeps no birth dates (D74 never imports a birthday column, and SSN/DOB never
+  reach a model), so the Concierge can't know whose birthday it is. Home's job uses home anniversaries, then people
+  quiet 90 days, then replies, new leads and drafts. If you want birthday notes, decide whether a month-and-day-only
+  field (no year) may be kept and imported; then it's a new dated reason in the same batch.
+- Phones and tablets: the center tab opens the panel instead of a second floating button (the desk is inside the panel
+  and under More). Desktop: an orb with its word on hover, not the mockup's wide "Concierge" pill (the pill would sit
+  over page content between 1101 and 1280px).
+- Someone with no texting permission but email allowed gets an email draft; without either they're left out and
+  counted. Agents get the plain template, never the AI.
+- At most 25 drafts per tap; quiet means 90 days (the Contacts filter's own window).
+- Brainstorm steps go on the Home of whoever adds them (an assistant's own Home); batch drafts go on the book owner's desk.
+- The ask is metered on the "ask" route, brainstorm wording on "concierge"; 40 asks an hour each.
+
+### Next up
+- D99: the email signature page. Promote on the owner's word.

@@ -27,7 +27,8 @@ import { topBlocker } from "@/lib/calls/blockers";
 import { repliesWaiting } from "@/lib/messaging/replies";
 import { textingReadyFor } from "@/lib/texting/ready";
 import { teamStore } from "@/lib/agents/store";
-import { leadStepDoneAction } from "./step-actions";
+import { ideaStepDoneAction, leadStepDoneAction } from "./step-actions";
+import { HOME_IDEAS } from "@/lib/content/concierge-float";
 import { CALL_FIX, HOME, LEAD_ASK } from "@/lib/content/cc-pages";
 import { after } from "next/server";
 import { homeCleanup, homeScan } from "@/lib/contacts/cleanup-service";
@@ -64,7 +65,10 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
   // D76: the call button says what's true: people ready to call, or how many need one fix first.
   const [queue, replies, texting] = me && today ? await Promise.all([callQueue(me, new Date(), today.cards).catch(() => null), repliesWaiting(me).catch(() => 0), textingReadyFor(me).catch(() => false)]) : [null, 0, false];
   // D85: the steps the loan officer added from "Ask your Concierge" on Lead sources (Business Manager steps, no contact).
-  const leadSteps = me ? (await teamStore().moves(me.id, { status: "open", limit: 500 }).catch(() => [])).filter((m) => m.key.startsWith("lead-step:")).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || b.score - a.score).slice(0, 12) : [];
+  const openMoves = me ? await teamStore().moves(me.id, { status: "open", limit: 500 }).catch(() => []) : [];
+  const leadSteps = openMoves.filter((m) => m.key.startsWith("lead-step:")).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || b.score - a.score).slice(0, 12);
+  // D98: steps added from the floating Concierge's team brainstorm.
+  const ideaSteps = openMoves.filter((m) => m.key.startsWith("idea-step:")).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.key.localeCompare(b.key)).slice(0, 12);
   // D88: the weekly "Clean up your contacts" card (saved counts); a scan that's due runs after the page is sent.
   const clean = me ? await homeCleanup(me).catch(() => null) : null;
   if (me && clean?.due) after(() => homeScan(me, clean.due).catch(() => undefined));
@@ -148,7 +152,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
           <div className="cc-panel"><p className="mlo-note">You&apos;re on the shared admin login. <Link href="/sign-in">Sign in with your email</Link> to see your own day, your book and the team.</p></div>
         ) : (
           <div className="cc-hero">
-            <div className="cc-panel cc-today-big">
+            <div className="cc-panel cc-today-big" data-cc-help="home.today">
               <div className="cc-today-big__label"><span>Today</span><span>{new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "short", day: "numeric" }).format(new Date())}</span></div>
               <div className="cc-today-big__n">{today?.cards.length ?? 0}<small>{(today?.cards.length ?? 0) === 1 ? "person to reach" : "people to reach"}</small></div>
               <div className="cc-chips">
@@ -163,7 +167,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
               </div>
               {blocker ? <p className="cc-blocker"><Link className="cc-chip cc-chip--warn" href="/mlo/calls#blocked">{CALL_FIX[blocker.kind].chip}<strong>{blocker.count}</strong></Link></p> : null}
             </div>
-            <div className="cc-insight">
+            <div className="cc-insight" data-cc-help="home.concierge">
               <div className="cc-insight__top"><span className="cc-insight__icon"><Icon name="spark" size={22} /></span><h2>Your Concierge</h2></div>
               <p>{drafts ? `${drafts} ${drafts === 1 ? "text is" : "texts are"} drafted and waiting for your OK. Each one is re-checked against your contact rules when you approve it.` : today && today.cards.length ? "Nothing waiting for approval. Press Run now and it'll draft check-ins for the people on today's list." : "Import your contacts and it will start drafting check-ins and reminders each morning."}</p>
               {/* D89.1: only "Review drafts" jumps to the drafts; "Open Concierge" opens the top of the page (the jump landed at the bottom). */}
@@ -175,7 +179,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
         {showFirst && day1 ? <FirstDay steps={day1.steps} done={day1.done} pilot={pilotOn()} /> : null}
 
         {today ? (
-          <section>
+          <section data-cc-help="home.reach">
             <div className="cc-sechead"><h2>Who to reach</h2>{today.cards.length ? <Link href="/mlo/calls">Call session</Link> : null}</div>
             {today.people === 0 ? (
               <div className="cc-panel"><p className="mlo-note">Nothing yet. <Link href="/mlo/contacts/import">Import your contacts</Link> and this list will show who to reach out to, and why.</p></div>
@@ -197,7 +201,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
         ) : null}
 
         {leadSteps.length ? (
-          <section id="lead-steps" aria-labelledby="lead-steps-h">
+          <section id="lead-steps" aria-labelledby="lead-steps-h" data-cc-help="home.steps">
             <div className="cc-sechead"><h2 id="lead-steps-h">{LEAD_ASK.today.title(leadSteps.length)}</h2><Link href="/mlo/leads">{LEAD_ASK.today.from}</Link></div>
             <ol className="cc-list">
               {leadSteps.map((m) => (
@@ -216,8 +220,28 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
           </section>
         ) : null}
 
+        {ideaSteps.length ? (
+          <section id="idea-steps" aria-labelledby="idea-steps-h" data-cc-help="home.steps">
+            <div className="cc-sechead"><h2 id="idea-steps-h">{HOME_IDEAS.title(ideaSteps.length)}</h2></div>
+            <ol className="cc-list">
+              {ideaSteps.map((m) => (
+                <li key={m.id} className="cc-row" data-step={m.key}>
+                  <span className="cc-row__icon"><Icon name="spark" size={20} /></span>
+                  <span style={{ minWidth: 0 }}>
+                    <Link href={m.href ?? "/mlo"} className="cc-row__title" style={{ color: "inherit", textDecoration: "none" }}>{m.title}</Link>
+                    <div className="cc-row__why">{HOME_IDEAS.from(m.agent)} · {m.why}</div>
+                  </span>
+                  <form action={ideaStepDoneAction.bind(null, m.id)}>
+                    <button type="submit" className="cc-row__go cc-row__done" aria-label={HOME_IDEAS.doneLabel(m.title)}>{HOME_IDEAS.done}</button>
+                  </form>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
+
         {clean && clean.count > 0 ? (
-          <section id="cleanup" aria-labelledby="cleanup-h" className="cc-panel cc-clean-card">
+          <section id="cleanup" aria-labelledby="cleanup-h" className="cc-panel cc-clean-card" data-cc-help="home.cleanup">
             <div className="cc-sechead"><h2 id="cleanup-h">{CLEAN.home.title(clean.count)}</h2></div>
             <p className="mlo-note">{CLEAN.home.note(clean.people)}</p>
             <form action={dismissCleanupAction} className="mlo-actions">
@@ -228,7 +252,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
         ) : null}
 
         {groups.filter((x) => MAIN.includes(x.g)).map(({ g, items }) => (
-          <section key={g} className="cc-group" aria-labelledby={`g-${g}`}>
+          <section key={g} className="cc-group" aria-labelledby={`g-${g}`} data-cc-help={g === "day" ? "home.tiles" : undefined}>
             <h2 id={`g-${g}`}>{GROUPS[g]}</h2>
             {tiles(items)}
           </section>

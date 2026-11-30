@@ -29,11 +29,13 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
         <MloNav current="contacts" tenantId={tenant.id} admin={v.admin} signedIn={!!v.user} />
         {v.user ? (
           <>
-            <nav className="cc-tabs-inline" aria-label="Import">
+            <nav className="cc-tabs-inline" aria-label="Import" data-cc-help="import.tabs">
               <Link href="/mlo/contacts/import" aria-current="page">Import</Link>
               <Link href="/mlo/contacts/import/history">{contactsImportCopy.history.title}</Link>
             </nav>
-            <ImportWizard initialKind={kind === "agents" ? "agents" : "contacts"} knownTags={knownTags} lookupPrice={lookupPriceUsd()} />
+            <div data-cc-help="import.start">
+              <ImportWizard initialKind={kind === "agents" ? "agents" : "contacts"} knownTags={knownTags} lookupPrice={lookupPriceUsd()} />
+            </div>
           </>
         ) : (
           <section className="mlo-section">
