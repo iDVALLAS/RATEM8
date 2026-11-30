@@ -41,7 +41,7 @@ import { pipelineStore, type Loan } from "@/lib/pipeline/store";
 import { sendFromMailbox } from "@/lib/mail/service";
 import type { Attachment } from "@/lib/mail/mime";
 import { resendMail } from "@/lib/pilot/service";
-import { signatureFor } from "@/lib/profile/signature";
+import { withSignature } from "@/lib/profile/signature";
 import { cdReceivedBy, cdSendBy, daysUntil, isDate, leDueBy, voeWindowOpens } from "./dates";
 import { readDoc, type DocCall, type DocKind, type Read } from "./readers";
 import { capByKey, canChangeSwitches, changedKeys, cleanModes, effectiveMode, isCapKey, isMode, lowest, officerMode, presetModes, purposeKind, PURPOSES, type CapKey, type Mode, type Modes, type Preset, type Purpose, type SwitchSettings } from "./autonomy";
@@ -408,15 +408,16 @@ export async function makeDraft(user: User, loanId: string, kind: DraftKind, now
   return { ok: true, id: f.drafts.find((d) => d.kind === kind && d.status === "draft")!.id };
 }
 
-export type PartySender = (user: User, to: string, subject: string, text: string, attachments?: Attachment[]) => Promise<{ ok: boolean; via: string; error?: string }>;
+/** D99: `html` is the same email with the signature's links and photo (null without a signature). */
+export type PartySender = (user: User, to: string, subject: string, text: string, attachments?: Attachment[], html?: string | null) => Promise<{ ok: boolean; via: string; error?: string }>;
 
 /** From the loan officer's own mailbox when it's connected; otherwise from Command Center with replies to them. */
-export const realPartySender: PartySender = async (user, to, subject, text, attachments) => {
+export const realPartySender: PartySender = async (user, to, subject, text, attachments, html) => {
   const m = mloById(user.mloId);
-  const r = await sendFromMailbox(user, { fromName: m?.name ?? user.name, to, subject, text, attachments }).catch(() => null);
+  const r = await sendFromMailbox(user, { fromName: m?.name ?? user.name, to, subject, text, html, attachments }).catch(() => null);
   if (r?.ok) return { ok: true, via: r.from };
   if (r && !r.ok && r.reconnect) return { ok: false, via: "", error: r.error };
-  const ok = await resendMail({ to, subject, text, replyTo: user.email, attachments });
+  const ok = await resendMail({ to, subject, text, html, replyTo: user.email, attachments });
   return ok ? { ok: true, via: "Command Center (replies to you)" } : { ok: false, via: "", error: "Email isn't set up yet. Connect your mailbox on the Email page." };
 };
 
@@ -430,8 +431,8 @@ export async function sendDraft(user: User, loanId: string, draftId: string, edi
   const subject = edits.subject.replace(/\s+/g, " ").trim().slice(0, 120);
   const body = edits.body.replace(/\r\n/g, "\n").trim().slice(0, 6000);
   if (!subject || body.length < 10) return { ok: false, error: "Write a subject and a message." };
-  const sig = await signatureFor(user).catch(() => "");
-  const r = await send(user, to, subject, sig ? `${body}\n\n${sig}` : body);
+  const mail = await withSignature(user, body);
+  const r = await send(user, to, subject, mail.text, undefined, mail.html);
   if (!r.ok) return { ok: false, error: r.error ?? "It didn't go out." };
   let f: LoaFile = { ...ctx.file, drafts: ctx.file.drafts.map((x) => (x.id === draftId ? { ...x, toEmail: to, subject, body, status: "sent", sentAt: iso(now), approvedBy: user.email } : x)) };
   f = afterSent(f, d, user.email, now);

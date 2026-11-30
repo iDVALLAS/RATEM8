@@ -1,11 +1,90 @@
-/* D49: signature editor beside a preview of the end of an email. */
+/* D49/D99: the signature editor (three steps) beside a preview of the end of an email. */
 .sig-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 @media (max-width: 860px) { .sig-grid { grid-template-columns: minmax(0, 1fr); } }
-.sig-edit { display: grid; gap: 10px; min-width: 0; }
-.sig-text { font-family: var(--font-geist-sans), system-ui, sans-serif; line-height: 1.5; }
-.sig-preview { min-width: 0; border: 1px solid var(--rule); border-radius: 16px; padding: 14px; background: var(--bg-sunken); }
-.sig-preview__label { margin: 0 0 8px; font: 500 11px/1.4 var(--font-jetbrains, ui-monospace), monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.sig-preview__mail { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13.5px/1.55 var(--font-geist-sans), system-ui, sans-serif; color: var(--fg-soft); }
-.sig-preview__body { color: var(--muted); font-style: italic; }
-.sig-preview__sig { font-weight: 500; color: var(--fg); }
-.sig-preview__foot { color: var(--muted); font-size: 12.5px; }
+.sig-steps, .sig-side { display: grid; gap: 18px; min-width: 0; }
+@media (min-width: 861px) { .sig-side { position: sticky; top: 84px; } }
+.sig-card { display: grid; gap: 10px; min-width: 0; }
+.sig-card > * { min-width: 0; }
+.sig-card__h { margin: 0; display: flex; gap: 10px; align-items: center; font-size: 1.05rem; font-weight: 600; color: var(--fg); }
+/* A long step gets D68's fold arrow: the number and title stay left, the arrow goes right. */
+.cc-app .sig-card[data-fold] > .sig-card__h { justify-content: flex-start; }
+.cc-app .sig-card[data-fold] > .sig-card__h::after { margin-left: auto; }
+.sig-num { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--bg-sunken); border: 1px solid var(--rule); display: grid; place-items: center; font: 500 12px/1 var(--font-jetbrains, ui-monospace), monospace; color: var(--fg-soft); }
+.sig-sub { margin: 6px 0 0; font-size: 0.95rem; font-weight: 600; color: var(--fg); }
+
+/* Step 1: the paste box, what was read, the links and the lines. */
+.sig-paste { min-height: 96px; border: 2px dashed var(--rule-strong); border-radius: 12px; padding: 14px; background: var(--bg-sunken); color: var(--fg-soft); overflow-wrap: anywhere; cursor: text; }
+.sig-paste:empty::before { content: attr(data-ph); color: var(--muted); }
+.sig-paste:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sig-found { display: grid; gap: 2px; }
+.sig-typed summary, .sig-lines summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 500; }
+.sig-typed__box { font-family: var(--font-geist-sans), system-ui, sans-serif; line-height: 1.5; }
+.sig-links, .sig-lines__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sig-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; border: 1px solid var(--rule); border-radius: 12px; padding: 10px 12px; }
+.sig-link__what { display: grid; gap: 2px; min-width: 0; }
+.sig-link__what b { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.sig-link__href { color: var(--muted); font: 12px/1.35 var(--font-jetbrains, ui-monospace), monospace; overflow-wrap: anywhere; }
+.sig-link__btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.sig-link__edit { grid-column: 1 / -1; display: grid; gap: 8px; }
+.sig-link__edit .mlo-actions { margin-top: 0; }
+.sig-chip { justify-self: end; font: 500 11px/1 var(--font-jetbrains, ui-monospace), monospace; letter-spacing: 0.04em; padding: 6px 9px; border-radius: 999px; white-space: nowrap; }
+.sig-chip--ok { border: 1px solid var(--accent); color: var(--accent); }
+.sig-chip--bad { border: 1px dashed var(--rule-strong); color: var(--fg); }
+.sig-warn { color: var(--fg); }
+.sig-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border-top: 1px solid var(--rule); padding-top: 8px; }
+.sig-line__text { min-width: 0; overflow-wrap: anywhere; color: var(--fg-soft); }
+.sig-line__text u { color: var(--accent); }
+.sig-line__btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.sig-line__edit { grid-column: 1 / -1; }
+.sig-line__edit .mlo-field { flex: 1 1 220px; }
+@media (max-width: 480px) { .sig-line { grid-template-columns: minmax(0, 1fr); } .sig-line__btns { justify-content: flex-start; } }
+
+/* Step 2: the photo. */
+.sig-photo { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: center; }
+.sig-ph { width: 96px; height: 96px; border-radius: 50%; background: var(--bg-sunken); border: 1px solid var(--rule); display: grid; place-items: center; overflow: hidden; color: var(--muted); font: 500 12px/1.2 var(--font-jetbrains, ui-monospace), monospace; text-align: center; }
+.sig-ph--sq { border-radius: 14px; }
+.sig-ph img { width: 100%; height: 100%; object-fit: contain; background: var(--sig-mail-bg); }
+.sig-ph:not(.sig-ph--sq) img { object-fit: cover; }
+.sig-photo__btns { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.sig-file { position: relative; overflow: hidden; }
+.sig-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.sig-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sig-photo__btns .mlo-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); background: var(--bg-sunken); }
+@media (max-width: 420px) { .sig-photo { grid-template-columns: minmax(0, 1fr); } }
+
+/* Step 3: layouts. */
+.sig-layouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 520px) { .sig-layouts { grid-template-columns: minmax(0, 1fr); } }
+.sig-lay { display: grid; gap: 4px; text-align: left; min-height: 44px; padding: 10px; border: 1px solid var(--rule-strong); border-radius: 12px; background: transparent; color: var(--fg); font: inherit; cursor: pointer; min-width: 0; }
+.sig-lay[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--bg-sunken); }
+.sig-lay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sig-lay b { font-size: 0.9rem; font-weight: 600; }
+.sig-lay > span:last-child { font-size: 0.8rem; color: var(--muted); }
+.sig-mini { display: flex; gap: 5px; align-items: center; height: 24px; }
+.sig-mini i { display: block; background: var(--rule-strong); border-radius: 3px; }
+.sig-mini--beside i:first-child { width: 20px; height: 20px; border-radius: 50%; }
+.sig-mini--beside i:last-child { width: 56px; height: 14px; }
+.sig-mini--stacked { flex-direction: column; align-items: flex-start; gap: 3px; height: auto; }
+.sig-mini--stacked i:first-child { width: 14px; height: 14px; border-radius: 50%; }
+.sig-mini--stacked i:last-child { width: 56px; height: 7px; }
+.sig-mini--compact i:first-child { display: none; }
+.sig-mini--compact i:last-child { width: 72px; height: 10px; }
+
+/* The preview is a real email: white, whatever the theme. */
+.sig-mail { --sig-mail-bg: #ffffff; --sig-mail-fg: #1d1d1f; --sig-mail-muted: #5f5f66; --sig-mail-rule: #dddddd; background: var(--sig-mail-bg); color: var(--sig-mail-fg); border: 1px solid var(--rule); border-radius: 14px; padding: 16px; font: 14px/1.45 Arial, Helvetica, sans-serif; overflow-x: auto; min-width: 0; }
+.sig-ph { --sig-mail-bg: #ffffff; }
+.sig-mail__label { margin: 0 0 10px; font: 500 11px/1.3 var(--font-jetbrains, ui-monospace), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sig-mail-muted); }
+.sig-mail__body { margin: 0 0 14px; color: var(--sig-mail-muted); font-style: italic; }
+.sig-mail__sig { min-width: 0; }
+.sig-mail__sig img { max-width: none; }
+.sig-mail__foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--sig-mail-rule); color: var(--sig-mail-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.sig-mail__foot a { color: inherit; }
+
+.sig-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.9rem; color: var(--fg-soft); }
+.sig-check span { color: var(--accent); font-weight: 700; }
+.sig-check--bad { color: var(--fg); font-weight: 500; }
+.sig-check--bad span { color: var(--fg); }
+.sig-save { margin-top: 0; }
+.sig-after { margin-top: 18px; }
+.sig-after__row { margin-top: 0; }
+.sig-after__row:empty { display: none; }
