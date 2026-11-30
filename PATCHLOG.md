@@ -8647,3 +8647,27 @@ who and the confirm step), `CLAUDE.md` (§1 D96 replaces D95's "on hold" sentenc
   person was tested in unit tests only (no texting provider in QA). (4) A held (previous employer) import in the browser
   wasn't walked; unit tests cover it.
 - **Next up:** subject-property state and city in Lists (D78/D80 `ListRule`); promote on the owner's word.
+
+## Promote — D95 to production (2026-11-30)
+
+- **Owner's word:** "A with C, build it and promote D95".
+- **Red team:** the remote runner passed 43/43 against the D95 preview (`ratem-8-nhb1z3k1p`, commit 7e0f985).
+- **Deployed:** that exact commit as dpl_CRWttCX9Z2igw1JMhCop3z2HVAGT. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:**
+  - `/`, `/sign-in`, `/sign-up` and `/api/health` return 200 (`ok: true`, chat on).
+  - `/chat` → `/demo` (site lock).
+  - `/mlo/contacts/import` → `/sign-in` when signed out.
+- **Not verified:** M8's subject-property guesses with the real model. Contacts imported before D95 keep the subject address in their mailing fields.
+
+## Promote — D96 to production (2026-11-30)
+
+- **Owner's word:** "promote D96 when it's done".
+- **Red team:** the remote runner passed 43/43 against the D96 preview (`ratem-8-3ft1w8nsc`, commit 0e1cffe).
+- **Deployed:** that exact commit as dpl_66cctUWaQQHiQqxVVsRQMAgCWmSu. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:**
+  - `/`, `/sign-in`, `/sign-up` and `/api/health` return 200 (`ok: true`).
+  - `/chat` → `/demo`.
+  - `/mlo/contacts/import` → `/sign-in` when signed out.
+- **Not verified:**
+  - The pop-up on the owner's real 1,945-person import. QA used a 35-person file.
+  - Undo for someone kept because they were messaged; unit tests only.
