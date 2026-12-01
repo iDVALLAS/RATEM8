@@ -9027,3 +9027,10 @@ Merge note: D99 was built in a separate worktree (branch d99-signature, d59ed08)
   - Real links, including phone `tel:` links, are unchanged.
 - **Tests:** a new case in `signature-rich.test.ts` (wordless links saved without the link, and an Outlook-style `<a><span>&nbsp;</span><img></a>` parsed with no wordless link). The old "needs words" refusal case was removed. `npm run verify` passes with 1369 tests.
 - **Known:** a failed save reloads the page with the editor reset, so a pasted signature has to be pasted again. Next up: keep the draft through a failed save.
+
+## Promote — D99.1 to production (2026-12-01)
+
+- **Promoted under** the owner's standing "promote D98 and D99 when they pass". This is a fix to D99's Save, which the owner hit on loanm8.com.
+- **Red team:** the remote runner passed 43/43 against the D99.1 preview (`ratem-8-cs5ye3f9g`, commit 5e20de3).
+- **Deployed:** that exact commit as dpl_J692bhSyW4pFFVFBxLsw6appVT51. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/signature` sends a signed-out visitor to sign-in.
