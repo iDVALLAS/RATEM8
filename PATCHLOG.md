@@ -9247,7 +9247,7 @@ Next up
 - **Owner's word:** "yes promote D100 when it passes".
 - **Red team:** the remote runner passed 43/43 against the D100 preview (`ratem-8-i0fea0tv4`, commit f336621).
 - **Deployed:** that exact commit as dpl_EGHpkLRXzFUhuArnxVzHQz1PH48B. READY, aliased to loanm8.com and www.loanm8.com.
-- **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/welcome` sends a signed-out visitor to sign-in. `/api/cc/concierge-eval` returns 404 in production because no token is set there, as intended.
+- **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/welcome` sends a signed-out visitor to sign-in. `/api/cc/concierge-eval` is refused in production (401; no token set there), as intended.
 - **Not run:**
   - The real-AI Concierge check. Setting `CONCIERGE_EVAL_TOKEN` on previews through the Vercel API was refused (403: the connected account may not create project variables), and no Vercel CLI is available here.
   - Next step: the owner adds the variable in the Vercel dashboard (Preview only), and this session receives the same value through the secure credential form for the preview branch host. Then the check runs before each promote.
