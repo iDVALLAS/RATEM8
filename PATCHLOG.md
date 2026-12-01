@@ -8997,3 +8997,22 @@ Next up
   recipients complain.
 
 Merge note: D99 was built in a separate worktree (branch d99-signature, d59ed08) while D98 was built here. It was merged onto D98 (7d0dbdf) without conflicts. The merged code passes npm run verify with 1368 tests.
+
+## Promote — D98 and D99 to production (2026-12-01)
+
+- **Owner's word:** "promote D98 and D99 when they pass".
+- **Merged code** (D98 7d0dbdf, D99 d59ed08, merge 18932bb, notes 516ca7b):
+  - `npm run verify` passes with 1368 tests.
+  - text-fit: 151 pages, 3,096 views, no findings. Run with QA_PAR=2, because the first run's test browser crashed at four pages at once.
+  - buttons: 544 views, no problems.
+  - hydration: 480 loads, 0 errors.
+- **Red team:** the remote runner passed 43/43 against the merged preview (`ratem-8-mqwg1ygc6`).
+- **Deployed:** that exact commit as dpl_BPKXqC3DuhQfJACHrkS2zRrny5Ak. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:**
+  - `/`, `/sign-in`, `/sign-up` and `/api/health` return 200.
+  - `/mlo/signature` sends a signed-out visitor to sign-in.
+  - An unknown `/sig/` photo returns 404 (public route, not walled).
+- **Not verified:**
+  - Real AI output for the Concierge.
+  - A real Outlook or Gmail clipboard, and real Gmail, Graph or Resend sends with the HTML signature.
+  - The `cc_sig_photos` Neon table.
