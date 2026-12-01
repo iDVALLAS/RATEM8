@@ -9016,3 +9016,14 @@ Merge note: D99 was built in a separate worktree (branch d99-signature, d59ed08)
   - Real AI output for the Concierge.
   - A real Outlook or Gmail clipboard, and real Gmail, Graph or Resend sends with the HTML signature.
   - The `cc_sig_photos` Neon table.
+
+## D99.1 — Signature Save refused "A link needs words to click." (2026-12-01)
+
+- **Owner's report:** saving his signature showed "A link needs words to click." and he couldn't tell whether it had saved. It hadn't.
+- **Cause:** Outlook wraps a space, or an icon image, in a link. The paste reader kept that as a link with no words, and the server refused the whole save.
+- **Fix:**
+  - `mergeRuns` (`lib/profile/sig-parse.ts`) turns a wordless link into plain space.
+  - `cleanLine` (`lib/profile/signature.ts`) does the same on the server, so an older draft saves too.
+  - Real links, including phone `tel:` links, are unchanged.
+- **Tests:** a new case in `signature-rich.test.ts` (wordless links saved without the link, and an Outlook-style `<a><span>&nbsp;</span><img></a>` parsed with no wordless link). The old "needs words" refusal case was removed. `npm run verify` passes with 1369 tests.
+- **Known:** a failed save reloads the page with the editor reset, so a pasted signature has to be pasted again. Next up: keep the draft through a failed save.

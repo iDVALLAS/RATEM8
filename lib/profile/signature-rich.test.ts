@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { User } from "@/lib/accounts/store";
-import { checkSignatureLines, newMemorySignatureStore, restoreSignature, saveRichSignature, saveSignature, setSignatureStoreForTests, signatureBlock, signatureFor, signatureForEditor, signatureStore, withSignature } from "./signature";
+import { checkSignatureLines, docOf, newMemorySignatureStore, restoreSignature, saveRichSignature, saveSignature, setSignatureStoreForTests, signatureBlock, signatureFor, signatureForEditor, signatureStore, withSignature } from "./signature";
 import { newMemorySigPhotoStore, setSigPhotoStoreForTests, servePhoto, type SigPhotoStore } from "./sig-photo";
-import { parseSignatureHtml, type SigLine } from "./sig-parse";
+import { linksOf, parseSignatureHtml, type SigLine } from "./sig-parse";
 import { tidySignature } from "./sig-format";
 import { OUTLOOK } from "./sig-fixture";
 
@@ -43,12 +43,20 @@ describe("Saving the rich signature (D99)", () => {
     expect(block.html).toContain(`href="https://book.example.com/pat"`);
   });
 
+  it("D99.1: a link with no words (a space or an icon in Outlook) loses the link instead of blocking Save", async () => {
+    const r = await saveRichSignature(me, draft([[{ t: "Pat Example" }, { t: " ", href: "https://www.example.com/reviews" }], [{ t: "\u00a0", href: "https://book.example.com/pat" }], [{ t: "Book time", href: "https://book.example.com/pat" }]]), "none", T0);
+    expect(r.ok).toBe(true);
+    const doc = docOf((await signatureStore().get(me.id))!)!;
+    expect(linksOf(doc.lines)).toEqual([{ t: "Book time", href: "https://book.example.com/pat" }]);
+    const p = parseSignatureHtml(`<p>Pat Example <a href="https://www.example.com/reviews"><span>&nbsp;</span><img src="cid:x"></a></p><p><a href="https://book.example.com/pat">Book time</a></p>`);
+    expect(linksOf(p.lines)).toEqual([{ t: "Book time", href: "https://book.example.com/pat" }]);
+  });
+
   it("refuses what the editor would refuse, checked again on the server", async () => {
     const bad: [SigLine[], RegExp][] = [
       [[[{ t: "Apply", href: "javascript:alert(1)" }]], /isn't a web, email or phone address/],
       [[[{ t: "Apply", href: "http://apply.example.com" }]], /https:\/\//],
       [[[{ t: "Apply", href: "data:text/html,hi" }]], /isn't a web/],
-      [[[{ t: "", href: "https://apply.example.com" }]], /needs words/],
       [[[{ t: "Rates from 5.99%" }]], /rates or percentages/],
       [[[{ t: ["Guaran", "teed approval"].join("") }]], /promise or claim/],
       [[[{ t: "Great for young families" }]], /fair housing/],

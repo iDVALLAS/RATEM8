@@ -139,14 +139,14 @@ function cleanLine(l: SigLine): { ok: true; line: SigLine } | { ok: false; reaso
   const out: SigLine = [];
   for (const r of l) {
     const t = r.t.replace(/[\t\n\r]+/g, " ").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
-    if (!r.href) {
+    // D99.1: a link with no words to click (a space or an icon in Outlook) keeps its space and loses the link, rather than blocking Save.
+    if (!r.href || !t.replace(/[\s\u00a0]/g, "")) {
       out.push({ t, ...(r.b ? { b: true as const } : {}) });
       continue;
     }
     const c = cleanHref(r.href);
     if (c.status === "http") return { ok: false, reason: "Links need to start with https://" };
     if (c.status !== "ok") return { ok: false, reason: `"${t.slice(0, 40)}" isn't a web, email or phone address Command Center can link to. Edit it or remove the link.` };
-    if (!t.trim()) return { ok: false, reason: "A link needs words to click." };
     out.push({ t, href: c.href, ...(r.b ? { b: true as const } : {}) });
   }
   return { ok: true, line: mergeRuns(out) };

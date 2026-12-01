@@ -428,6 +428,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     earlier version kept (`prev`, "Use my old one" swaps; photos kept only for the two); "Email me a test" to your own address. `sendEmail`
     sends text + HTML (`composeEmail`: message, signature, footer last, text part unchanged; no signature = text only); LOA/forms via
     `withSignature`; Gmail multipart/alternative, Graph HTML body, Resend `html`; D49 text signatures migrate on read.
+    D99.1: a link with no words (Outlook wraps a space or an icon in a link) keeps the space and loses the link (`mergeRuns`, and `cleanLine` on the server) instead of refusing Save with "A link needs words to click."; phone (`tel:`) links stay links.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -536,7 +537,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1368 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1369 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

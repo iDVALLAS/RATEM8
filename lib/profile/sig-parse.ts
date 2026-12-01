@@ -258,8 +258,10 @@ const BOLD_OFF = /font-weight\s*:\s*(normal|lighter|[1-4]00)\b/i;
 /** Joins neighbouring runs with the same look and link, and drops empty ones. */
 export function mergeRuns(line: SigLine): SigLine {
   const out: SigLine = [];
-  for (const r of line) {
-    if (!r.t) continue;
+  for (const raw of line) {
+    if (!raw.t) continue;
+    // D99.1: a link with no words (Outlook wraps a space or an icon in a link) isn't a link anyone can click: keep the space, drop the link.
+    const r: SigRun = raw.href && !raw.t.replace(/[\s\u00a0]/g, "") ? { t: raw.t, ...(raw.b ? { b: true as const } : {}) } : raw;
     const last = out[out.length - 1];
     if (last && !!last.b === !!r.b && last.href === r.href) last.t += r.t;
     else out.push({ t: r.t, ...(r.href ? { href: r.href } : {}), ...(r.b ? { b: true as const } : {}) });
