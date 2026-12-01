@@ -8926,3 +8926,74 @@ support help where they highlight or talk to it … to complete tasks or import,
 
 ### Next up
 - D99: the email signature page. Promote on the owner's word.
+
+## Promote — D97 to production (2026-11-30)
+
+- **Owner's word:** "build both and promote D97 when it's done".
+- **Red team:** the remote runner passed 43/43 against the D97 preview (`ratem-8-mbfe9qpdb`, commit 02d8822).
+- **Deployed:** that exact commit as dpl_7D9LNEvYUKh1peVh4irZrz2ZC6Pf. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:**
+  - `/`, `/sign-in`, `/sign-up`, `/api/health` and `/brand/mlo-command-center-og.png` return 200.
+  - A link-preview bot reading `/sign-in` and `/sign-up` gets "MLO Command Center · Sign in" / "· Sign up", the tagline, the site name and the image.
+- **Not verified:** a real AI draft from Write it with M8.
+
+## D99 — Rich email signature: paste with links, photo, layouts (2026-11-30)
+
+Owner: "on the email signature i need to be able to add a photo and also when Someone brings in an email signature from their
+email. Example would be from Outlook. I need it to recognize what were links and keep those as links. And also be able to
+reformat so that it looks good as an email signature. And then save it." (built from the approved mockup)
+
+Files
+- New: lib/profile/sig-parse.ts (types, tokenizer, allowlist walker, cleanHref, linkify, plain parse), sig-format.ts (tidy,
+  sameWordsAndLinks, signatureText, signatureHtml, migrate), sig-rules.ts (D49 rules shared with the editor, phone exemption),
+  sig-photo.ts (cc_sig_photos store, imageInfo, readPhotoDataUrl, servePhoto), sig-send.ts (Email me a test), sig-fixture.ts
+  (made-up Outlook HTML for tests); lib/mail/compose.ts (text + HTML parts, footer last); app/sig/[file]/route.ts;
+  lib/content/email-signature.ts.
+- Changed: lib/profile/signature.ts (doc + prev columns, saveRichSignature, restoreSignature, signatureBlock, withSignature,
+  docOf migrate-on-read, photo pruning), app/mlo/signature/{page,Editor,actions}.tsx + signature.css, lib/messaging/email.ts
+  (HTML part, ResendMsg), lib/mail/{mime,service}.ts (multipart/alternative, Graph HTML), lib/loa/{service,autopilot}.ts and
+  lib/forms/service.ts (withSignature; PartySender takes html), lib/pilot/service.ts (Mail.html, dev log), lib/public-paths.ts
+  and lib/site-lock.ts (/sig/).
+- Tests: sig-parse.test.ts, sig-format.test.ts, sig-photo.test.ts, signature-rich.test.ts, lib/mail/compose.test.ts, plus one
+  sendEmail case in lib/mail/mail.test.ts.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1341 vitest tests (+32), build, check:bundle all pass.
+- Unit tests: XSS cases (javascript:/data:/vbscript:/file:/relative/credentialed links, entity- and tab-split javascript:,
+  onerror/onclick, style, svg/math/object/template/iframe, unclosed script, hidden spans, comments, nested and stray tags);
+  Outlook mso markup, <o:p>, styled spans and tables; Gmail divs; link detection; tidy keeps words and links identical and is
+  idempotent; HTML and plain rendering; footer order in both parts; MIME alternative and mixed; old signatures migrate with
+  identical text; photo route serves only a stored image of the right type, 404 otherwise; save refusals; keep/restore; photo
+  pruning; each person changes only their own.
+
+QA (local walk-through on port 3200, Playwright, 1280 and 390, Night and Paper)
+- Synthetic Outlook paste → 12 lines, 5 links (javascript link dropped, http one flagged then fixed); line edit keeps links;
+  Command Center photo and an upload; all three layouts; Tidy (words/links unchanged); checks all pass; save → reload → photo
+  200 image/jpeg signed out, unknown token 404; Email me a test (dev log; order message → signature → footer); Use my old one.
+  No sideways scroll, all controls ≥44px, no console errors (the local Vercel Analytics 404 aside).
+- Not run (by request, port 3100): scripts/qa text-fit, buttons, hydration — run after the merge.
+
+Known issues
+- Classic desktop Outlook ignores rounded corners (the photo shows square) and asks before downloading pictures.
+- A removed photo's address 404s, but a CDN or a mail provider's image proxy may still hold a cached copy (immutable cache).
+- Microsoft 365 sends get one HTML body (Graph limit); Exchange adds the plain-text part.
+- Not tested with a real Outlook/Gmail clipboard or real Gmail/Graph/Resend sends; Neon tables untested locally.
+
+Decisions
+- Photo hosted at /sig/<token> instead of inline CID attachments (CID shows as a paperclip on many clients and adds weight to
+  every email; hosted is what Gmail's and Outlook's own signature settings do). Bytes kept in Neon; the private Blob store
+  can't serve public images.
+- Rule-based tidy only; no "Tidy with M8" in this patch.
+- Rich limits 16 lines / 1,200 characters (the owner's own is 11 lines). An HTML part is added only when there's a signature.
+- Photos kept: the current one and the kept old version's; older addresses stop working.
+- Compact hides the photo but keeps every line. A wide logo with round corners gets square corners.
+- Unsafe links lose the link but keep their words. An http:// link must be fixed before saving.
+- Phone numbers are exempt from the account-number check in signatures (it refused 206-555-0101).
+
+Next up
+- Owner: paste the real Outlook signature, add the photo, save, and send a test to a Gmail and an Outlook inbox.
+- After merge: text-fit, buttons and hydration audits on /mlo/signature.
+- Optional later: "Tidy with M8" under the D50/D85 safety pattern; a "send this image inline" option if Outlook-heavy
+  recipients complain.
+
+Merge note: D99 was built in a separate worktree (branch d99-signature, d59ed08) while D98 was built here. It was merged onto D98 (7d0dbdf) without conflicts. The merged code passes npm run verify with 1368 tests.

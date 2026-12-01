@@ -415,6 +415,19 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     email when allowed and email is set up (`Proposal.subject`, gate shown as not allowed so the desk opens "send as email"), else counted;
     agents plain template only; pending on the book owner's desk, never sent. Birthdays: none (no birth dates kept; owner decision).
     Assistants: the `assistsUserId` book, no spend. `CC_CONCIERGE_FLOAT="false"` hides it and refuses every action.
+    D99 rich signature (`lib/profile/{sig-parse,sig-format,sig-rules,sig-photo,sig-send}.ts`, `lib/mail/compose.ts`, `app/sig/[file]/route.ts`,
+    `/mlo/signature` Editor, copy `lib/content/email-signature.ts`): paste from Outlook/Gmail (`text/html`, else plain) read on the device by
+    an allowlist walker (own tokenizer, no library: text, breaks, bold, https/mailto/tel links; scripts, styles, hidden text, comments, Office
+    tags, images, attributes and unsafe links dropped, words kept; Outlook safe links unwrapped; bare URLs/emails linked); "Read N lines and M
+    links", each link Link kept / Needs https:// (Use https://, Edit, Remove link), lines edit/remove, Or type it; the editor sends lines as JSON,
+    never HTML: `saveRichSignature` re-checks every run and address (zod strict, `cleanHref`, D49 words, 16 lines/1,200 chars; phone numbers no
+    longer read as account numbers) and `signatureHtml` draws a table with inline styles, every word escaped. Photo shrunk on the device (~160px
+    JPEG ≤50 KB; round = square crop, square corners keep a logo's shape) or the Command Center headshot; served public at `/sig/<24-byte
+    token>.jpg|png` (`cc_sig_photos`, header bytes checked, 404 otherwise; `/sig/` open in stealth and the C22 lock), hosted not CID; layouts
+    beside/stacked/compact; "Tidy it up" is on the device, no AI (`tidySignature`; `sameWordsAndLinks` proves words and links unchanged); one
+    earlier version kept (`prev`, "Use my old one" swaps; photos kept only for the two); "Email me a test" to your own address. `sendEmail`
+    sends text + HTML (`composeEmail`: message, signature, footer last, text part unchanged; no signature = text only); LOA/forms via
+    `withSignature`; Gmail multipart/alternative, Graph HTML body, Resend `html`; D49 text signatures migrate on read.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -523,7 +536,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1336 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1368 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.
