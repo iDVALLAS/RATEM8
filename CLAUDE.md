@@ -429,6 +429,30 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     sends text + HTML (`composeEmail`: message, signature, footer last, text part unchanged; no signature = text only); LOA/forms via
     `withSignature`; Gmail multipart/alternative, Graph HTML body, Resend `html`; D49 text signatures migrate on read.
     D99.1: a link with no words (Outlook wraps a space or an icon in a link) keeps the space and loses the link (`mergeRuns`, and `cleanLine` on the server) instead of refusing Save with "A link needs words to click."; phone (`tel:`) links stay links.
+    D100 own links and fixes beside every status (`lib/registry/{link-store,links}.ts` `cc_mlo_links`, `app/mlo/welcome/{LinkRow,actions}.tsx`,
+    `app/mlo/FixIt.tsx`, copy `lib/content/{my-links,status-fixes}.ts`): every loan officer, config ones included, sets their own booking link,
+    application link and phone on Getting started (`#booking-link`, `#application-link`, `#phone` open the row's Edit; bound `saveMyLinkAction.bind(null,
+    field)`; https/10-digit checks as D45; never assistants, never another's record; audit `mlo.links` ids and field names). The saved value wins over
+    the env (`withMloLinks` in `mloById`/`ccAllMlos`, loaded by `ensureRegistry`; blank = back to the env); sign-ups keep theirs on the sign-up record
+    (`updateOwnLinks`, now refusing assistants). Public site: `routeContext` puts them on the matched/candidate loan officer (`withSavedLinks`, 600ms
+    wait cap) only while MLO_ROUTING renders per request; with routing off the generic booking buttons keep the build-time link (the page says so).
+    Floating Concierge routes whole intents (`INTENTS`, `routeFor`; generic verbs weigh nothing; sure = ≥5 and 2 ahead, else "I'm not sure which you
+    mean" + 2–3 closest places as buttons, never a guess); how-to answers are the Concierge's own (`member: "concierge"`, mark M8). Robustness: typos
+    fixed to known keywords (`correctWord`, 1 edit ≤7 letters, 2 from 8, same first letter, plural ties allowed) and `SYNONYMS` before scoring;
+    live facts (`factsFor` = D50 checklist + links + phone code; `factAnswer`) answer "is my … set?" with no model and lead every how-to ("Your booking
+    link isn't set yet. Here's where, and I can open it for you."); one button per answer, named for its place ("Open Your details" / "Fix it here:
+    Your details"), landing in the box via `?focus=` (`lib/concierge/float/focus.ts`, `HashOpen` on every page from CcShell); follow-ups ("and my
+    application link?") carry `AskContext` in panel state only, checked server-side (`isAskContext`); the model returns member, dest and confidence
+    (zod): rules win when sure, else it counts only at `AI_SURE` 0.75 from the allowed list; the panel races the call against 15 s and falls back to
+    `offlineAnswer` ("I couldn't answer just now" + the guide). "Not quite right" keeps the question masked (redactor + emails, phones, names) and cut
+    to 200, with page/dest/how, never who, 90 days (`lib/concierge/float/misses.ts` `cc_concierge_misses`), owner-only on `/mlo/pilot#concierge-misses`.
+    `question-bank.ts` (387 phrasings: plain, typo, synonym, follow-up, status, ambiguous; the owner's booking question permanently) runs every build;
+    `robust.test.ts` fails on a nav destination with no guide entry or fewer than two phrasings, or a guide/fix href or #anchor that doesn't exist.
+    Real-AI check before a promote: `POST /api/cc/concierge-eval` (404 unless `CONCIERGE_EVAL_TOKEN` matches header `x-concierge-eval-token`;
+    synthetic empty book; returns dest, href, member, confidence) and `tests/concierge-eval-remote.spec.ts` (`CONCIERGE_EVAL_URL` share link +
+    `CONCIERGE_EVAL_TOKEN`, `NODE_USE_ENV_PROXY=1`; 60 bank questions must hit their place or not-sure).
+    Every not-set/not-on status has its fix beside it: a link with the #anchor, an inline edit, or the owner's TechSteps (+ Copy the steps) and "Ask the
+    owner to turn this on" (Report a problem prefilled, `openReport({kind, message})`); `app/mlo/status-fixes.test.ts` scans every page.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -537,7 +561,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1369 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1425 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

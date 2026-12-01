@@ -23,6 +23,7 @@ const EXACT: Record<string, string> = {
   "signup.approve": "Approved a sign-up",
   "signup.decline": "Declined a sign-up",
   "signup.links": "Saved their booking and application links",
+  "mlo.links": "Changed their own booking link, application link or phone",
   "pilot.invite": "Sent a pilot invite",
   "report.triage": "Answered a problem report",
   "contacts.import.finish": "Imported contacts",

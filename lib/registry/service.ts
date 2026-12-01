@@ -210,6 +210,8 @@ const Links = z.object({ calendly: https, applicationUrl: https, phone: SignUpIn
 
 /** A signed-up loan officer keeps their own links and phone current. Licensing changes go through review. */
 export async function updateOwnLinks(user: User, input: { calendly: string; applicationUrl: string; phone: string }, now = Date.now()): Promise<{ ok: true } | { ok: false; error: string }> {
+  // D100: an assistant never changes the links of the loan officer they work for.
+  if (user.role === "assistant" || user.status !== "active") return { ok: false, error: "Only the loan officer can change their own links." };
   const s = await signUpFor(user);
   if (!s) return { ok: false, error: "Your details are set by the owner. Report a problem to change them." };
   const p = Links.safeParse(input);

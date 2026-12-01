@@ -42,7 +42,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <PageHead k="mysettings" title={sc.title} sub={sc.sub} />
         <FlashBox flash={decodeFlash(f)} />
         <form action={saveSettingsAction} className="cc-settings">
-          <section className="mlo-section mlo-grid">
+          <section className="mlo-section mlo-grid" id="timezone">
             <label className="mlo-field">
               <span>{sc.zone.label}</span>
               <select name="timeZone" defaultValue={p.timeZone}>

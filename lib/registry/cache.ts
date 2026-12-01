@@ -8,6 +8,7 @@
  */
 import { setExtraMlos, type Mlo, type MloLicense } from "@/lib/config";
 import { signUpStore, type SignUp } from "./store";
+import { refreshLinks } from "./link-store";
 
 const TTL_MS = 60_000;
 let loadedAt = 0;
@@ -43,6 +44,8 @@ export function toMlo(s: SignUp): Mlo {
 export async function refreshRegistry(): Promise<void> {
   const approved = await signUpStore().list("approved");
   setExtraMlos(approved.map(toMlo));
+  // D100: and every loan officer's own links (a failure keeps the last good set).
+  await refreshLinks().catch(() => undefined);
   loadedAt = Date.now();
 }
 

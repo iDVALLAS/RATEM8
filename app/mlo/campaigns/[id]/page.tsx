@@ -11,6 +11,8 @@ import { companyOfMlo, singleCompany } from "@/lib/accounts/company";
 import { twilioConfig } from "@/lib/messaging/twilio";
 import { textSender } from "@/lib/texting/service";
 import { emailReadyFor } from "@/lib/messaging/email";
+import { myValues } from "@/lib/templates/service";
+import { STATUS_FIX } from "@/lib/content/status-fixes";
 import { FlashBox } from "../../MloChrome";
 import Editor from "../Editor";
 import { campaignStatusAction, deleteCampaignAction, enrollFromAction, saveCampaignAction, stopEnrollmentAction } from "../actions";
@@ -42,6 +44,9 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const tags = await contactStore().tagCounts(me.id);
   const imports = (await listImports(me, 20)).filter((r) => r.owner === me.id && !r.undone);
   const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
+  // D100: a step that uses your booking link or phone while it isn't set is skipped; the fix goes right here.
+  const mine = myValues(me);
+  const unset = (["bookingLink", "myPhone"] as const).filter((k) => !mine[k] && c.steps.some((st) => new RegExp(`[{\\[]${k}[}\\]]`).test(`${st.subject ?? ""} ${st.body}`)));
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -58,6 +63,12 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           </div>
         </div>
         <FlashBox flash={decodeFlash(f)} />
+        {unset.map((k) => (
+          <div key={k} className="mlo-flash mlo-flash--err cc-fixline" role="status">
+            <p>{STATUS_FIX.campaignField[k].line}</p>
+            <Link className="mlo-btn mlo-btn--ghost" href={STATUS_FIX.campaignField[k].href}>{STATUS_FIX.campaignField[k].label}</Link>
+          </div>
+        ))}
         {problem && c.status !== "active" ? <p className="mlo-flash mlo-flash--err">Before it can run: {problem}</p> : null}
 
         <Editor campaign={c} action={saveCampaignAction.bind(null, c.id)} textReady={textReady} emailReady={(await emailReadyFor(me)).ready} tags={tags.slice(0, 200).map((t) => t.tag)} />

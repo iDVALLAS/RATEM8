@@ -10,8 +10,8 @@ import { AGENTS, type AgentKey } from "@/lib/agents/team";
 
 export type BatchTopic = "anniversary" | "checkin" | "agents";
 
-/** Short marks for each team member's round badge. */
-export const MEMBER_MARK: Record<AgentKey, string> = { loa: "LA", chief: "CS", finder: "BF", pipeline: "PL", partner: "PA", coach: "CO", marketing: "MK", business: "BM", compliance: "CP" };
+/** Short marks for each team member's round badge (D100: and the Concierge itself, for how-to answers). */
+export const MEMBER_MARK: Record<AgentKey | "concierge", string> = { loa: "LA", chief: "CS", finder: "BF", pipeline: "PL", partner: "PA", coach: "CO", marketing: "MK", business: "BM", compliance: "CP", concierge: "M8" };
 
 const s = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -166,6 +166,9 @@ export const floatCopy = {
     hearing: "Writing it down…",
     you: "You asked",
     handed: (name: string) => `Handed to ${name}`,
+    /** D100: how-to answers about Command Center itself come from the Concierge, not a hand-off. */
+    self: "Your Concierge · how to",
+    options: "The closest places:",
     open: (label: string) => `Open ${label}`,
     byAi: "Answered by M8 from Command Center's guide and your live setup.",
     byGuide: "From Command Center's guide.",
@@ -179,7 +182,16 @@ export const floatCopy = {
     personal: (first: string) => `${first || "This person"} needs a personal reply from you. I'll stay out of this one.`,
     empty: "Type a question first.",
     tooMany: "That's a lot of questions in an hour. Take a short break and try again.",
-    noMatch: "I'm not sure where that lives. Here's where I'd start:",
+    noMatch: "I'm not sure which you mean. These are the closest; pick one, or ask again with a few more words.",
+    /** D100: the one button under an answer says where it goes. */
+    fixHere: (place: string) => `Fix it here: ${place}`,
+    factWhere: "Here's where, and I can open it for you.",
+    /** D100: the server call failed or took too long: the guide's own keyword answer instead of a blank panel. */
+    failed: "I couldn't answer just now. Here's what Command Center's guide says:",
+    byFact: "From your setup, as it is right now.",
+    byOffline: "From Command Center's guide, without the server.",
+    notRight: "Not quite right",
+    sentMiss: "Thanks. The owner sees the question (with names, numbers and emails masked) so the Concierge learns where it belongs.",
     setupNext: "Still to do on your setup checklist:",
     todo: (label: string) => `${label.replace(/\.$/, "")}: not done yet.`,
   },
@@ -238,8 +250,53 @@ export const PAGE_QUESTIONS: Record<string, string[]> = {
   other: ["What can I do on this page?", "How do I set up texting?", "Who on my team does what?"],
 };
 
+/**
+ * D100: the guide's answers for settings people ask about by name: where exactly it lives (the #anchor), the
+ * button's words, and how to do it.
+ */
+export const INTENT_COPY: Record<string, { label: string; place?: string; how: string }> = {
+  booking: { label: "Your booking link", place: "Your details", how: "On Getting started, under Your details, press Edit beside Booking link (or Add your booking link). Paste your Calendly or other scheduling link (it starts with https://) and press Save. Your messages, client pages and M8 use it right away." },
+  application: { label: "Your application link", place: "Your details", how: "On Getting started, under Your details, press Edit beside Application link. Paste your secure borrower portal or document upload link (https://) and press Save. Application texts and document requests point there." },
+  phone: { label: "Your phone", place: "Your details", how: "On Getting started, under Your details, press Edit beside Phone, type your direct number and press Save. It's where clients can call you, like the Call button in M8 chat." },
+  details: { label: "Your details", place: "Your details", how: "Your booking link, application link and phone are yours to change there with Edit. Your name, NMLS ID, licenses and sponsor come from your NMLS record: if one is wrong, use Report a problem and the owner fixes it." },
+};
+
+/**
+ * D100: questions about what's set up right now ("is my booking link set?"), answered from the same facts as the setup
+ * checklist and the fix-it statuses. `yes` when it's set, `no` when it isn't (with a Fix it here button).
+ */
+export const FACT_COPY: Record<string, { yes: string; no: string }> = {
+  booking: { yes: "Yes: your booking link is set.", no: "No: your booking link isn't set yet." },
+  portal: { yes: "Yes: your application link is set.", no: "No: your application link isn't set yet." },
+  phone: { yes: "Yes: your phone is set.", no: "No: your phone isn't set yet." },
+  signature: { yes: "Yes: your email signature is set.", no: "No: you haven't added an email signature yet." },
+  mailbox: { yes: "Yes: your own email is connected.", no: "No: your own Gmail or Microsoft 365 isn't connected yet." },
+  texting: { yes: "Yes: texting is on for your company.", no: "No: texting isn't on for your company yet." },
+  mfa: { yes: "Yes: the code from your phone is on.", no: "No: the code from your phone isn't on yet." },
+  contacts: { yes: "Yes: your contacts are imported.", no: "No: you haven't imported contacts yet." },
+  permission: { yes: "Yes: permission is on file for some of your people.", no: "No: there's no permission on file yet." },
+  loan_system: { yes: "Yes: loans are coming in from your loan system.", no: "No: your loan system isn't connected yet." },
+  cards: { yes: "Yes: Thanks.io is connected for cards by mail.", no: "No: Thanks.io isn't connected yet." },
+  concierge: { yes: "Yes: your Concierge is on.", no: "No: your Concierge isn't on yet, or doesn't know how you sound." },
+};
+
 /** Short how-tos the guide answers with (by nav key), besides each page's one-line description. */
 export const HOWTO: Record<string, string> = {
+  signature: "Open Email signature, paste your signature from Outlook or Gmail (or type it), add your photo or logo, and press Save. It goes under every email you send from here, above the lines the law asks for.",
+  security: "Open Sign-in security to turn on a code from your phone, set up Face ID on this device, or forget the devices you told it to remember.",
+  mysettings: "Open Your settings to pick your time zone and how you hear about new leads: text, email, both or off, in the hours you choose.",
+  team: "Open People & roles to invite a teammate, give them a role, and pick whose book an assistant works in.",
+  export: "Open Download everything and press the button: your whole book comes as a zip of spreadsheets, and you get an email that it was made.",
+  welcome: "Open Getting started for your first-day steps, your details (with Edit for your links and phone), what's on right now, and Report a problem.",
+  expenses: "Open Expenses and say or snap a receipt. Command Center files it, and keeps a tax-ready report for your CPA.",
+  videos: "Open Video messages, record or upload up to two minutes, let the words be checked, then send each person their own link.",
+  voicemail: "Open Voicemail drops, record your message once in the browser, let the words be checked, then leave it for people through your contact rules.",
+  scripts: "Open Call scripts and pick a person: the script is built from their loan and situation, every line checked.",
+  academy: "Open Training for the CORE lessons on working with agents, and practice calls with your Coach.",
+  pipeline: "Open Pipeline to see each loan from your loan system with its journey, clocks and your LOA.",
+  automations: "Open Automations and turn on the loan updates and follow-ups you want; each row has its own switch.",
+  messages: "Open Messages clients get to read every automatic message, word for word.",
+  agentlist: "Open Agents to see the real estate agents you work with and the agent lists you've imported.",
   import: "Open Import, add your file (Excel, CSV or phone contacts), check the columns, fix what needs a look, then say where they came from. After a client import, the pop-up asks about permission. You can undo an import for 30 days.",
   permission: "Open Permission to record consent you already hold for many people at once, or tick people on Contacts and press Record permission.",
   campaigns: "Open Campaigns, start from a starter, set the steps and waits, then add people from a list, a tag or an import. Every step goes through your contact rules; a reply ends the follow-ups.",
@@ -258,4 +315,17 @@ export const HOWTO: Record<string, string> = {
   refi: "Open Refi watch to see past clients whose loans may be worth a review. Estimates for your eyes only; price their real scenario first.",
   contacts: "Open Contacts. Pick a list or filter, or ask M8 for a list in plain words, then tick people to act on them.",
   concierge: "Open the Concierge desk to approve or skip drafts, close reminders and change what the Concierge may do.",
+};
+
+/** D100: the owner's list of "Not quite right" answers on /mlo/pilot. */
+export const MISSES = {
+  title: (n: number) => `Concierge answers marked "Not quite right" (${n})`,
+  note: "The last 90 days, newest first. Names, phone numbers, emails and anything like an SSN, birth date or account number are masked before they're kept; who asked is never kept. Add the ones that went somewhere wrong to the question bank.",
+  none: "None yet.",
+  when: "When",
+  question: "Question (masked)",
+  page: "Asked on",
+  went: "Sent them to",
+  dest: (d: string) => (d === "unsure" ? "Not sure (closest choices)" : d === "refused" ? "Refused" : d),
+  by: { ai: "AI", guide: "rules", fact: "live facts", offline: "the panel's own guide", refused: "refused" },
 };

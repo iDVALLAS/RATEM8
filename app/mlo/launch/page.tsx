@@ -4,6 +4,10 @@ import PageShell from "@/app/mlo/CcShell";
 import { listTenants } from "@/lib/pricing/tenants";
 import { requireAdminPage } from "@/lib/mlo/page-auth";
 import { envStatus, LAUNCH, PHASES } from "@/lib/setup/launch";
+import { BOOKING_ENV, mloLinkOverride } from "@/lib/config";
+import { ensureLinks } from "@/lib/registry/link-store";
+import { STATUS_FIX } from "@/lib/content/status-fixes";
+import { CopySteps } from "../FixIt";
 import { MloNav } from "../MloChrome";
 import "../mlo.css";
 import PageHead from "@/app/mlo/PageHead";
@@ -14,9 +18,17 @@ export const metadata: Metadata = { title: "Launch checklist", robots: { index: 
 /** /mlo/launch — every outside account and Vercel setting, in order, with what's already set (D32). Admins only. */
 export default async function Launch() {
   const v = await requireAdminPage();
+  // D100: a loan officer's booking and application links can be set in Command Center instead of a variable.
+  await ensureLinks();
+  const LINK_VARS: Record<string, [string, "calendly" | "applicationUrl"]> = { APPLICATION_URL_MLO_001: ["mlo-001", "applicationUrl"], APPLICATION_URL_MLO_002: ["mlo-002", "applicationUrl"], ...Object.fromEntries(Object.entries(BOOKING_ENV).map(([id, n]) => [n, [id, "calendly"]])) };
+  const inCc = (name: string) => {
+    const x = LINK_VARS[name];
+    return !!x && !!mloLinkOverride(x[0])?.[x[1]];
+  };
+  const isSet = (name: string) => envStatus(name) || inCc(name);
   const tenant = listTenants()[0];
   const vars = LAUNCH.flatMap((s) => s.env ?? []).filter((e) => !e.optional);
-  const set = vars.filter((e) => envStatus(e.name)).length;
+  const set = vars.filter((e) => isSet(e.name)).length;
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -42,13 +54,16 @@ export default async function Launch() {
                             <tr key={e.name}>
                               <th scope="row"><code>{e.name}</code>{e.optional ? <span className="mlo-note"> (optional)</span> : null}<br /><span className="mlo-note">{e.note}</span></th>
                               <td className="mlo-note">{e.sensitive ? "Sensitive" : "Not sensitive"}</td>
-                              <td><span className={`mlo-pill ${envStatus(e.name) ? "" : "mlo-pill--off"}`}>{envStatus(e.name) ? "Set" : "Not set"}</span></td>
+                              <td><span className={`mlo-pill ${isSet(e.name) ? "" : "mlo-pill--off"}`}>{envStatus(e.name) ? "Set" : inCc(e.name) ? STATUS_FIX.launchLinks.set : "Not set"}</span></td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
                   ) : null}
+                  {/* D100: each step's fix right here: links can be set in Command Center; anything else, copy the steps. */}
+                  {s.env?.some((e) => LINK_VARS[e.name]) ? <p className="mlo-note"><Link className="cc-tap" href={STATUS_FIX.launchLinks.href}>{STATUS_FIX.launchLinks.label}</Link></p> : null}
+                  {s.env?.some((e) => !e.optional && !isSet(e.name)) ? <CopySteps text={[s.title, s.detail, ...(s.env ?? []).filter((e) => !isSet(e.name)).map((e) => `${e.name}${e.sensitive ? " (Sensitive)" : ""}: ${e.note}`)].join("\n")} /> : null}
                 </li>
               ))}
             </ol>

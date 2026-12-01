@@ -118,13 +118,14 @@ describe("D98 the platform guide and hand-offs (pure)", () => {
       const g = GUIDE.find((x) => x.key === d.key);
       expect(g, d.key).toBeTruthy();
       expect(g!.does).toBe(d.desc);
-      expect(AGENT_KEYS).toContain(g!.owner);
+      expect([...AGENT_KEYS, "concierge"]).toContain(g!.owner);
     }
   });
 
   it("routes requests to one of the nine by rules", () => {
     const r = (q: string, path?: string) => routeAsk(q, path ? floatPageOf(path) : null);
-    expect(r("How do I import my past clients?")).toMatchObject({ member: "chief", key: "import", href: "/mlo/contacts/import" });
+    // D100: how to use Command Center (import, setup, settings) is the Concierge's own answer.
+    expect(r("How do I import my past clients?")).toMatchObject({ member: "concierge", key: "import", href: "/mlo/contacts/import" });
     expect(r("Why can't I text Priya?")).toMatchObject({ member: "compliance", key: "permission" });
     expect(r("What happens when someone texts STOP?")).toMatchObject({ member: "compliance", key: "rules" });
     expect(r("send escrow the fees on the purchase agreement")).toMatchObject({ member: "loa", key: "loa" });
@@ -132,7 +133,8 @@ describe("D98 the platform guide and hand-offs (pure)", () => {
     expect(r("How do I plan my lead budget?")).toMatchObject({ member: "business", key: "leads" });
     expect(r("holiday cards for my past clients")).toMatchObject({ member: "marketing", key: "cards" });
     expect(r("start a drip campaign for new leads")).toMatchObject({ member: "marketing", key: "campaigns" });
-    expect(r("check in with the realtors I work with")).toMatchObject({ member: "marketing" });
+    // D100: a touch with the realtors you work with is your Partner's.
+    expect(r("check in with the realtors I work with")).toMatchObject({ member: "partner" });
     expect(r("which agents should I call")).toMatchObject({ member: "partner", key: "agentlist" });
     expect(r("help me practice an objection")).toMatchObject({ member: "coach", key: "scripts" });
     expect(r("Who should I call first today?")).toMatchObject({ member: "chief", key: "calls" });
@@ -140,17 +142,17 @@ describe("D98 the platform guide and hand-offs (pure)", () => {
     expect(r("How do I connect ARIVE?")).toMatchObject({ key: "connections" });
     expect(r("receipts for my CPA")).toMatchObject({ member: "business", key: "expenses" });
     // On a person's page, "write" is Write it with M8 for that person; on a loan, file work is that loan's LOA.
-    expect(r("write her a thank-you note", "/mlo/contacts/c_7")).toEqual({ member: "marketing", key: "contacts", href: "/mlo/contacts/c_7#conversation", label: "Write it with M8" });
+    expect(r("write her a thank-you note", "/mlo/contacts/c_7")).toEqual({ member: "marketing", key: "contacts", href: "/mlo/contacts/c_7#conversation", label: "Write it with M8", place: "Write it with M8" });
     expect(r("what are the deadlines on this loan", "/mlo/pipeline/ln_3")).toMatchObject({ member: "loa", href: "/mlo/pipeline/ln_3#loa" });
     expect(r("What can I do on this page?", "/mlo/expenses")).toMatchObject({ member: "business", key: "expenses" });
-    // Nothing matched: the Chief of Staff, Home.
-    expect(r("zzqx")).toMatchObject({ member: "chief", key: "home" });
+    // D100: nothing matched: not a guess at Home, but the closest places (routing.test.ts).
+    expect(r("zzqx").href.startsWith("/mlo")).toBe(true);
   });
 
   it("every suggested question routes somewhere real, and the guide answers without the AI", () => {
     for (const [page, qs] of Object.entries(PAGE_QUESTIONS)) for (const q of qs) {
       const a = guideAnswer(q, floatPageOf(page === "home" ? "/mlo" : `/mlo/${page}`));
-      expect(AGENT_KEYS, q).toContain(a.route.member);
+      expect([...AGENT_KEYS, "concierge"], q).toContain(a.route.member);
       expect(a.route.href.startsWith("/mlo"), q).toBe(true);
       expect(a.lines.length, q).toBeGreaterThan(0);
     }
@@ -370,14 +372,33 @@ describe("D98 the ask box: refusals and lanes before any model call", () => {
 
   it("the model's answer is kept only when it names one of the nine and a real place, with no new figures", async () => {
     const ask = (json: object) => askFloat(lo, "how do I bring my past clients in", "/mlo", { now: NOW, call: vi.fn<PolishCall>(async () => ({ json: JSON.stringify(json), stop: "end_turn" })), nonce: "d0011aa" });
-    const good = await ask({ member: "chief", dest: "import", answer: "Import takes your file and matches the columns for you. Start with your past clients." });
-    expect(good).toMatchObject({ ok: true, by: "ai", handoff: { member: "chief", href: "/mlo/contacts/import" } });
-    expect(await ask({ member: "intern", dest: "import", answer: "Import it." })).toMatchObject({ by: "guide" });
-    expect(await ask({ member: "chief", dest: "nowhere", answer: "Import it." })).toMatchObject({ by: "guide" });
-    expect(await ask({ member: "chief", dest: "import", answer: "Import 4,000 people and 30% will call you back." })).toMatchObject({ by: "guide" });
-    expect(await ask({ member: "chief", dest: "import", answer: "Import them; you'll close 5 more loans within a week." })).toMatchObject({ by: "guide" });
+    const good = await ask({ member: "chief", dest: "import", confidence: 0.9, answer: "Import takes your file and matches the columns for you. Start with your past clients." });
+    expect(good).toMatchObject({ ok: true, by: "ai", handoff: { member: "concierge", href: "/mlo/contacts/import" } });
+    // D100: the rules are sure it's Import; a model answer naming somewhere else is dropped for the guide's.
+    expect(await ask({ member: "chief", dest: "campaigns", confidence: 0.9, answer: "Campaigns send for you." })).toMatchObject({ by: "guide", handoff: { href: "/mlo/contacts/import" } });
+    expect(await ask({ member: "intern", dest: "import", confidence: 0.9, answer: "Import it." })).toMatchObject({ by: "guide" });
+    expect(await ask({ member: "chief", dest: "nowhere", confidence: 0.9, answer: "Import it." })).toMatchObject({ by: "guide" });
+    expect(await ask({ member: "chief", dest: "import", confidence: 0.9, answer: "Import 4,000 people and 30% will call you back." })).toMatchObject({ by: "guide" });
+    expect(await ask({ member: "chief", dest: "import", confidence: 0.9, answer: "Import them; you'll close 5 more loans within a week." })).toMatchObject({ by: "guide" });
     const g = await askFloat(lo, "how do I bring my past clients in", "/mlo", { now: NOW, call: null });
-    expect(g).toMatchObject({ ok: true, by: "guide", handoff: { member: "chief", href: "/mlo/contacts/import" } });
+    expect(g).toMatchObject({ ok: true, by: "guide", handoff: { member: "concierge", href: "/mlo/contacts/import" } });
+    expect(await sentOut()).toEqual([]);
+  });
+
+  it("D100: the owner's booking question gets his booking link, even when the model says Import", async () => {
+    const q = "How do I add my booking link?";
+    const wrongAi = vi.fn<PolishCall>(async () => ({ json: JSON.stringify({ member: "chief", dest: "import", confidence: 0.99, answer: "Open Import, add your file." }), stop: "end_turn" }));
+    const a = await askFloat(lo, q, "/mlo/welcome", { now: NOW, call: wrongAi, nonce: "d0011ab" });
+    // D100: with no booking link on file, the answer says so and its one button opens the box: "Fix it here: Your details".
+    expect(a).toMatchObject({ ok: true, by: "guide", handoff: { member: "concierge", href: "/mlo/welcome?focus=booking-link#booking-link" } });
+    if (a.ok) expect(a.handoff!.cta).toMatch(/^(Fix it here: Your details|Open Your details)$/);
+    expect(JSON.stringify(a)).not.toMatch(/Import/);
+    const rightAi = vi.fn<PolishCall>(async () => ({ json: JSON.stringify({ member: "concierge", dest: "welcome", confidence: 0.9, answer: "On Getting started, press Edit beside Booking link and paste your link." }), stop: "end_turn" }));
+    expect(await askFloat(lo, q, "/mlo/welcome", { now: NOW, call: rightAi, nonce: "d0011ac" })).toMatchObject({ by: "ai", handoff: { href: "/mlo/welcome?focus=booking-link#booking-link" } });
+    // Not sure: it says so and offers the closest places; the model may only pick one of them.
+    const vague = await askFloat(lo, "how do I change it", "/mlo/welcome", { now: NOW, call: null });
+    expect(vague).toMatchObject({ ok: true, by: "guide", handoff: null });
+    if (vague.ok) expect(vague.lines[0]).toBe(F.ask.noMatch);
     expect(await sentOut()).toEqual([]);
   });
 

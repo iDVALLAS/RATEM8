@@ -1,3 +1,4 @@
+import { STATUS_FIX } from "@/lib/content/status-fixes";
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/app/mlo/CcShell";
@@ -106,7 +107,7 @@ export default async function Report({ searchParams }: { searchParams: Promise<{
           <thead><tr><th>Date</th><th>Line</th><th>Vendor</th><th>Business purpose</th><th className="num">Spent</th><th className="num">Bus. %</th><th className="num">Counts</th><th>Receipt</th></tr></thead>
           <tbody>{spend.map((e) => <tr key={e.id}><td>{e.date}</td><td>{CATEGORIES[e.category].line}</td><td>{e.vendor}</td><td>{e.purpose}</td><td className="num">{$(e.amountCents)}</td><td className="num">{e.businessPct}</td><td className="num">{$(s.countedById.get(e.id) ?? 0)}</td><td>{e.receiptId ? s.receiptNo.get(e.receiptId) : ""}</td></tr>)}</tbody>
         </table></div>}
-        {s.missingReceipts ? <p className="mlo-note">{s.missingReceipts} {s.missingReceipts === 1 ? "expense" : "expenses"} of $75 or more {s.missingReceipts === 1 ? "has" : "have"} no receipt attached. The IRS expects receipts for lodging and for expenses of $75 or more.</p> : null}
+        {s.missingReceipts ? <p className="mlo-note">{s.missingReceipts} {s.missingReceipts === 1 ? "expense" : "expenses"} of $75 or more {s.missingReceipts === 1 ? "has" : "have"} no receipt attached. The IRS expects receipts for lodging and for expenses of $75 or more. <Link href={STATUS_FIX.receipts.href} className="cc-tap">{STATUS_FIX.receipts.label}</Link></p> : null}
 
         {s.receiptNo.size ? (
           <>

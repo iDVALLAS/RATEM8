@@ -10,6 +10,8 @@ import { REPORT_KINDS, REPORT_STATUS, type ReportStatus } from "@/lib/pilot/stor
 import { FlashBox } from "../MloChrome";
 import { pilotInviteAction, triageAction } from "../pilot-actions";
 import { invitedWaiting, MAX_INVITES } from "@/lib/pilot/invite";
+import { missesFor } from "@/lib/concierge/float/misses";
+import { MISSES } from "@/lib/content/concierge-float";
 import "../mlo.css";
 import PageHead from "@/app/mlo/PageHead";
 
@@ -31,7 +33,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<{ 
       </PageShell>
     );
   }
-  const [rows, reports, users] = await Promise.all([pilotOverview(me), reportsFor(me), accountStore().listUsers()]);
+  const [rows, reports, users, misses] = await Promise.all([pilotOverview(me), reportsFor(me), accountStore().listUsers(), missesFor(me)]);
   const nameOf = new Map(users.map((u) => [u.id, u.name || u.email]));
   const shown = (all ? reports : reports.filter((r) => r.status === "open" || r.status === "seen")).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.at.localeCompare(a.at));
   const inbox = reportInbox();
@@ -110,6 +112,27 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<{ 
             </ol>
           )}
         </section>
+
+        {/* D100: "Not quite right" under a Concierge answer, owner only: the masked question, the page and where it went. */}
+        {misses ? (
+          <section className="mlo-section" id="concierge-misses">
+            <h2>{MISSES.title(misses.rows.length)}</h2>
+            <p className="mlo-note">{MISSES.note}</p>
+            {misses.byDest.length ? <p className="mlo-note">{misses.byDest.slice(0, 8).map(([d, n]) => `${MISSES.dest(d)}: ${n}`).join(" · ")}</p> : null}
+            {misses.rows.length === 0 ? <p className="mlo-note">{MISSES.none}</p> : (
+              <div className="mlo-scroll">
+                <table className="mlo-table">
+                  <thead><tr><th>{MISSES.when}</th><th>{MISSES.question}</th><th>{MISSES.page}</th><th>{MISSES.went}</th></tr></thead>
+                  <tbody>
+                    {misses.rows.slice(0, 100).map((m) => (
+                      <tr key={m.id}><td>{when(m.at)}</td><td>{m.question}</td><td>{m.page}</td><td>{MISSES.dest(m.dest)} <span className="mlo-note">· {MISSES.by[m.by as keyof typeof MISSES.by] ?? m.by}</span></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ) : null}
       </div>
     </PageShell>
   );

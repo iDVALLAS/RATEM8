@@ -9,7 +9,11 @@ import { AGENTS, type AgentKey } from "@/lib/agents/team";
 import { floatCopy as F, HELP_TIPS, MEMBER_MARK, type BatchTopic } from "@/lib/content/concierge-float";
 import type { AskAnswer, BatchResult, Brainstorm, DrumAction, DrumItem, FloatOpen } from "@/lib/concierge/float/service";
 import type { FloatAction, Suggestion } from "@/lib/concierge/float/pages";
-import { addIdeasAction, askFloatAction, brainstormAction, draftBatchAction, drumUpAction, floatOpenAction } from "./float-actions";
+import { addIdeasAction, askFloatAction, brainstormAction, draftBatchAction, drumUpAction, floatOpenAction, notRightAction } from "./float-actions";
+import { offlineAnswer, type AnswerView, type AskContext } from "@/lib/concierge/float/guide";
+
+/** D100: the longest the panel waits for an answer before it answers from the guide itself. */
+const ASK_TIMEOUT_MS = 15_000;
 
 type View = "home" | "batch" | "brainstorm" | "help" | "import" | "business" | "ask";
 type Opened = Extract<FloatOpen, { ok: true }> & { goal?: string };
@@ -17,7 +21,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
 const NATIVE = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|DETAILS)$/;
 
 /** A team member's round badge. */
-function Mark({ who }: { who: AgentKey }) {
+function Mark({ who }: { who: AgentKey | "concierge" }) {
   return <span className="cc-flt__mark" aria-hidden="true">{MEMBER_MARK[who]}</span>;
 }
 
@@ -43,7 +47,10 @@ export default function ConciergePanel({ open, onClose }: { open: boolean; onClo
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [addMsg, setAddMsg] = useState<string | null>(null);
   const [drum, setDrum] = useState<DrumItem[] | null>(null);
-  const [answer, setAnswer] = useState<Extract<AskAnswer, { ok: true }> | null>(null);
+  const [answer, setAnswer] = useState<AnswerView | null>(null);
+  // D100: the last topic, for a follow-up ("and my application link?"). In memory only, gone when the page reloads.
+  const [ctx, setCtx] = useState<AskContext | null>(null);
+  const [miss, setMiss] = useState<"" | "sending" | "sent">("");
   const [text, setText] = useState("");
   const [pointing, setPointing] = useState(false);
   const [noHelp, setNoHelp] = useState(false);
@@ -62,6 +69,7 @@ export default function ConciergePanel({ open, onClose }: { open: boolean; onClo
     setView("home");
     setError(null);
     setAnswer(null);
+    setCtx(null);
     setNoHelp(false);
     let live = true;
     floatOpenAction(path)
@@ -132,10 +140,19 @@ export default function ConciergePanel({ open, onClose }: { open: boolean; onClo
     setView("ask");
     setAnswer(null);
     setError(null);
+    setMiss("");
     start(async () => {
-      const r = await askFloatAction(t, path).catch(() => ({ ok: false as const, error: F.error }));
-      if (r.ok) {
+      // D100: a failed or slow server call never leaves a blank panel: the guide answers here instead.
+      const timeout = new Promise<null>((res) => window.setTimeout(() => res(null), ASK_TIMEOUT_MS));
+      const r: AskAnswer | null = await Promise.race([askFloatAction(t, path, ctx).catch(() => null), timeout]);
+      if (!r) {
+        const off = offlineAnswer(t, path, ctx);
+        setAnswer(off);
+        setCtx(off.context ?? null);
+        setText("");
+      } else if (r.ok) {
         setAnswer(r);
+        setCtx(r.context ?? null);
         setText("");
       } else setError(r.error);
     });
@@ -419,13 +436,35 @@ export default function ConciergePanel({ open, onClose }: { open: boolean; onClo
               <div className="cc-flt__hand">
                 <Mark who={answer.handoff.member} />
                 <div>
-                  <p className="cc-flt__who">{F.ask.handed(answer.handoff.name)}</p>
+                  <p className="cc-flt__who">{answer.handoff.member === "concierge" ? F.ask.self : F.ask.handed(answer.handoff.name)}</p>
                   {answer.lines.map((l, i) => <p key={i}>{l}</p>)}
-                  <div className="mlo-actions cc-flt__btns">{linkOut(answer.handoff.href, F.ask.open(answer.handoff.label), true)}</div>
+                  {/* D100: one button, to the exact place, saying where it goes. */}
+                  <div className="mlo-actions cc-flt__btns">{linkOut(answer.handoff.href, answer.handoff.cta, true)}</div>
                 </div>
               </div>
-            ) : answer.lines.map((l, i) => <p key={i}>{l}</p>)}
-            <p className="mlo-note">{answer.by === "ai" ? F.ask.byAi : answer.by === "guide" ? F.ask.byGuide : ""} {F.ask.nothingSent}</p>
+            ) : (
+              <>
+                {answer.lines.map((l, i) => <p key={i}>{l}</p>)}
+                {/* D100: not sure where it lives: the closest places, each a button, instead of a guess. */}
+                {answer.options?.length ? (
+                  <div className="mlo-actions cc-flt__btns" aria-label={F.ask.options}>
+                    {answer.options.map((o) => <span key={o.href}>{linkOut(o.href, o.label)}</span>)}
+                  </div>
+                ) : null}
+              </>
+            )}
+            <p className="mlo-note">{answer.by === "ai" ? F.ask.byAi : answer.by === "guide" ? F.ask.byGuide : answer.by === "fact" ? F.ask.byFact : answer.by === "offline" ? F.ask.byOffline : ""} {F.ask.nothingSent}</p>
+            {/* D100: "Not quite right": the masked question, the page and where it went, for the owner to tune the guide. */}
+            {answer.by !== "refused" ? (
+              <div className="cc-flt__miss">
+                {miss === "sent" ? <p className="mlo-note" role="status">{F.ask.sentMiss}</p> : (
+                  <button type="button" className="mlo-btn mlo-btn--ghost" disabled={miss === "sending"} onClick={() => {
+                    setMiss("sending");
+                    notRightAction(answer.question, path, answer.dest, answer.by).catch(() => ({ ok: false })).then(() => setMiss("sent"));
+                  }}>{F.ask.notRight}</button>
+                )}
+              </div>
+            ) : null}
           </article>
         )}
       </>

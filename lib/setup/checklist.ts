@@ -105,18 +105,20 @@ export async function checklist(user: User, now = new Date()): Promise<SetupItem
   const permitted = contacts.filter((c) => Object.values(summarize(consents.filter((e) => e.contactId === c.id))).some((p) => p.service.granted || p.marketing.granted)).length;
   const [keys, loans, s, auto, rnd, sig, box, cards] = await Promise.all([pipelineStore().keys(user.id), pipelineStore().list(user.id), conciergeStore().settings(user.id), automationStore().settings(user.id), rndNeeded(user, now), signatureFor(user).catch(() => ""), mailboxFor(user), cardsOn() ? thanksStatus(user) : Promise.resolve(null)]);
   const service = (await textSender(companyOfMlo(user.mloId), singleCompany()))?.service ?? null;
+  // D100: every step links to where it's fixed; texting's owner page is for owners and team leads.
+  const admin = user.status === "active" && (user.role === "owner" || user.role === "team_lead");
   const items: SetupItem[] = [
     { id: "record", group: "you", label: "Your account is linked to your loan officer record", why: "Licensing, your NMLS number and your sponsor come from it; without it you can't market in any state.", done: !!mlo, href: "/mlo/team" },
-    { id: "portal", group: "you", label: "Your secure application and upload link is set", why: "Application texts and document requests point borrowers to it (your ARIVE borrower portal).", done: !!mlo && hasApplicationUrl(mlo) },
-    { id: "booking", group: "you", label: "Your booking link is set", why: "Clients and M8 chat offer it to book time with you.", done: !!mlo && /^https:\/\//.test(mlo.calendly) },
+    { id: "portal", group: "you", label: "Your secure application and upload link is set", why: "Application texts and document requests point borrowers to it (your ARIVE borrower portal).", done: !!mlo && hasApplicationUrl(mlo), href: "/mlo/welcome#application-link" },
+    { id: "booking", group: "you", label: "Your booking link is set", why: "Clients and M8 chat offer it to book time with you.", done: !!mlo && /^https:\/\//.test(mlo.calendly), href: "/mlo/welcome#booking-link" },
     { id: "signature", group: "you", label: "Your email signature is set", why: "It goes under every email you send from Command Center, above the lines the law asks for.", done: !!sig.trim(), href: "/mlo/signature" },
     ...(providersOn().length || box
       ? [{ id: "mailbox", group: "you" as const, label: "Your email is connected", why: "Emails to clients go from your own Gmail or Microsoft 365 address, land in your Sent folder, and replies come back to you.", done: box?.status === "connected", detail: box ? (box.status === "connected" ? box.email : "needs reconnecting") : undefined, href: "/mlo/email" }]
       : []),
     ...(cards ? [{ id: "cards", group: "you" as const, label: "Thanks.io is connected for cards by mail", why: "Holiday cards and thank-you notes to the people you pick, paid from your own Thanks.io account.", done: cards.connected, detail: cards.reconnect ? "needs reconnecting" : undefined, href: "/mlo/cards" }] : []),
-    { id: "texting", group: "texting", label: "Texting is connected for your sponsoring company", why: "Texts go out through your company's own registered Messaging Service.", done: !!twilioConfig() && !!service, href: "/mlo/texting" },
-    { id: "campaign_approved", group: "texting", label: "Your Customer Care campaign is approved by the carriers", why: "Carriers filter or block texts from unregistered campaigns.", done: marks.has("campaign_approved"), href: "/mlo/texting", manual: true },
-    { id: "optout_wording", group: "texting", label: "The opt-out confirmation only confirms (no \"reply START\")", why: "FCC 26-67 from 2026-11-25. Set it in your Messaging Service's Advanced Opt-Out.", done: marks.has("optout_wording"), href: "/mlo/texting", manual: true },
+    { id: "texting", group: "texting", label: "Texting is connected for your sponsoring company", why: "Texts go out through your company's own registered Messaging Service.", done: !!twilioConfig() && !!service, href: admin ? "/mlo/texting" : "/mlo/text-setup" },
+    { id: "campaign_approved", group: "texting", label: "Your Customer Care campaign is approved by the carriers", why: "Carriers filter or block texts from unregistered campaigns.", done: marks.has("campaign_approved"), href: admin ? "/mlo/texting" : "/mlo/text-setup", manual: true },
+    { id: "optout_wording", group: "texting", label: "The opt-out confirmation only confirms (no \"reply START\")", why: "FCC 26-67 from 2026-11-25. Set it in your Messaging Service's Advanced Opt-Out.", done: marks.has("optout_wording"), href: admin ? "/mlo/texting" : "/mlo/text-setup", manual: true },
     { id: "loan_system", group: "book", label: "Your loan system is connected", why: "Loans, stages and dates flow in, so the Loan Journey checks steps off and your updates draft themselves.", done: keys.length > 0 && loans.length > 0, detail: keys.length ? (loans.length ? `${loans.length} loan${loans.length === 1 ? "" : "s"} in` : "key made, no loans yet") : undefined, href: "/mlo/pipeline" },
     { id: "contacts", group: "book", label: "Your contacts are imported", why: "Today, the Concierge and your scripts work from your own book.", done: total > 0, detail: total ? `${total} contact${total === 1 ? "" : "s"}` : undefined, href: "/mlo/contacts/import" },
     { id: "permission", group: "book", label: "Permission you already hold is on file", why: "Texts and M8 calls need it. Record it for past clients in one step.", done: permitted > 0, detail: total ? `${permitted} of ${total}` : undefined, href: "/mlo/contacts/permission" },
@@ -129,11 +131,11 @@ export async function checklist(user: User, now = new Date()): Promise<SetupItem
   ];
   if (user.role === "owner") {
     items.push(
-      { id: "db", group: "owner", label: "The database is connected", why: "Without it, nothing in Command Center is kept between restarts.", done: !!databaseUrl() },
-      { id: "email", group: "owner", label: "Email sending is connected (Resend)", why: "Sign-in links, the morning email and alerts.", done: !!emailConfig() },
+      { id: "db", group: "owner", label: "The database is connected", why: "Without it, nothing in Command Center is kept between restarts.", done: !!databaseUrl(), href: "/mlo/launch" },
+      { id: "email", group: "owner", label: "Email sending is connected (Resend)", why: "Sign-in links, the morning email and alerts.", done: !!emailConfig(), href: "/mlo/launch" },
       { id: "mail_apps", group: "owner", label: "Loan officers can connect Gmail and Microsoft 365", why: "One app registration with Google and one with Microsoft; then everyone's emails go from their own mailbox.", done: providersOn().length === 2, detail: providersOn().length === 1 ? "one of two set" : undefined, href: "/mlo/email" },
-      { id: "ai_key", group: "owner", label: "Command Center has its own AI key", why: "CC_ANTHROPIC_API_KEY (Sensitive): a separate workspace with its own spend limit and zero data retention.", done: !!process.env.CC_ANTHROPIC_API_KEY?.trim() },
-      { id: "cron", group: "owner", label: "The morning run is on", why: "CRON_SECRET (Sensitive) lets the daily schedule run the Concierge, recipes and email.", done: !!process.env.CRON_SECRET?.trim() },
+      { id: "ai_key", group: "owner", label: "Command Center has its own AI key", why: "CC_ANTHROPIC_API_KEY (Sensitive): a separate workspace with its own spend limit and zero data retention.", done: !!process.env.CC_ANTHROPIC_API_KEY?.trim(), href: "/mlo/launch" },
+      { id: "cron", group: "owner", label: "The morning run is on", why: "CRON_SECRET (Sensitive) lets the daily schedule run the Concierge, recipes and email.", done: !!process.env.CRON_SECRET?.trim(), href: "/mlo/launch" },
     );
   }
   return items;

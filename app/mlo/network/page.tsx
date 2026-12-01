@@ -1,3 +1,5 @@
+import { AskOwnerButton } from "../FixIt";
+import { FIX, STATUS_FIX } from "@/lib/content/status-fixes";
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/app/mlo/CcShell";
@@ -84,7 +86,13 @@ export default async function Membership({ searchParams }: { searchParams: Promi
                     <tr><th scope="row">Credit you can use</th><td>{$(st.credit.usable)}{st.credit.held ? <span className="mlo-note"> · {$(st.credit.held)} held until the plan is approved</span> : null}</td></tr>
                   </tbody></table>
                 </div>
-              ) : <p className="mlo-note">The owner sets up your membership (area and fee). Ask them if it&apos;s missing.</p>}
+              ) : (
+                <div className="cc-fixline">
+                  <p className="mlo-note">The owner sets up your membership (area and fee). Ask them if it&apos;s missing.</p>
+                  {/* D100: the ask, right here. */}
+                  {me?.role === "owner" ? <a className="mlo-btn mlo-btn--ghost" href="#members">{FIX.fixThis}</a> : <AskOwnerButton what={STATUS_FIX.membership.what} />}
+                </div>
+              )}
             </section>
 
             <section className="mlo-section">

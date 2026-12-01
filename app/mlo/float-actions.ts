@@ -5,6 +5,7 @@ import { currentUser } from "@/lib/accounts/auth";
 import { floatCopy as F } from "@/lib/content/concierge-float";
 import { addIdeas, askFloat, brainstormFor, defaultGoal, draftBatch, drumUp, floatOpen, type AskAnswer, type BatchResult, type Brainstorm, type DrumItem, type FloatOpen } from "@/lib/concierge/float/service";
 import { floatOn } from "@/lib/concierge/float/switch";
+import { recordMiss } from "@/lib/concierge/float/misses";
 
 /**
  * D98: the floating Concierge's server actions. Each signs the viewer in again and works only on their own book (an
@@ -55,8 +56,16 @@ export async function addIdeasAction(keys: string[]): Promise<{ ok: boolean; lin
   return r.ok ? { ok: true, line: F.brainstorm.addedLine(r.added, r.already) } : { ok: false, line: r.error };
 }
 
-export async function askFloatAction(question: string, path: string): Promise<AskAnswer> {
+/** D100: `context` is the panel's last topic, kept in its memory only; the server checks it against the known topics. */
+export async function askFloatAction(question: string, path: string, context?: unknown): Promise<AskAnswer> {
   const u = await me();
   if (!u) return { ok: false, error: F.signIn };
-  return askFloat(u, String(question ?? ""), String(path ?? "/mlo"));
+  return askFloat(u, String(question ?? ""), String(path ?? "/mlo"), { context });
+}
+
+/** D100: "Not quite right" under an answer: the masked question, the page, where it went and how. Owner sees them on Pilot. */
+export async function notRightAction(question: string, path: string, dest: string, by: string): Promise<{ ok: boolean }> {
+  const u = await me();
+  if (!u) return { ok: false };
+  return recordMiss(u, { question, path, dest, by });
 }

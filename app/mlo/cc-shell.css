@@ -1564,3 +1564,22 @@ html.cc-pointing [data-cc-help]:hover, html.cc-pointing [data-cc-help]:focus-vis
 .cc-pointtip { position: fixed; z-index: 70; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 14px; line-height: 1.45; box-shadow: var(--cc-shadow); }
 .cc-pointtip strong { font-weight: 600; }
 @media (max-width: 639px) { .cc-pointtip { left: 16px !important; right: 16px; top: auto !important; bottom: calc(16px + var(--cc-tabs-h, 0px)); width: auto; } }
+
+/* D100: a status's fix right beside it. Inline edits open in their own row (Your details), owner-only steps and
+   "Ask the owner" sit under what's off. Buttons keep D72's rules: no margin of their own, 44px. */
+.cc-linkrow td { display: grid; gap: 8px; min-width: 0; }
+.cc-linkrow__value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.cc-linkrow__url { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.cc-inline-edit { display: grid; gap: 10px; min-width: 0; }
+.cc-inline-edit > summary { list-style: none; justify-self: start; cursor: pointer; }
+.cc-inline-edit > summary::-webkit-details-marker { display: none; }
+.cc-inline-edit__form { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--rule); border-radius: 14px; background: var(--bg-sunken); }
+.cc-inline-edit__form .mlo-field, .cc-inline-edit__form .mlo-note { margin: 0; }
+.cc-inline-edit__form .mlo-actions { margin: 0; }
+.cc-live__fix { display: grid; gap: 6px; justify-items: start; margin-top: 8px; min-width: 0; }
+.cc-live__fix:empty { display: none; }
+.cc-live__fix .cc-tech { margin-top: 0; justify-self: stretch; }
+.cc-fixline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.cc-fixline > p { margin: 0; }
+.cc-flt__miss { display: flex; justify-content: flex-start; }
+.cc-flt__miss .mlo-note { margin: 0; }

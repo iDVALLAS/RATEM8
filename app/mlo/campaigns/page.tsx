@@ -56,7 +56,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
         />
         <FlashBox flash={decodeFlash(f)} />
         <ul className="cp-ready">
-          <li className={textReady ? "is-on" : ""}><strong>Texting</strong> {textReady ? "connected" : <>not connected yet · <Link href="/mlo/setup-help?topic=texting">set it up</Link></>}</li>
+          <li className={textReady ? "is-on" : ""}><strong>Texting</strong> {textReady ? "connected" : <>not connected yet · <Link href="/mlo/text-setup">set it up</Link></>}</li>
           <li className={emailReady ? "is-on" : ""}><strong>Email</strong> {mail.reconnect ? <>needs reconnecting · <Link href="/mlo/email">reconnect</Link> (email steps wait meanwhile)</> : emailReady ? (mail.via === "mailbox" ? `from ${mail.from}` : <>connected · <Link href="/mlo/email">send from your own mailbox</Link></>) : <>not connected yet · <Link href="/mlo/email">connect your email</Link></>}</li>
           <li className="is-on"><strong>Reminders for you</strong> always on</li>
           {!campaignsOn() ? <li><strong>{CAMPAIGNS.off}</strong></li> : null}

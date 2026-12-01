@@ -1,76 +1,94 @@
 /**
  * lib/concierge/float/guide.ts — the floating Concierge's platform guide and its rules for handing work to a team
- * member (D98). Pure and client-safe.
+ * member (D98, D100). Pure and client-safe.
  *
  *  - GUIDE: every destination in app/mlo/nav.ts with what it does (its menu line, plus a how-to from
  *    lib/content/concierge-float.ts where there is one) and the words people use for it.
- *  - routeAsk: keywords → one of the nine team members and the place the work happens. Rules first; the model may
- *    only pick from the same members and destinations (lib/concierge/float/service.ts checks it).
- *  - guideAnswer: the answer without the AI, by keyword matching (the D50 setup assistant's no-AI path, for the whole
- *    platform).
+ *  - D100 robustness: typos are corrected to known keywords (one edit up to seven letters, two from eight) and synonyms
+ *    rewritten ("cal link" → booking link, "office 365" → outlook, "sms" → texting) before scoring; "is my … set?"
+ *    questions are answered from live facts (factAnswer); a follow-up ("and my application link?") keeps the last topic
+ *    and mode, in the panel's memory only; every answer has one button that names where it goes; offlineAnswer is the
+ *    panel's own answer when the server can't be reached.
+ *  - INTENTS (D100): what people actually ask for, each scored as a whole: a distinctive thing ("booking link",
+ *    "signature", "Outlook", "import") decides the place. Generic verbs ("add", "set", "change", "how do I") carry no
+ *    weight at all, so "How do I add my booking link?" can never land on Import. The best intent must clear a bar and
+ *    beat the runner-up; otherwise the answer says it isn't sure and offers the two or three closest places.
+ *  - routeAsk: the team member (or the Concierge itself, for how to use Command Center) and the place the work
+ *    happens. The model may only pick from the same members and destinations (lib/concierge/float/service.ts).
+ *  - guideAnswer: the answer without the AI.
  *
  * Nothing here sends anything: a route is a link to the page where the loan officer does or approves the work.
  */
-import { AGENTS, type AgentKey } from "@/lib/agents/team";
+import { AGENT_KEYS, AGENTS, type AgentKey } from "@/lib/agents/team";
 import { DESTS, type Dest } from "@/app/mlo/nav";
-import { HOWTO } from "@/lib/content/concierge-float";
-import type { PageRef } from "./pages";
+import { FACT_COPY, floatCopy as F, HOWTO, INTENT_COPY } from "@/lib/content/concierge-float";
+import { floatPageOf, type PageRef } from "./pages";
 
-/** More words people use for a destination than its label and menu line. */
+/** Who an answer is handed to: one of the nine, or the Concierge itself for how to use Command Center (D100). */
+export type Member = AgentKey | "concierge";
+export const MEMBERS = [...AGENT_KEYS, "concierge"] as const satisfies readonly Member[];
+
+/** More words people use for a destination than its label and menu line (used for the closest-places list). */
 const WORDS: Record<string, string> = {
-  home: "home today dashboard start",
+  home: "home today dashboard",
   concierge: "concierge drafts approve draft desk reminders",
-  loa: "loa assistant file escrow title purchase agreement contract conditions closing disclosure deadline appraisal underwriting fannie freddie overlay",
-  agents: "team assistants agents ai playbook playbooks turn on who does what",
-  inbox: "inbox reply replies replied texts messages wrote answer conversation stop",
-  calls: "call calls calling dial phone session talk",
-  contacts: "contacts people clients book list lists filter tag tags search past client clients",
-  agentlist: "agents agent realtor realtors partner partners brokerage",
-  import: "import upload file csv excel spreadsheet phone contacts crm add people bring in",
-  permission: "permission consent opt in opt-in agree agreed record dnc do not call",
+  loa: "loa escrow title purchase agreement contract conditions closing disclosure deadline appraisal underwriting fannie freddie overlay",
+  agents: "assistants playbook playbooks",
+  inbox: "inbox reply replies replied texts messages wrote answer conversation",
+  calls: "call calls calling dial session talk",
+  contacts: "contacts people clients book lists filter tag tags search",
+  agentlist: "agent agents realtor realtors partner partners brokerage",
+  import: "import csv excel spreadsheet crm",
+  permission: "permission consent opt-in agree agreed dnc do-not-call",
   cleanup: "clean cleanup tidy duplicates duplicate merge typos",
-  leads: "leads lead source sources vendor zillow web form spend cost scorecard budget",
-  campaigns: "campaign campaigns drip follow up follow-up sequence nurture newsletter",
+  leads: "leads lead source sources vendor zillow spend cost scorecard budget",
+  campaigns: "campaign campaigns drip follow-up sequence nurture newsletter",
   cards: "cards card mail postcard holiday thanks.io neighborhood",
-  videos: "video videos record",
-  voicemail: "voicemail drop voicemails",
+  videos: "video videos",
+  voicemail: "voicemail voicemails",
   templates: "templates template open house objection objections rebuttal",
-  scripts: "script scripts what to say",
+  scripts: "script scripts",
   pipeline: "pipeline loans loan stage milestone journey",
   automations: "automations automation automatic updates",
-  refi: "refi refinance refinancing rate gap",
+  refi: "refi refinance refinancing",
   academy: "training academy lesson lessons core learn",
-  network: "membership share production ai usage",
+  network: "membership share production usage",
   expenses: "expenses expense receipt receipts tax taxes cpa mileage",
   report: "report weekly numbers",
   mysettings: "settings time zone alerts notifications",
-  textsetup: "texting text setup register registration 10dlc number carrier",
-  connections: "connect connections arive lendingpad encompass zapier loan system crm",
+  textsetup: "texting register registration 10dlc carrier",
+  connections: "connections arive lendingpad encompass zapier crm",
   email: "email gmail outlook microsoft mailbox",
-  signature: "signature sign-off",
+  signature: "signature sign-off photo headshot logo",
   messages: "automatic messages wording",
-  rules: "rules quiet hours caps limits state rules",
-  team: "people roles invite assistant team lead",
-  setuphelp: "setup set up help",
+  rules: "rules quiet hours caps limits",
+  team: "people roles invite assistant lead teammate",
+  setuphelp: "setup help",
   export: "download export backup zip",
-  welcome: "getting started first day pilot",
-  security: "security sign-in phone code face id password",
+  welcome: "getting started first day pilot booking application calendly portal details",
+  security: "security sign-in phone code face id passkey password authenticator",
 };
 
-/** Which team member owns each destination (the one a hand-off names). */
-const OWNER: Record<string, AgentKey> = {
+/** Which team member owns each destination (the one a hand-off names). How-to-use-it pages are the Concierge's. */
+const OWNER: Record<string, Member> = {
   loa: "loa", pipeline: "pipeline", automations: "pipeline", refi: "finder", calls: "chief", inbox: "chief", concierge: "chief", home: "chief",
   leads: "business", expenses: "business", report: "business", network: "business",
   campaigns: "marketing", cards: "marketing", videos: "marketing", voicemail: "marketing", templates: "marketing",
   scripts: "coach", academy: "coach", agents: "coach",
-  agentlist: "partner",
+  agentlist: "partner", contacts: "chief", cleanup: "chief",
   rules: "compliance", permission: "compliance", messages: "compliance",
+  import: "concierge", connections: "concierge", email: "concierge", signature: "concierge", textsetup: "concierge", mysettings: "concierge",
+  security: "concierge", team: "concierge", setuphelp: "concierge", export: "concierge", welcome: "concierge",
 };
 
-export type GuideEntry = { key: string; href: string; label: string; does: string; howto: string | null; words: string[]; owner: AgentKey; admin: boolean; account: boolean };
+export type GuideEntry = { key: string; href: string; label: string; does: string; howto: string | null; words: string[]; owner: Member; admin: boolean; account: boolean };
 
 const tokens = (s: string) => s.toLowerCase().replace(/[^a-z0-9.\s-]/g, " ").split(/\s+/).filter((w) => w.length > 2);
-const STOP = new Set(["the", "and", "for", "you", "your", "with", "what", "how", "can", "who", "where", "one", "each", "from", "that", "this", "are", "does", "into", "all", "get", "set", "out", "any", "every", "here", "they", "them", "their", "its", "it's", "you've", "more", "show", "shows", "see"]);
+/** Words that never decide anything: generic verbs, question words and filler (D100). */
+const STOP = new Set([
+  "the", "and", "for", "you", "your", "with", "what", "how", "can", "who", "where", "one", "each", "from", "that", "this", "are", "does", "into", "all", "get", "set", "out", "any", "every", "here", "they", "them", "their", "its", "it's", "you've", "more", "show", "shows", "see",
+  "add", "adding", "change", "changing", "update", "updating", "edit", "make", "put", "turn", "need", "want", "help", "find", "use", "using", "link", "links", "page", "pages", "please", "don't", "doesn't", "there", "about", "should", "would", "could", "have", "has", "new", "my", "mine", "our", "way", "thing", "things", "work", "works", "working", "start", "open", "go", "why", "when", "which", "will", "just", "now", "also", "some", "like",
+]);
 
 export const GUIDE: GuideEntry[] = DESTS.filter((d) => d.key !== "rates").map((d: Dest) => ({
   key: d.key,
@@ -95,7 +113,7 @@ function scoreGuide(question: string, entries: GuideEntry[]): { g: GuideEntry; n
   return entries
     .map((g) => {
       let n = 0;
-      const strong = new Set([...tokens(g.label), ...tokens(WORDS[g.key] ?? "")]);
+      const strong = new Set([...tokens(g.label), ...tokens(WORDS[g.key] ?? "")].filter((w) => !STOP.has(w)));
       for (const w of q) {
         const stem = w.replace(/(ies|es|s|ing|ed)$/, "");
         if (strong.has(w)) n += 3;
@@ -112,79 +130,320 @@ export function guideMatches(question: string, entries: GuideEntry[] = GUIDE, li
   return scoreGuide(question, entries).filter((x) => x.n >= min).slice(0, limit).map((x) => x.g);
 }
 
-export type Route = { member: AgentKey; key: string; href: string; label: string };
+export type Route = { member: Member; key: string; href: string; label: string; place?: string; cta?: string };
+
+/** D100: the one button under an answer. Its words always say where it goes. */
+export const buttonText = (r: Pick<Route, "label" | "place" | "cta">) => r.cta ?? F.ask.open(r.place ?? r.label);
 
 /**
- * Keywords → the team member and the destination, most specific first. On a contact's page, a request to write
- * goes to Marketing (Partner for an agent) on that person's page; on a loan's page, file work goes to that loan's LOA.
+ * D100: what people ask for. Each signal is a distinctive word or phrase with a weight; an intent's score is the sum
+ * of its signals found in the question (after typos are fixed, below). No signal is a generic verb. `follow` counts only
+ * in a follow-up ("and my application link?"), where a bare word is enough because the earlier question set the topic.
  */
-const RULES: [RegExp, AgentKey, string][] = [
-  [/\b(import|upload|spreadsheet|csv|excel|bring (in )?my|add my (contacts|clients|book))\b/i, "chief", "import"],
-  [/\bwhy can'?t i (text|call|email|message)\b|\b(permission|consent|opt[- ]?in|do[- ]not[- ]call|dnc)\b/i, "compliance", "permission"],
-  [/\b(respa|compliance|allowed to|is it legal|quiet hours|state rules?|stops?|opt[- ]?outs?|unsubscrib\w*)\b/i, "compliance", "rules"],
-  [/\b(clean ?up|duplicates?|tidy|merge)\b/i, "chief", "cleanup"],
-  [/\b(loa|escrow|title (company|commitment)|purchase agreement|contract|conditions?|closing disclosure|loan estimate|appraisal|underwrit\w*|overlays?|voe)\b/i, "loa", "loa"],
-  [/\bloans? get (here|in)\b|\b(sync|arive|lendingpad|encompass|zapier|loan system)\b/i, "chief", "connections"],
-  [/\b(pipeline|milestones?|stage|locks?|closings?|loans? (late|stuck))\b/i, "pipeline", "pipeline"],
-  [/\b(refi\w*|rate gap)\b/i, "finder", "refi"],
-  [/\b(lead sources?|vendors?|zillow|web form|lead (spend|budget|cost)|scorecard|budget)\b/i, "business", "leads"],
-  [/\b(expenses?|receipts?|tax(es)?|cpa|profit|mileage)\b/i, "business", "expenses"],
-  [/\b(cards?|postcards?|mailers?|holiday cards?|neighborhood)\b/i, "marketing", "cards"],
-  [/\b(campaigns?|drip|follow[- ]?ups?|sequence|nurture|newsletter)\b/i, "marketing", "campaigns"],
-  [/\b(videos?)\b/i, "marketing", "videos"],
-  [/\b(voicemails?)\b/i, "marketing", "voicemail"],
-  [/\b(repl(y|ies)|inbox|wrote back|texted (me|back)|messages? waiting|conversations?)\b/i, "chief", "inbox"],
-  [/\b(posts?|social|instagram|facebook|linkedin)\b/i, "marketing", "agents"],
-  [/\b(anniversar\w*|check[- ]?ins?|write|draft|notes? to|thank[- ]you|market update)\b/i, "marketing", "concierge"],
-  [/\b(lists?|filters?|tags?|search)\b/i, "chief", "contacts"],
-  [/\b(agents?|realtors?|brokerages?|partners?)\b/i, "partner", "agentlist"],
-  [/\b(goals?|practice|role[- ]?play|coach|habits?|scripts?|what (do|should) i say|objections?)\b/i, "coach", "scripts"],
-  [/\b(training|lessons?|core way|academy)\b/i, "coach", "academy"],
-  [/\b(new leads?|leads?|prospect\w*|find (more )?business|drum up|more business|past clients?)\b/i, "finder", "calls"],
-  [/\b(call|calls|calling|dial)\b/i, "chief", "calls"],
-  [/\b(texting|text setup|set ?up text\w*|register\w*|10dlc|carriers?)\b/i, "chief", "textsetup"],
-  [/\b(gmail|outlook|microsoft|mailbox|email setup|connect (my )?email)\b/i, "chief", "email"],
-  [/\bconnect\w*\b/i, "chief", "connections"],
-  [/\b(today|my day|first|priorit\w*|top three|plan my)\b/i, "chief", "home"],
+export type Intent = { id: string; key: string; member: Member; href?: string; signals: [RegExp, number][]; follow?: RegExp };
+export const INTENTS: Intent[] = [
+  // Your own details (Getting started → Your details): the booking link, the application link, the phone.
+  { id: "booking", key: "welcome", member: "concierge", href: "/mlo/welcome?focus=booking-link#booking-link", follow: /\b(booking|calendly|calendar|scheduling|schedule)\b/i, signals: [[/\bbooking\b/i, 6], [/\bcalendly\b|\bcal\.com\b|\bacuity\b|\bhubspot meetings?\b|\bscheduler\b/i, 7], [/\b(calendar|cal|scheduling|schedule|appointment|meeting)s? (link|page|url)\b/i, 7], [/\bbook (a )?(call|time|meeting|appointment)s?\b/i, 6]] },
+  { id: "application", key: "welcome", member: "concierge", href: "/mlo/welcome?focus=application-link#application-link", follow: /\b(application|apply|portal|upload|app|1003|pos)\b/i, signals: [[/\b(application|apply|app|1003|loan app|portal|upload|document upload|doc upload|pos)( link| url| page)\b/i, 8], [/\b(borrower|arive|secure) portal\b/i, 6], [/\bportal\b/i, 3], [/\b1003\b|\bpos\b/i, 4]] },
+  { id: "phone", key: "welcome", member: "concierge", href: "/mlo/welcome?focus=phone#phone", follow: /\b(phone|cell|number|line)\b/i, signals: [[/\b(my|direct|cell|office|work|mobile|business) (phone|cell|line|number)( number)?\b(?! (code|contacts?|app|export))/i, 6], [/\bphone number\b(?! (code|contacts?))/i, 3]] },
+  { id: "details", key: "welcome", member: "concierge", href: "/mlo/welcome#details", follow: /\b(nmls|licen[cs]es?|sponsor)\b/i, signals: [[/\b(my|your) details\b/i, 5], [/\bnmls\b/i, 6], [/\b(my )?licen[cs]es?\b/i, 3], [/\bsponsor(ing company)?\b/i, 3]] },
+  { id: "signature", key: "signature", member: "concierge", href: "/mlo/signature?focus=signature", follow: /\bsignature\b/i, signals: [[/\bsignatures?\b/i, 10], [/\bsign[- ]?off\b/i, 5], [/\b(photo|headshot|logo|picture)\b/i, 2]] },
+  { id: "email", key: "email", member: "concierge", href: "/mlo/email?focus=email", follow: /\b(e-?mail|gmail|outlook|mailbox|inbox)\b/i, signals: [[/\b(gmail|outlook|microsoft( 365)?|office ?365|o365|m365|hotmail|google workspace|mailbox)\b/i, 7], [/\bconnect\w* (my |an |the )?(e-?mail|inbox)\b/i, 7], [/\b(my )?e-?mail\b.{0,15}\bconnected\b/i, 7], [/\b(send|sending) (e-?mails? )?from my (own )?(address|e-?mail|account)\b/i, 6]] },
+  { id: "textsetup", key: "textsetup", member: "concierge", href: "/mlo/text-setup?focus=texting", follow: /\b(text(ing|s)?|sms)\b/i, signals: [[/\b(10dlc|a2p|sms|text messaging|business texting)\b/i, 7], [/\b(turn on|set ?up|setup|register|enable|activate|get)\b.{0,24}\b(text(ing|s)?|sms)\b/i, 6], [/\btexting\b/i, 4], [/\btext(ing|s)? (on|set ?up|working|turned on|ready)\b/i, 3], [/\b(carriers?|registration)\b/i, 3], [/\btext(ing)? number\b/i, 5]] },
+  { id: "faceid", key: "security", member: "concierge", href: "/mlo/security?focus=face-id#face-id", follow: /\b(face ?id|passkey|touch ?id)\b/i, signals: [[/\bface ?id\b|\bpasskeys?\b|\btouch ?id\b/i, 8]] },
+  { id: "security", key: "security", member: "concierge", follow: /\b(code|security|2fa)\b/i, signals: [[/\b(phone|sign[- ]?in|log ?in|security|verification|6-digit) codes?\b/i, 7], [/\b(two[- ]factor|2fa|mfa|authenticator)\b/i, 7], [/\bremember(ed)? (this |my )?(device|computer)s?\b/i, 7], [/\bsign[- ]?in security\b/i, 7], [/\bsecurity\b/i, 4], [/\bpassword\b/i, 3]] },
+  { id: "timezone", key: "mysettings", member: "concierge", href: "/mlo/settings?focus=timezone#timezone", follow: /\btime ?zones?\b/i, signals: [[/\btime ?zones?\b/i, 8]] },
+  { id: "alerts", key: "mysettings", member: "concierge", href: "/mlo/settings?focus=alerts#alerts", follow: /\b(alerts?|notifications?)\b/i, signals: [[/\bnotifications?\b|\bnotification hours\b/i, 6], [/\b(new[- ]?leads?|lead) alerts?\b/i, 7], [/\balerts?\b/i, 5]] },
+  { id: "mysettings", key: "mysettings", member: "concierge", signals: [[/\bmy settings\b/i, 6]] },
+  { id: "import", key: "import", member: "concierge", follow: /\b(contacts|import|clients)\b/i, signals: [[/\bimport\w*\b/i, 8], [/\b(csv|excel|spreadsheet|xlsx|vcard|vcf)\b/i, 6], [/\bupload\b.{0,20}\b(contacts|clients|list|file|book|database|leads)\b/i, 6], [/\bbring (in |over )?my\b/i, 6], [/\b(contacts|clients|past clients|book|database|sphere|list) (in|into|over)\b/i, 3], [/\bphone contacts\b/i, 6], [/\bfrom my (old )?crm\b/i, 6]] },
+  { id: "permission", key: "permission", member: "compliance", follow: /\b(permission|consent)\b/i, signals: [[/\bwhy can'?t i (text|call|email|message)\b/i, 9], [/\b(permission|consent|opt[- ]?in|do[- ]not[- ]call|dnc)\b/i, 7]] },
+  { id: "rules", key: "rules", member: "compliance", signals: [[/\b(respa|compliance|allowed to|is it legal|quiet hours|state rules?|opt[- ]?outs?|unsubscrib\w*|contact rules)\b/i, 7], [/\btext(s|ed)? stop\b|\bsays? stop\b|\bstop (texts?|messages?)\b/i, 7], [/\b(stops?|stopped)\b/i, 4]] },
+  { id: "cleanup", key: "cleanup", member: "chief", signals: [[/\b(clean ?up|duplicates?|tidy|merge|dedupe|de-dupe)\b/i, 7]] },
+  { id: "loa", key: "loa", member: "loa", signals: [[/\b(loa|escrow|title (company|commitment)|purchase agreement|contract|conditions?|closing disclosure|loan estimate|appraisal|underwrit\w*|overlays?|voe)\b/i, 7]] },
+  { id: "connections", key: "connections", member: "concierge", follow: /\b(loan system|arive|encompass|lendingpad|zapier)\b/i, signals: [[/\b(arive|lendingpad|encompass|zapier|loan system|los|bonzo|total expert|shape crm)\b/i, 8], [/\bloans? get (here|in)\b/i, 7], [/\bsync\w*\b/i, 3], [/\bconnect\w*\b/i, 2]] },
+  { id: "pipeline", key: "pipeline", member: "pipeline", signals: [[/\b(pipeline|milestones?|stage|locks?|closings?(?! disclosure)|loans?( are| is)? (late|stuck|behind))\b/i, 6]] },
+  { id: "refi", key: "refi", member: "finder", signals: [[/\b(refi\w*|rate gap)\b/i, 7]] },
+  { id: "leads", key: "leads", member: "business", signals: [[/\b(lead sources?|vendors?|zillow|web form|lead (spend|budget|cost)|scorecard|budget)\b/i, 7], [/\bleads?\b/i, 2]] },
+  { id: "expenses", key: "expenses", member: "business", signals: [[/\b(expenses?|receipts?|tax(es)?|cpa|profit|mileage)\b/i, 7]] },
+  { id: "cards", key: "cards", member: "marketing", follow: /\b(cards?|thanks\.?io)\b/i, signals: [[/\b(cards?|postcards?|mailers?|holiday cards?|neighborhood|thanks\.?io)\b/i, 7]] },
+  { id: "campaigns", key: "campaigns", member: "marketing", signals: [[/\b(campaigns?|drip|follow[- ]?ups?|sequence|nurture|newsletter)\b/i, 7]] },
+  { id: "videos", key: "videos", member: "marketing", signals: [[/\bvideos?\b/i, 7]] },
+  { id: "voicemail", key: "voicemail", member: "marketing", signals: [[/\bvoicemails?\b|\bvoicemail drops?\b/i, 8]] },
+  { id: "templates", key: "templates", member: "marketing", signals: [[/\btemplates?\b|\bopen house\b|\brebuttals?\b/i, 8]] },
+  { id: "inbox", key: "inbox", member: "chief", signals: [[/\b(repl(y|ies)|replied|inbox|wrote back|texted (me|back)|messages? waiting|conversations?)\b/i, 6]] },
+  { id: "social", key: "agents", member: "marketing", signals: [[/\b(posts?|social|instagram|facebook|linkedin)\b/i, 6]] },
+  { id: "assistants", key: "agents", member: "coach", signals: [[/\bai (assistants?|team)\b|\bplaybooks?\b/i, 7], [/\bmy team do\b|\bwho (on my team )?does what\b/i, 6]] },
+  { id: "write", key: "concierge", member: "marketing", signals: [[/\b(anniversar\w*|check[- ]?ins?|write|notes? to|thank[- ]you|market update)\b/i, 5]] },
+  { id: "drafts", key: "concierge", member: "chief", signals: [[/\b(drafts?|reminders?|concierge desk)\b/i, 6], [/\bapprove\b/i, 3]] },
+  { id: "lists", key: "contacts", member: "chief", signals: [[/\b(lists?|filters?|tags?|search)\b/i, 5], [/\b(my contacts|contact list|my book)\b/i, 3]] },
+  { id: "agentlist", key: "agentlist", member: "partner", signals: [[/\b(realtors?|real estate agents?|brokerages?)\b/i, 7], [/\b(agents?|partners?)\b(?! (do|does))/i, 5]] },
+  { id: "scripts", key: "scripts", member: "coach", signals: [[/\b(goals?|practice|role[- ]?play|coach|habits?|scripts?|what (do|should) i say|objections?)\b/i, 6]] },
+  { id: "academy", key: "academy", member: "coach", signals: [[/\b(training|lessons?|core way|academy)\b/i, 6]] },
+  { id: "finder", key: "calls", member: "finder", signals: [[/\b(prospect\w*|find (more )?business|drum up( business)?|more business)\b/i, 6], [/\b(new leads?|past clients?)\b/i, 3]] },
+  { id: "calls", key: "calls", member: "chief", signals: [[/\bwho (should|do|can) i (call|reach)\b|\bcall session\b|\bcalling hour\b/i, 7], [/\b(call|calls|calling|dial)\b/i, 3]] },
+  { id: "team", key: "team", member: "concierge", signals: [[/\b(team members?|teammates?|invite|roles?(?![- ]?play)|people & roles|processor)\b/i, 7], [/\b(an?|my) (assistant|loan officer|team lead)\b(?! (do|does))/i, 5]] },
+  { id: "export", key: "export", member: "concierge", signals: [[/\b(export|download (everything|my|all)|backup|back up|zip)\b/i, 7]] },
+  { id: "setuphelp", key: "setuphelp", member: "concierge", signals: [[/\bset ?up (help|assistant)\b|\bhelp me set (it |things )?up\b/i, 7]] },
+  { id: "messages", key: "messages", member: "compliance", signals: [[/\b(automatic messages|messages clients get|message wording)\b/i, 7]] },
+  { id: "automations", key: "automations", member: "pipeline", signals: [[/\bautomations?\b|\bautomatic (loan )?updates?\b/i, 7]] },
+  { id: "report", key: "report", member: "business", signals: [[/\bweekly report\b|\bmy numbers\b/i, 7]] },
+  { id: "network", key: "network", member: "business", signals: [[/\b(membership|my fee|recruit\w*|production share)\b/i, 7]] },
+  { id: "welcome", key: "welcome", member: "concierge", signals: [[/\b(getting started|first day|report a problem)\b/i, 6]] },
+  { id: "home", key: "home", member: "chief", signals: [[/\b(my day|plan my day|top three|priorit\w*|dashboard|home (page|screen))\b/i, 6], [/\btoday\b/i, 3]] },
+  // Platform pages (owners and team leads only; an LO's guide doesn't list them, so these never match for an LO).
+  { id: "signups", key: "signups", member: "concierge", signals: [[/\bsign[- ]?ups?\b|\bsigned up\b|\bapprove (new )?loan officers?\b/i, 9]] },
+  { id: "pilot", key: "pilot", member: "concierge", signals: [[/\bpilot (page|reports?|triage)\b|\bwho (has )?signed in\b|\b(reported problems|problem reports)\b/i, 8]] },
+  { id: "launch", key: "launch", member: "concierge", signals: [[/\blaunch checklist\b|\bgo live\b|\bhosting settings\b/i, 8]] },
+  { id: "texting", key: "texting", member: "concierge", signals: [[/\btwilio\b|\bmessaging service\b/i, 8]] },
+  { id: "setup", key: "setup", member: "concierge", signals: [[/\b(lender list|lenders|rate rule|lender playbook)\b/i, 9]] },
+  { id: "pricing", key: "pricing", member: "concierge", signals: [[/\bpricing snapshots?\b|\bdaily pric\w*\b|\bprice (the )?scenarios?\b/i, 8]] },
+  { id: "voice", key: "voice", member: "concierge", signals: [[/\bm8'?s voice\b|\bm8 voice\b|\breads? (replies )?aloud\b/i, 8]] },
+  { id: "training", key: "training", member: "concierge", signals: [[/\bm8 training\b|\binstructions for (the )?(public )?(m8|chat)\b|\btrain m8\b/i, 9]] },
 ];
+
+/** The best intent must reach this, and beat the runner-up for another place by this much. */
+export const CONFIDENT_AT = 5;
+export const MARGIN = 2;
+/** A follow-up's bare topic word counts this much. */
+const FOLLOW_W = 6;
+
+// ---- Synonyms and typos (D100) ----
+
+/** Ways people say the same thing, rewritten to the words the intents know. */
+export const SYNONYMS: [RegExp, string][] = [
+  [/\bcal(endar)? links?\b|\bbooking pages?\b|\bscheduling pages?\b|\bschedule links?\b|\bappointment links?\b/gi, "booking link"],
+  [/\bapp links?\b|\b1003 links?\b|\bpos links?\b|\bupload links?\b|\bloan app links?\b/gi, "application link"],
+  [/\boffice ?365\b|\bo365\b|\bm365\b|\boutlook\.com\b|\bhotmail\b|\bexchange\b/gi, "outlook"],
+  [/\bsms\b|\btext messages?\b/gi, "texting"],
+  [/\b2fa\b|\bmfa\b|\btwo[- ]step\b/gi, "phone code"],
+  [/\be-mail\b/gi, "email"],
+  [/\bxlsx\b|\bxls\b/gi, "spreadsheet"],
+];
+
+/** Words a typo is corrected to (only words longer than four letters). */
+const VOCAB = [
+  "calendly", "booking", "scheduling", "calendar", "appointment", "application", "portal", "upload", "signature", "outlook", "gmail", "microsoft", "mailbox",
+  "texting", "import", "spreadsheet", "permission", "consent", "campaign", "campaigns", "voicemail", "voicemails", "video", "videos", "expenses", "expense",
+  "receipt", "receipts", "security", "authenticator", "password", "passkey", "notifications", "alerts", "connect", "connected", "connections", "encompass",
+  "lendingpad", "zapier", "pipeline", "refinance", "escrow", "appraisal", "duplicates", "cleanup", "export", "download", "backup", "template", "templates",
+  "scripts", "training", "postcard", "postcards", "holiday", "invite", "teammate", "membership", "settings", "registration", "carriers", "contacts", "inbox",
+  "replies", "details", "license", "licenses", "sponsor", "phone", "number", "signups", "pricing", "launch", "checklist", "automations", "report", "weekly",
+  "budget", "vendor", "sources", "mileage", "dictation", "assistant", "assistants", "anniversary", "realtor", "realtors", "agents", "clients",
+  "device", "devices", "computer", "timezone", "scorecard", "script", "replied", "reminders", "drafts", "lessons", "lesson", "playbooks", "please", "milestones",
+];
+/** Words that are fine as they are (never "corrected"). */
+const KNOWN = new Set<string>([
+  ...VOCAB,
+  ...[...STOP],
+  ...GUIDE.flatMap((g) => g.words),
+  ..."where there their these those which would could should about after again always people person place please thing things write draft drafts texts calls email emails lists links leads loans money house homes today agent check change number clients contact business borrower borrowers buyer buyers seller sellers phones calling called loan setup turned working ready really still never maybe great thanks thank hello first second third right wrong other another every before later since until while being doing using making taking given going coming showing notes notice nobody someone something anything nothing everything client message messages page pages field fields where's what's doesn't isn't aren't haven't hasn't won't can't don't didn't couldn't shouldn't wouldn't".split(/\s+/),
+]);
+
+/** Whether a word is one Command Center knows (a page, a setting, a common word): never a person's name. */
+export const isKnownWord = (w: string) => KNOWN.has(w.toLowerCase()) || KNOWN.has(w.toLowerCase().replace(/s$/, ""));
+
+/** Optimal string alignment distance (a swap of two letters counts as one). */
+export function editDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return d[a.length][b.length];
+}
+
+/** One word's correction: the single nearest known keyword (same first letter; 1 edit up to 7 letters, 2 from 8). */
+export function correctWord(w: string): string {
+  const low = w.toLowerCase();
+  if (low.length <= 4 || !/^[a-z]+$/.test(low) || KNOWN.has(low) || KNOWN.has(low.replace(/(es|s)$/, ""))) return w;
+  const max = low.length >= 8 ? 2 : 1;
+  let near: string[] = [];
+  let bestD = Infinity;
+  for (const v of new Set(VOCAB)) {
+    if (v[0] !== low[0] || Math.abs(v.length - low.length) > max) continue;
+    const dist = editDistance(low, v);
+    if (dist > max || dist > bestD) continue;
+    if (dist < bestD) [near, bestD] = [[], dist];
+    near.push(v);
+  }
+  // Two equally near words are a tie, unless they're one word and its plural ("template", "templates").
+  const stem = (x: string) => x.replace(/s$/, "");
+  if (!near.length || new Set(near.map(stem)).size > 1) return w;
+  return near.sort((a, b) => Math.abs(a.length - low.length) - Math.abs(b.length - low.length) || a.length - b.length)[0];
+}
+
+/** The question as the intents read it: typos fixed, then synonyms rewritten. */
+export function normalizeAsk(question: string): string {
+  let q = String(question ?? "").replace(/[A-Za-z]+/g, (w) => correctWord(w));
+  for (const [re, to] of SYNONYMS) q = q.replace(re, to);
+  return q;
+}
+
+// ---- Routing ----
+
+/** "Is my booking link set?", "is texting on?": a question about what's set up right now (D100). */
+export const STATUS_Q = /\b(is|are|did|have|has|am)\b(?![^?.!]*\bhow\b)[^?.!]{0,40}\b(set|set up|on|connected|turned on|working|done|ready|linked|imported|recorded|added)\b/i;
+/** "And my application link?", "what about texting": a follow-up to the last answer in this panel (D100). */
+export const FOLLOW_UP = /^\s*(and|what about|how about|also|same (for|with)|plus|ok,? and|then)\b/i;
+
+/** What the panel remembers between asks, in memory only: the last topic and whether it was a status question. */
+export type AskContext = { intent: string; status: boolean };
+export const isAskContext = (v: unknown): v is AskContext => !!v && typeof v === "object" && typeof (v as AskContext).intent === "string" && INTENTS.some((i) => i.id === (v as AskContext).intent) && typeof (v as AskContext).status === "boolean";
+
+export type Scored = { intent: Intent; n: number };
+export function scoreIntents(question: string, entries: GuideEntry[] = GUIDE, followUp = false): Scored[] {
+  const q = normalizeAsk(question);
+  return INTENTS.filter((i) => entries.some((e) => e.key === i.key))
+    .map((intent) => ({ intent, n: intent.signals.reduce((t, [re, w]) => t + (re.test(q) ? w : 0), 0) + (followUp && intent.follow?.test(q) ? FOLLOW_W : 0) }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || INTENTS.indexOf(a.intent) - INTENTS.indexOf(b.intent));
+}
+
+const routeOf = (i: Intent, entries: GuideEntry[]): Route => {
+  const g = entries.find((e) => e.key === i.key) ?? GUIDE.find((e) => e.key === i.key)!;
+  const c = INTENT_COPY[i.id];
+  return { member: i.member, key: g.key, href: i.href ?? g.href, label: c?.label ?? g.label, place: c?.place ?? g.label };
+};
 
 /** Whether a request asks for something written (on a contact's page that's Write it with M8). */
 export const WRITE_WORDS = /\b(write|draft|text|email|note|message|send|reach out|check in|thank)\b/i;
 
-export function routeAsk(question: string, ref: PageRef | null = null, entries: GuideEntry[] = GUIDE): Route {
-  const at = (member: AgentKey, key: string, href?: string): Route => {
-    const g = entries.find((e) => e.key === key) ?? GUIDE.find((e) => e.key === "home")!;
-    return { member, key: g.key, href: href ?? g.href, label: g.label };
-  };
-  const q = String(question ?? "");
-  if (ref?.page === "contact" && ref.id && WRITE_WORDS.test(q)) return { member: "marketing", key: "contacts", href: `/mlo/contacts/${ref.id}#conversation`, label: "Write it with M8" };
-  if (ref?.page === "loan" && ref.id && /\b(escrow|title|fees?|deadlines?|conditions?|documents?|loa|this loan|this file|closing)\b/i.test(q)) return { member: "loa", key: "loa", href: `/mlo/pipeline/${ref.id}#loa`, label: "Your LOA on this loan" };
-  for (const [re, member, key] of RULES) if (re.test(q) && entries.some((e) => e.key === key)) return at(member, key);
+export type RouteResult = { route: Route; confident: boolean; options: Route[]; intent: string | null; status: boolean; followUp: boolean };
+
+/** The full routing decision: the place, whether it's sure, the closest places when it isn't, and whether it asks what's set up. */
+export function routeFor(question: string, ref: PageRef | null = null, entries: GuideEntry[] = GUIDE, ctx: AskContext | null = null): RouteResult {
+  const raw = String(question ?? "");
+  const q = normalizeAsk(raw);
+  const followUp = !!ctx && (FOLLOW_UP.test(raw) || raw.trim().split(/\s+/).length <= 4);
+  const status = STATUS_Q.test(q) || (followUp && !!ctx?.status);
+  const sure = (route: Route, intent: string | null): RouteResult => ({ route, confident: true, options: [], intent, status, followUp });
+  if (ref?.page === "contact" && ref.id && WRITE_WORDS.test(q) && !/\b(signature|booking|application link|import)\b/i.test(q)) return sure({ member: "marketing", key: "contacts", href: `/mlo/contacts/${ref.id}#conversation`, label: "Write it with M8", place: "Write it with M8" }, "write");
+  if (ref?.page === "loan" && ref.id && /\b(escrow|title|fees?|deadlines?|conditions?|documents?|loa|this loan|this file|closing)\b/i.test(q)) return sure({ member: "loa", key: "loa", href: `/mlo/pipeline/${ref.id}#loa`, label: "Your LOA on this loan", place: "Your LOA on this loan" }, "loa");
+  const scored = scoreIntents(raw, entries, followUp);
+  const top = scored[0];
+  const rival = scored.find((x) => x.intent.key !== top?.intent.key || (x.intent.href ?? "") !== (top?.intent.href ?? ""));
+  if (top && top.n >= CONFIDENT_AT && (!rival || top.n - rival.n >= MARGIN)) return sure(routeOf(top.intent, entries), top.intent.id);
   // "What can I do on this page?": the page's own owner.
-  if (/\bthis (page|screen)\b/i.test(q) && ref?.navKey && entries.some((e) => e.key === ref.navKey)) return at(OWNER[ref.navKey] ?? "chief", ref.navKey);
-  const best = guideMatches(q, entries, 1)[0];
-  if (best) return at(best.owner, best.key);
-  return at("chief", "home");
+  if (/\bthis (page|screen)\b/i.test(q) && ref?.navKey && entries.some((e) => e.key === ref.navKey)) {
+    const g = entries.find((e) => e.key === ref.navKey)!;
+    return sure({ member: g.owner, key: g.key, href: g.href, label: g.label, place: g.label }, null);
+  }
+  // Not sure: say so, and offer the closest two or three places (intents first, then the guide's words). Never a guess.
+  const seen = new Set<string>();
+  const options: Route[] = [];
+  const push = (r: Route) => {
+    if (seen.has(r.href) || options.length >= 3) return;
+    seen.add(r.href);
+    options.push(r);
+  };
+  for (const s of scored) push(routeOf(s.intent, entries));
+  for (const g of guideMatches(q, entries, 3, 2)) push({ member: g.owner, key: g.key, href: g.href, label: g.label, place: g.label });
+  if (options.length < 2) for (const k of ["setuphelp", "welcome", "home"]) {
+    const g = entries.find((e) => e.key === k);
+    if (g) push({ member: g.owner, key: g.key, href: g.href, label: g.label, place: g.label });
+  }
+  const home = entries.find((e) => e.key === "home") ?? GUIDE.find((e) => e.key === "home")!;
+  return { route: options[0] ?? { member: "concierge", key: home.key, href: home.href, label: home.label, place: home.label }, confident: false, options, intent: null, status, followUp };
+}
+
+export function routeAsk(question: string, ref: PageRef | null = null, entries: GuideEntry[] = GUIDE, ctx: AskContext | null = null): Route {
+  return routeFor(question, ref, entries, ctx).route;
 }
 
 /** A team member's name for "Handed to …". */
-export const memberName = (k: AgentKey) => (k === "chief" ? "your Chief of Staff" : k === "loa" ? "your Loan Officer Assistant" : `your ${AGENTS[k].name}`);
+export const memberName = (k: Member) => (k === "concierge" ? "your Concierge" : k === "chief" ? "your Chief of Staff" : k === "loa" ? "your Loan Officer Assistant" : `your ${AGENTS[k].name}`);
 
 /** The guide as the model reads it (constants only; no person's data). */
 export function guideText(entries: GuideEntry[]): string {
-  return entries.map((g) => `- ${g.key} · ${g.label} (${g.href}) · owner: ${g.owner} · ${g.does}${g.howto ? ` How: ${g.howto}` : ""}`).join("\n");
+  const extra = INTENTS.filter((i) => i.href && entries.some((e) => e.key === i.key) && INTENT_COPY[i.id]?.how).map((i) => `- ${i.key} (${i.href}) · owner: ${i.member} · ${INTENT_COPY[i.id]!.label}: ${INTENT_COPY[i.id]!.how}`);
+  return [...entries.map((g) => `- ${g.key} · ${g.label} (${g.href}) · owner: ${g.owner} · ${g.does}${g.howto ? ` How: ${g.howto}` : ""}`), ...extra].join("\n");
 }
 
-/** The answer without the AI: the route's page and how-to, then one or two other places that match. */
-export function guideAnswer(question: string, ref: PageRef | null, entries: GuideEntry[] = GUIDE): { route: Route; lines: string[]; matched: boolean } {
-  const route = routeAsk(question, ref, entries);
+export type GuideAnswer = { route: Route; lines: string[]; matched: boolean; options: Route[]; intent: string | null; status: boolean; followUp: boolean };
+
+/** The answer without the AI: the route's page and how-to, or (when unsure) the closest places to look. */
+export function guideAnswer(question: string, ref: PageRef | null, entries: GuideEntry[] = GUIDE, ctx: AskContext | null = null): GuideAnswer {
+  const r = routeFor(question, ref, entries, ctx);
+  const { route } = r;
   const g = entries.find((e) => e.key === route.key);
-  // At most one other place, and only a strong match (its name or its own words, not just its menu line).
-  const others = guideMatches(question, entries, 3, 6).filter((x) => x.key !== route.key && x.key !== "home").slice(0, 1);
-  const matched = route.key !== "home" || /\b(today|my day|first|priorit\w*|top three|plan my|home)\b/i.test(question);
   const lines: string[] = [];
+  if (!r.confident) {
+    for (const o of r.options) {
+      const og = entries.find((e) => e.key === o.key);
+      const how = INTENTS.find((i) => i.href === o.href)?.id;
+      lines.push(`${o.label}: ${(how && INTENT_COPY[how]?.how) || og?.does || ""}`.replace(/: $/, ""));
+    }
+    return { route, lines, matched: false, options: r.options, intent: null, status: r.status, followUp: r.followUp };
+  }
+  const how = r.intent ? INTENT_COPY[r.intent]?.how : undefined;
   if (route.label === "Write it with M8") lines.push("Write it with M8 sits above the text box on this person's page: pick a quick pick or type a few words, read the draft, then press Send.");
+  else if (how) lines.push(`${route.label}: ${how}`);
   else if (g) lines.push(`${g.label}: ${g.howto ?? g.does}`);
-  for (const o of others) lines.push(`${o.label}: ${o.does}`);
-  return { route, lines, matched };
+  return { route, lines, matched: true, options: [], intent: r.intent, status: r.status, followUp: r.followUp };
+}
+
+// ---- Live setup facts (D100) ----
+
+/** Which fact answers "is my … set?" for an intent. */
+export const FACT_OF: Record<string, FactKey> = { booking: "booking", application: "portal", phone: "phone", signature: "signature", email: "mailbox", textsetup: "texting", security: "mfa", import: "contacts", permission: "permission", connections: "loan_system", cards: "cards", drafts: "concierge" };
+export type FactKey = "booking" | "portal" | "phone" | "signature" | "mailbox" | "texting" | "mfa" | "contacts" | "permission" | "loan_system" | "cards" | "concierge";
+/** Where each one is fixed: the exact page and #anchor, and the place's name for the button. */
+export const FACT_FIX: Record<FactKey, { href: string; place: string }> = {
+  booking: { href: "/mlo/welcome?focus=booking-link#booking-link", place: "Your details" },
+  portal: { href: "/mlo/welcome?focus=application-link#application-link", place: "Your details" },
+  phone: { href: "/mlo/welcome?focus=phone#phone", place: "Your details" },
+  signature: { href: "/mlo/signature?focus=signature", place: "Email signature" },
+  mailbox: { href: "/mlo/email?focus=email", place: "Email" },
+  texting: { href: "/mlo/text-setup?focus=texting", place: "Texting for your company" },
+  mfa: { href: "/mlo/security?focus=phone-code#setup", place: "Sign-in security" },
+  contacts: { href: "/mlo/contacts/import", place: "Import" },
+  permission: { href: "/mlo/contacts/permission", place: "Permission" },
+  loan_system: { href: "/mlo/connections", place: "Connections" },
+  cards: { href: "/mlo/cards", place: "Cards by mail" },
+  concierge: { href: "/mlo/concierge", place: "Concierge" },
+};
+/** What's set up right now: true, false, or null when it doesn't apply or can't be told. */
+export type Facts = Partial<Record<FactKey, boolean | null>>;
+
+/** "Is my booking link set?" from the facts: yes, or no with a Fix it here button to the exact place. Null when no fact applies. */
+export function factAnswer(intent: string | null, facts: Facts, base: Route): { route: Route; line: string; set: boolean } | null {
+  const key = intent ? FACT_OF[intent] : undefined;
+  if (!key) return null;
+  const v = facts[key];
+  if (v === null || v === undefined) return null;
+  const fix = FACT_FIX[key];
+  const route: Route = v ? { ...base, place: base.place ?? fix.place } : { ...base, href: fix.href, place: fix.place, cta: F.ask.fixHere(fix.place) };
+  return { route, line: v ? FACT_COPY[key].yes : FACT_COPY[key].no, set: v };
+}
+
+// ---- The answer the panel shows (client-safe; the server's answer has the same shape) ----
+
+export type AnswerBy = "ai" | "guide" | "refused" | "fact" | "offline";
+export type Handoff = { member: Member; name: string; href: string; label: string; cta: string };
+export type AnswerView = { ok: true; by: AnswerBy; question: string; lines: string[]; handoff: Handoff | null; options?: { href: string; label: string }[]; context?: AskContext | null; dest: string };
+
+export const handoffOf = (r: Route): Handoff => ({ member: r.member, name: memberName(r.member), href: r.href, label: r.label, cta: buttonText(r) });
+export const optionsOf = (rs: Route[]) => rs.map((o) => ({ href: o.href, label: buttonText(o) }));
+
+/** The guide's answer as the panel shows it: one exact button when sure, the closest choices when not. */
+export function viewOf(q: string, a: GuideAnswer, by: AnswerBy, lead: string[] = []): AnswerView {
+  return {
+    ok: true,
+    by,
+    question: q,
+    lines: [...lead, ...(a.matched ? [] : [F.ask.noMatch]), ...a.lines],
+    handoff: a.matched ? handoffOf(a.route) : null,
+    ...(a.matched ? {} : { options: optionsOf(a.options) }),
+    context: a.intent ? { intent: a.intent, status: a.status } : null,
+    dest: a.matched ? a.route.key : "unsure",
+  };
+}
+
+/** D100: the panel's own answer when the server call fails or times out: "I couldn't answer just now" plus the guide. */
+export function offlineAnswer(question: string, path: string, ctx: AskContext | null = null): AnswerView {
+  const ref = floatPageOf(path);
+  const a = guideAnswer(question, ref, visibleGuide({ admin: false, signedIn: true }), ctx);
+  return viewOf(String(question ?? "").slice(0, 500), a, "offline", [F.ask.failed]);
 }

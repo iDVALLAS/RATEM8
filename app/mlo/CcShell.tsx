@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { after } from "next/server";
 import { currentUser, isAdmin, ROLE_LABELS } from "@/lib/accounts/auth";
 import { adminActor } from "@/lib/mlo/auth";
@@ -5,6 +6,7 @@ import { listTenants } from "@/lib/pricing/tenants";
 import { conciergeStore } from "@/lib/concierge/store";
 import CcTopBar from "./CcTopBar";
 import Folds from "./Folds";
+import { HashOpen } from "./FixIt";
 import { pilotOn } from "@/lib/pilot/service";
 import { repliesWaiting } from "@/lib/messaging/replies";
 import { floatOn } from "@/lib/concierge/float/switch";
@@ -45,6 +47,10 @@ export default async function CcShell({ children }: { children: React.ReactNode;
       <main id="main" className="cc-main">{children}</main>
       {float ? <ConciergeFloat /> : null}
       <Folds />
+      {/* D100: ?focus= and #anchors land in the right box on every page. */}
+      <Suspense fallback={null}>
+        <HashOpen />
+      </Suspense>
       <footer className="cc-foot">
         <span>MLO Command Center · for licensed loan officers</span>
         <a href="/" target="_blank" rel="noopener noreferrer">loanm8.com</a>

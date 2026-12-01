@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { CHANNEL_LABELS, CHANNELS, fill, KIND_LABELS, KINDS, VARIABLE_LABELS, variablesOf, type Template } from "@/lib/templates/library";
 import { answerAction, writeAction } from "./actions";
+import { STATUS_FIX } from "@/lib/content/status-fixes";
 
 function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -39,7 +40,10 @@ export function UseTemplate({ t, mine }: { t: Template; mine: Record<string, str
       {fields.length ? (
         <div className="tp-fields">
           {fields.map((f) => (
-            <label key={f} className="mlo-field"><span>{VARIABLE_LABELS[f] ?? f}</span><input className="mlo-input" value={vals[f] ?? ""} maxLength={120} onChange={(e) => setVals((v) => ({ ...v, [f]: e.target.value }))} /></label>
+            <label key={f} className="mlo-field"><span>{VARIABLE_LABELS[f] ?? f}</span><input className="mlo-input" value={vals[f] ?? ""} maxLength={120} onChange={(e) => setVals((v) => ({ ...v, [f]: e.target.value }))} />
+              {/* D100: your own booking link or phone isn't set: set it once, right from here, and every template fills it in. */}
+              {f === "bookingLink" || f === "myPhone" ? <a className="mlo-note cc-tap" href={STATUS_FIX.campaignField[f].href}>{STATUS_FIX.template[f]}</a> : null}
+            </label>
           ))}
         </div>
       ) : null}

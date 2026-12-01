@@ -9034,3 +9034,210 @@ Merge note: D99 was built in a separate worktree (branch d99-signature, d59ed08)
 - **Red team:** the remote runner passed 43/43 against the D99.1 preview (`ratem-8-cs5ye3f9g`, commit 5e20de3).
 - **Deployed:** that exact commit as dpl_J692bhSyW4pFFVFBxLsw6appVT51. READY, aliased to loanm8.com and www.loanm8.com.
 - **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/signature` sends a signed-out visitor to sign-in.
+
+## D100 — Set your own links, a Concierge that knows where things live, and a fix beside every "not set" (2026-12-01)
+
+Owner, on loanm8.com: (1) on /mlo/welcome the floating Concierge answered "How do I add my booking link?" with "Handed to your
+Chief of Staff — Import: Open Import, add your file…"; (2) "Booking link: Not set yet" and "Application link: Not set yet" with
+no place to set them (the edit form was for signed-up loan officers only; his record is config, his link a build-time variable);
+(3) "if it says booking link not set and this goes for everything site wide - right from where it's mentioned it should allow
+me to remedy".
+
+Files
+- New: lib/registry/link-store.ts (cc_mlo_links + memory, ensureLinks with a 60 s refresh, ensureLinksSoon with a 600 ms cap),
+  lib/registry/links.ts (myLinks, updateMyLinks, canEditLinks, LinkInput), app/mlo/welcome/{LinkRow,actions}.tsx,
+  app/mlo/FixIt.tsx (AskOwnerButton, CopySteps, HashOpen), lib/content/{my-links,status-fixes}.ts.
+- Changed: lib/config.ts (setMloLinkOverrides, withMloLinks, mloLinkOverride; mloById and ccAllMlos apply them; ALL_MLOS
+  untouched), lib/registry/{cache,service}.ts (refreshRegistry loads the links; updateOwnLinks refuses assistants),
+  lib/route-context.ts (withSavedLinks), lib/concierge/float/{guide,service}.ts, app/mlo/ConciergePanel.tsx,
+  lib/content/concierge-float.ts (INTENT_COPY, new HOWTO entries, MEMBER_MARK concierge, ask.self/options/noMatch),
+  app/mlo/welcome/page.tsx, app/mlo/NotOnYet.tsx, app/mlo/ReportProblem.tsx (openReport prefill), app/mlo/CcTopBar.tsx,
+  lib/pilot/service.ts (LiveItem.key), lib/setup/checklist.ts, app/mlo/launch/page.tsx, app/mlo/texting/page.tsx,
+  app/mlo/campaigns/{page,[id]/page}.tsx, lib/campaigns/service.ts, app/mlo/templates/Client.tsx,
+  app/mlo/contacts/[id]/page.tsx, app/mlo/network/page.tsx, app/mlo/expenses/report/page.tsx, app/mlo/cc-shell.css,
+  lib/content/activity.ts (mlo.links).
+- Robustness files: lib/concierge/float/{question-bank,focus,misses}.ts, app/api/cc/concierge-eval/route.ts,
+  tests/concierge-eval-remote.spec.ts; app/mlo/CcShell.tsx (HashOpen), app/mlo/float-actions.ts (context, notRightAction),
+  app/mlo/pilot/page.tsx (the misses list), app/mlo/settings/page.tsx (#timezone).
+- Tests: lib/concierge/float/routing.test.ts (48-phrasing table and the rules around it), question-bank.test.ts (387
+  phrasings), robust.test.ts (coverage, typos, facts, one button, not sure, follow-ups, the AI path, Not quite right,
+  failing gracefully, the eval route), lib/registry/links.test.ts, app/mlo/status-fixes.test.ts; lib/concierge/float/float.test.ts updated (how-to answers are the Concierge's; a sure rule
+  beats a model answer naming elsewhere; the owner's booking question end to end).
+
+What changed
+1. Concierge routing (lib/concierge/float/guide.ts). Whole intents, each a set of distinctive signals with weights; generic
+   verbs ("add", "set", "change", "update", "how do I", "link", "page" …) are stop words and carry no weight. Sure = the best
+   intent scores at least 5 and is 2 ahead of the runner-up for another place; otherwise the answer says "I'm not sure which
+   page you mean" and offers the 2–3 closest places as buttons (never Home by default, never a guess). New intents for the
+   booking link, application link, phone and details (exact #anchors on Getting started), signature, connect email, texting
+   setup, security (Face ID, phone code, remembered devices), time zone and alerts, import, permission, campaigns, cards,
+   videos, voicemail, lead sources, expenses, LOA, loan system connections, team members, export and more. Every intent's
+   page is checked against app/mlo/nav.ts and app/**/page.tsx in a test. How-to-use-Command-Center answers come from the
+   Concierge itself (badge M8, "Your Concierge · how to"), not the Chief of Staff. The model may only agree: when the rules
+   are sure, a model answer naming a different place is dropped for the guide's; when they aren't, it may pick only one of
+   the closest places. The setup-checklist lines in an answer now carry their own fix buttons.
+2. Own links (lib/registry/links.ts). Every loan officer, config records included, sets their own booking link, application
+   (document upload) link and phone on Getting started › Your details: each row shows what's in use ("Set by you here" / "Set
+   for you when the site was built") or "Not set yet", and Edit (or "Add your booking link") opens the box in the row (a
+   <details>, no JavaScript needed; #booking-link, #application-link and #phone open it from anywhere). Saved with a bound
+   action per field; https only and a 10-digit phone (the D45 checks); a blank goes back to the build-time value. Only the
+   account's own record (its mloId), never an assistant (updateOwnLinks now refuses them too), never licensing facts. Audit
+   `mlo.links` with the mloId, userId and field names, never the values. Sign-ups keep their links on the sign-up record.
+   Applies to every Command Center read through mloById/ccAllMlos (templates, campaigns, emails, texts, client pages
+   /my/<token>, the video page, the Concierge, the launch checklist, the setup checklist), loaded by ensureRegistry.
+3. Public site. With MLO_ROUTING on, the root layout already renders per request (it reads x-lm8-route), so routeContext now
+   puts the saved links on the matched loan officer and on choose-state candidates: the booking button, Start your
+   application (ApplyCta), the M8 chat card and the Call button pick them up within a minute, no rebuild. The wait for the
+   database is capped at 600 ms; a slow or missing database leaves the config values. With MLO_ROUTING off (production's
+   default when unset), every public page is static and names no loan officer: the generic booking buttons (BookingCTA,
+   MloBookingButton's fallback, the chat card's fallback) keep NEXT_PUBLIC_CALENDLY_BORROWER until a rebuild. Getting started
+   says so in plain words, and the owner gets the one technical step (MLO_ROUTING=true, launch checklist step 6).
+
+4. Concierge robustness (the coordinator's list, then the owner's own list, which wins where they differ). Everything
+   stays inside the floating Concierge (lib/concierge/float/*, app/mlo/ConciergePanel.tsx); refusals and lanes still run
+   before any model call, the question still goes to the model only in a nonce block, and the model's answer is still
+   zod-checked to the nine members (plus "concierge") and the person's own nav.ts destinations.
+   - Synonyms and typos: `normalizeAsk` corrects a word longer than four letters to the nearest known keyword (one edit up
+     to seven letters, two from eight; same first letter; a word Command Center already knows is never "corrected"; a tie
+     is no correction unless it's a word and its plural), then rewrites synonyms (cal link / booking page / scheduler →
+     booking link; app link / 1003 / POS / upload link → application link; office 365 / o365 / m365 / hotmail / exchange
+     → outlook; sms / text messages → texting; 2FA / MFA / two-step → phone code).
+   - Live facts in every answer where one applies (`factsFor`: the D50 checklist, the person's own links, the phone code):
+     "is my booking link set?", "is texting on?", "is my email connected?" are answered from them with no model call; a
+     how-to answer leads with the fact ("Your booking link isn't set yet. Here's where, and I can open it for you.").
+   - One button per answer, named for where it goes ("Open Your details", "Open Email signature", or "Fix it here: Your
+     details" when the thing isn't set). "Take me there" lands in the box: `?focus=` (lib/concierge/float/focus.ts) is read
+     on every page (HashOpen, now mounted by CcShell), opens the fold or inline Edit and focuses the field, for the booking
+     and application links, phone, signature, email connect, texting setup, time zone, alerts, Face ID and the phone code.
+   - Honest when unsure: "I'm not sure which you mean." and the 2–3 closest places as buttons; no single button, no guess.
+   - Follow-ups: the panel keeps the last topic and whether it was a status question (React state only; reset when the
+     panel opens; never stored). "and my application link?" or "and the phone?" after a booking question resolve with it.
+     The server accepts it only if it names a known topic.
+   - The AI path returns member, dest and a confidence (0–1). Rules win when they're sure (a model answer naming
+     somewhere else is dropped for the guide's); when they aren't, the model's pick counts only at 0.75 or above, else
+     the not-sure path. Tested with stand-in answers (agree, disagree, low confidence, a disallowed page, a made-up member,
+     a missing or out-of-range confidence, a guard failure).
+   - Failing gracefully: the panel races the server call against 15 seconds; on a failure or timeout it shows "I couldn't
+     answer just now. Here's what Command Center's guide says:" plus the guide's own answer and button (`offlineAnswer`,
+     client-side, the loan officer's guide).
+   - "Not quite right" under every answer (the owner's version of "Did this help?"): keeps the question masked (the chat
+     redactor for SSNs, birth dates and account numbers; emails and phone numbers; capitalized words that aren't a known
+     word, as a stand-in for names), cut to 200 characters, with the page, the destination and how it was answered. Never
+     who asked or anything from the book. Kept 90 days (pruned on every write and read), shown only to the owner on
+     /mlo/pilot#concierge-misses with counts by destination. Team leads can open Pilot (requireAdminPage, unchanged) but
+     `missesFor` returns nothing for them (role checked on the server) and the section isn't rendered; a test covers it. Neon table cc_concierge_misses.
+   - Coverage and the question bank: lib/concierge/float/question-bank.ts holds 387 phrasings (223 plain, 84 typos, 29
+     synonyms, 20 status, 16 follow-ups, 15 too vague to place), the owner's "How do I add my booking link?" permanently.
+     question-bank.test.ts runs all of them through the rules every build (each must hit its exact place, or the not-sure
+     path for the vague ones). robust.test.ts fails the build if a nav.ts destination has no guide entry or fewer than two
+     phrasings, or if any guide, intent, fact or fix link points at a page that doesn't exist or a #anchor that isn't in
+     that page's own source, or a ?focus= target's page lacks what its selector needs.
+   - Real-AI check before each promote: POST /api/cc/concierge-eval (404 unless CONCIERGE_EVAL_TOKEN is set and matches the
+     `x-concierge-eval-token` header, compared in constant time) runs one question through the routing with the real model
+     on a synthetic empty book and returns only dest, href, member and confidence; tests/concierge-eval-remote.spec.ts
+     (skipped without CONCIERGE_EVAL_URL and CONCIERGE_EVAL_TOKEN) sends 60 bank questions to a preview through a share link
+     (NODE_USE_ENV_PROXY=1) and requires each to be its place or not-sure. No token value is in code.
+
+Env vars the owner sets (none required for the site to work)
+- CONCIERGE_EVAL_TOKEN (Sensitive, Preview; any long random value): turns on /api/cc/concierge-eval. The runner needs the
+  same value in its own environment as CONCIERGE_EVAL_TOKEN, plus CONCIERGE_EVAL_URL (the preview's share link).
+- MLO_ROUTING=true (production, when you're ready to match borrowers to loan officers): LoanM8.com then shows each loan
+  officer's own saved links.
+- Nothing new for the links: cc_mlo_links and cc_concierge_misses are created in the existing Neon database on first use.
+
+Fixed statuses (each now has its fix right where it's mentioned)
+| Where | Status | Its fix now |
+| --- | --- | --- |
+| Getting started › Your details | Booking link: Not set yet | "Add your booking link" / Edit opens the box in the row (#booking-link) |
+| Getting started › Your details | Application link: Not set yet | Same, #application-link |
+| Getting started › Your details | Phone (new row) | Same, #phone |
+| Getting started › Your details | Account isn't linked to a loan officer record | Owner: Fix this → People & roles; others: Ask the owner to turn this on |
+| Getting started › Your details | LoanM8.com keeps the build-time link (routing off) | Plain sentence; owner: Technical steps (MLO_ROUTING) + Copy the steps |
+| Getting started › What works right now | Saving your work: Not yet | Owner: Technical steps + Copy; others: Ask the owner |
+| Getting started › What works right now | Email: Not yet | Same |
+| Getting started › What works right now | AI help: Not yet | Same |
+| Getting started › What works right now | Texting: Not yet | "Set up texting for your company" → /mlo/text-setup (owner: steps too) |
+| Getting started › What works right now | Dictation: Not yet | Owner steps + Copy / Ask the owner |
+| Getting started › What works right now | Recruiting credit: Not yet | Same |
+| Getting started › What works right now | Production share: Not yet | Same |
+| Inbox, Video messages, Voicemail drops, Cards by mail, Email (NotOnYet cards) | "… isn't/aren't turned on yet" | Setup assistant (as before) + Ask the owner (non-owners) + Copy the steps in the owner's Technical steps |
+| Contact page › Client page | Client pages aren't turned on yet | Set it up with the assistant + Ask the owner (non-owners) |
+| Home › Get set up / Setup assistant | Your secure application and upload link is set (to do) | → /mlo/welcome#application-link (had no link) |
+| Home › Get set up / Setup assistant | Your booking link is set (to do) | → /mlo/welcome#booking-link (had no link) |
+| Home › Get set up | Texting rows (to do) | Loan officers → /mlo/text-setup (was the owner-only Texting setup page) |
+| Home › Get set up (owner) | Database, Email sending, AI key, Morning run (to do) | → /mlo/launch (had no link) |
+| Floating Concierge answers | "Still to do on your setup checklist: X: not done yet." | Each item is a button to its fix |
+| Launch checklist › Your portal and booking links | APPLICATION_URL_* / booking variables: Not set | "Set in Command Center" when saved there, plus "Set them on Getting started" |
+| Launch checklist › every step | A required variable Not set | Copy the steps (title, what to do, the unset variables) |
+| Texting setup (owner) | Twilio isn't connected yet; Messaging Service: not set | Copy the steps |
+| A campaign | Steps use your booking link / phone while it isn't set (they're skipped) | Banner with "Add your booking link" / "Add your phone"; the skip note reads "no booking link of yours on file" |
+| Templates › Use it | "Your booking link" / "Your phone" box (not set) | "Set it once and every template fills it in" → the exact box |
+| Campaigns | Texting not connected yet · set it up | → /mlo/text-setup (was the setup assistant) |
+| Membership | "The owner sets up your membership… Ask them if it's missing." | Ask the owner (owner: Fix this → #members) |
+| Expenses › Year-end report | N expenses of $75 or more have no receipt | "Add the receipts" → /mlo/expenses#tell |
+
+Already had its fix beside it (unchanged): Sign-in security "Off · Turn on: recommended" (Set it up / Start right below);
+Campaigns "Email not connected yet · connect your email"; Connections "Not connected" (each system's three steps are in its
+card); the call session's "Not now" chips (D76 fixes); Your first day (each step a link; details → #details).
+Not a setup state (left alone, listed in the test): AI assistants "last run: not yet", Email "last sent: not yet", Training
+"Not yet" (a trainee's conversations).
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1425 vitest tests (+57 over D99.1's 1368; the
+  question bank's 387 phrasings run inside one of them), build, check:bundle all pass. tests/concierge-eval-remote.spec.ts
+  is skipped (no CONCIERGE_EVAL_URL / CONCIERGE_EVAL_TOKEN here).
+
+QA (local `npm start` on 3100 with CC_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false; QA_CHROME=/opt/pw-browsers/chromium; memory stores)
+- QA_PAR=2 node scripts/qa/text-fit.mjs, fresh: 151 pages + opened states, 3136 views at 360/390/768/1024/1280 in Night
+  and Paper: FINDINGS none (the coming-soon page needs a SITE_LOCK server on 3101; not run).
+- node scripts/qa/buttons.mjs: 544 page views (76 pages × 390/1280 × Night/Paper): PROBLEMS none.
+- node scripts/qa/hydration.mjs with QA_LOADS=120 (half the default, for time): 120 slow-stream + 120 busy-server loads
+  over 12 pages: React #418 / hydration errors 0.
+- Walk-through (Playwright, scratch script): as the owner on /mlo/welcome, "Booking link: Not set yet" with "Add your
+  booking link"; the box opens in the row; an http:// link is refused and the same box opens again focused; an https link
+  saves ("Set by you here", the flash says what LoanM8.com does); the application link the same. The open-house
+  template fills the saved link; the launch checklist reads "Set in Command Center" for both variables; the setup
+  checklist and the Concierge's facts flip to set. The Concierge on /mlo/welcome, before the link was set: "Your booking
+  link isn't set yet. Here's where, and I can open it for you." with one button, "Fix it here: Your details", at 390 and
+  1280 in Night and Paper. Each phrasing clicked through: booking (and "calendly", the typo "aplication") land on
+  Getting started with the Edit open and the cursor in the box; phone the same; signature in the paste box; texting in
+  Legal name; time zone in its select; Outlook on the Email page's setup button (mail apps aren't registered locally);
+  Face ID on its section (no platform authenticator in headless Chromium). "is my booking link set?" → "Yes: …", then
+  "and my application link?" resolved in the same panel. "how do I change it" → "I'm not sure which you mean" with three
+  choices. "Not quite right" → the row on /mlo/pilot#concierge-misses. An LO sees "Ask the owner to turn this on" on
+  Video messages and it opens Report a problem with the words filled in; the LO's own Edit is on their details.
+- Screenshots: /tmp/claude-0/-home-user/b68cecef-0a78-5e4b-b60b-61f6f6025b5e/scratchpad/d100/ (details before and
+  after at 390/1280 Night/Paper, the open Edit, the Concierge's booking answer at 390/1280 Night/Paper, not sure, the
+  follow-up, What works right now, the Video messages card, Ask the owner's prefilled report, the launch row, the template,
+  the LO's details, the Pilot list). Element shots of tall sections at 390 show the phone tab bar over the lower rows.
+
+Known issues
+- With MLO_ROUTING off, LoanM8.com's booking buttons don't show a link saved in Command Center until a rebuild (they're static
+  and name no loan officer). /licensing, /disclosures and the JSON-LD still read the config record (static; no links there
+  besides the NMLS record).
+- The routing table is rules; a phrasing it has never seen can still land on "not sure" (by design) rather than the right page.
+- A team lead or second account that shares a loan officer's mloId can also change that record's links (same as D45's rule
+  for sign-ups: an account with that mloId is that loan officer).
+- Not tested against a real Neon database (cc_mlo_links and cc_concierge_misses are created on first use).
+- The remote eval runner wasn't run (no preview with CONCIERGE_EVAL_TOKEN yet); it's skipped without its env vars.
+- Name masking in "Not quite right" is a heuristic (capitalized words that aren't known words); a lower-case name stays.
+- Typo correction only touches words longer than four letters ("inbx" isn't corrected).
+
+Decisions (the owner can change these)
+- The override lives in Command Center, keyed by loan officer id; the env value stays the default. Blank = back to the env.
+- The phone is editable with the links (it's on the same form as D45's), not a licensing fact.
+- Assistants see their loan officer's links but can't change them (D8.1: they work the book, not the record).
+- "Sure" means a score of 5 and 2 ahead; below that the Concierge asks, it doesn't guess.
+- How-to answers are handed to the Concierge itself (badge "M8"); work goes to the nine.
+- Public pages stay static with routing off rather than becoming dynamic for the link.
+- The model's pick counts at 0.75 confidence or more, and only when the rules aren't sure.
+- "Not quite right" keeps 90 days, owner only, never who asked; Yes/No was replaced by it (the owner's list wins).
+- Status questions ("is my … set?") never call the model.
+
+Next up
+- Owner: on Getting started, press "Add your booking link" and "Add your application link"; then ask the Concierge "How do I add
+  my booking link?" again.
+- Decide when to turn MLO_ROUTING on in production (launch checklist step 6); then LoanM8.com shows each loan officer's own links.
+- Before the next promote: set CONCIERGE_EVAL_TOKEN on the preview and run tests/concierge-eval-remote.spec.ts with a share
+  link; add every "Not quite right" question that went somewhere wrong to lib/concierge/float/question-bank.ts.

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/app/mlo/CcShell";
 import { requireViewer } from "@/lib/mlo/page-auth";
-import { hasApplicationUrl, mloById } from "@/lib/config";
+import { CONFIG, mloById } from "@/lib/config";
 import { companyOfMlo, singleCompany } from "@/lib/accounts/company";
 import { textSender } from "@/lib/texting/service";
 import { firstDay, liveStatus, pilotOn, refOf, reportsFor } from "@/lib/pilot/service";
@@ -10,12 +10,17 @@ import { REPORT_KINDS, REPORT_STATUS } from "@/lib/pilot/store";
 import FirstDay from "../FirstDay";
 import { ReportForm } from "../ReportProblem";
 import { firstDayAction } from "../pilot-actions";
-import { linksAction } from "../signups/actions";
 import { companyDetails } from "@/lib/accounts/company";
 import { decodeFlash } from "@/lib/mlo/flash";
 import { FlashBox } from "../MloChrome";
 import PageHead from "../PageHead";
 import { words } from "@/lib/content/cc-pages";
+import { myLinks } from "@/lib/registry/links";
+import { MY_LINKS as L } from "@/lib/content/my-links";
+import { FIX, LIVE_FIX } from "@/lib/content/status-fixes";
+import { TechSteps } from "../NotOnYet";
+import { AskOwnerButton } from "../FixIt";
+import LinkRow from "./LinkRow";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +29,8 @@ export const metadata: Metadata = { title: "Getting started", robots: { index: f
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" });
 
 /** /mlo/welcome — the first-day guide for a new loan officer (D44). */
-export default async function Welcome({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
-  const { f } = await searchParams;
+export default async function Welcome({ searchParams }: { searchParams: Promise<{ f?: string; l?: string }> }) {
+  const { f, l } = await searchParams;
   const v = await requireViewer();
   const me = v.user;
   if (!me) {
@@ -39,6 +44,9 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const [first, mine] = await Promise.all([firstDay(me), reportsFor(me)]);
   const own = mine.filter((r) => r.userId === me.id);
   const mlo = mloById(me.mloId);
+  const links = await myLinks(me);
+  const owner = me.role === "owner";
+  const routing = CONFIG.pricing.mloRouting;
   const live = liveStatus(me, !!(await textSender(companyOfMlo(me.mloId), singleCompany())));
   return (
     <PageShell>
@@ -63,29 +71,34 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
         <section className="mlo-section" id="details">
           <h2>Your details</h2>
           {!mlo ? (
-            <p className="mlo-note">Your account isn&apos;t linked to a loan officer record yet, so nothing can be sent in your name. Ask the owner to link it; until then you can look around and import your contacts.</p>
+            <>
+              <p className="mlo-note">Your account isn&apos;t linked to a loan officer record yet, so nothing can be sent in your name. Ask the owner to link it; until then you can look around and import your contacts.</p>
+              {/* D100: the fix beside it: the owner links accounts on People & roles; anyone else asks them from here. */}
+              <div className="mlo-actions">{owner ? <Link className="mlo-btn" href="/mlo/team">{FIX.fixThis}</Link> : <AskOwnerButton what="a link from my account to my loan officer record" />}</div>
+            </>
           ) : (
             <>
-              <p className="mlo-note">These go on every email and text you send{mlo.source === "signup" ? `, with ${companyDetails(mlo).name} and its address in every email footer` : ""}. If your name, NMLS ID, licenses or sponsor are wrong, report it and the owner will fix it.</p>
-              <table className="mlo-table" style={{ marginTop: 10 }}>
+              <p className="mlo-note">These go on every email and text you send{mlo.source === "signup" ? `, with ${companyDetails(mlo).name} and its address in every email footer` : ""}. {links?.canEdit ? L.intro : L.assistant}</p>
+              <FlashBox flash={decodeFlash(l)} />
+              <table className="mlo-table cc-details" style={{ marginTop: 10 }}>
                 <tbody>
                   <tr><th scope="row">Name</th><td>{mlo.name}</td></tr>
                   <tr><th scope="row">NMLS</th><td>{mlo.nmls}</td></tr>
-                  {mlo.licenses.map((l) => (
-                    <tr key={l.state}><th scope="row">{l.state} license</th><td>{l.license} · sponsored by {l.sponsor.name} ({l.sponsor.idLabel} {l.sponsor.idNumber})</td></tr>
+                  {mlo.licenses.map((x) => (
+                    <tr key={x.state}><th scope="row">{x.state} license</th><td>{x.license} · sponsored by {x.sponsor.name} ({x.sponsor.idLabel} {x.sponsor.idNumber})</td></tr>
                   ))}
-                  <tr><th scope="row">Booking link</th><td>{/^https:\/\//.test(mlo.calendly) ? <a href={mlo.calendly} target="_blank" rel="noopener noreferrer">{mlo.calendly}</a> : "Not set yet"}</td></tr>
-                  <tr><th scope="row">Application link</th><td>{hasApplicationUrl(mlo) ? <a href={mlo.applicationUrl} target="_blank" rel="noopener noreferrer">{mlo.applicationUrl}</a> : "Not set yet"}</td></tr>
+                  {links ? (
+                    <>
+                      <LinkRow field="calendly" value={links.calendly} saved={links.saved.calendly} canEdit={links.canEdit} />
+                      <LinkRow field="applicationUrl" value={links.applicationUrl} saved={links.saved.applicationUrl} canEdit={links.canEdit} />
+                      <LinkRow field="phone" value={links.phone} saved={links.saved.phone} canEdit={links.canEdit} />
+                    </>
+                  ) : null}
                 </tbody>
               </table>
-              {mlo.source === "signup" ? (
-                <form action={linksAction} className="mlo-grid" style={{ marginTop: 14 }}>
-                  <label className="mlo-field"><span>Booking link (https://)</span><input name="calendly" type="url" maxLength={300} defaultValue={mlo.calendly} className="mlo-input" /></label>
-                  <label className="mlo-field"><span>Secure application or document upload link (https://)</span><input name="applicationUrl" type="url" maxLength={300} defaultValue={hasApplicationUrl(mlo) ? mlo.applicationUrl : ""} className="mlo-input" /></label>
-                  <label className="mlo-field"><span>Phone</span><input name="phone" type="tel" maxLength={30} defaultValue={mlo.phone ?? ""} className="mlo-input" /></label>
-                  <button type="submit" className="mlo-btn">Save my links</button>
-                </form>
-              ) : null}
+              <p className="mlo-note" style={{ marginTop: 10 }}>{routing ? L.publicLive : L.publicLater}</p>
+              {!routing ? <TechSteps owner={owner}><p className="mlo-note">{L.ownerRouting}</p></TechSteps> : null}
+              <p className="mlo-note"><a href="#report" className="cc-tap">{L.reportWrong}</a></p>
             </>
           )}
         </section>
@@ -96,7 +109,11 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
             {live.map((x) => (
               <li key={x.label}>
                 <span className={`cc-live__state ${x.on ? "cc-live__state--on" : "cc-live__state--off"}`}>{x.on ? "On" : "Not yet"}</span>
-                <span><strong>{x.label}.</strong> {x.on ? x.onText : x.offText}</span>
+                <span>
+                  <strong>{x.label}.</strong> {x.on ? x.onText : x.offText}
+                  {/* D100: the fix right beside what's off: a link where the loan officer can do it, else the owner's steps or an ask. */}
+                  {!x.on ? <LiveFix k={x.key} owner={owner} /> : null}
+                </span>
               </li>
             ))}
           </ul>
@@ -136,5 +153,21 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
         </section>
       </div>
     </PageShell>
+  );
+}
+
+/** D100: an off line's fix on "What works right now". */
+function LiveFix({ k, owner }: { k: keyof typeof LIVE_FIX; owner: boolean }) {
+  const fix = LIVE_FIX[k];
+  return (
+    <span className="cc-live__fix">
+      {fix.href ? <Link className="mlo-btn mlo-btn--ghost" href={fix.href}>{fix.label ?? FIX.setUp}</Link> : null}
+      {!fix.href && !owner ? <AskOwnerButton what={fix.what} /> : null}
+      {owner && fix.ownerSteps ? (
+        <TechSteps owner={owner}>
+          <ol className="mlo-list">{fix.ownerSteps.map((t) => <li key={t}>{t}</li>)}</ol>
+        </TechSteps>
+      ) : null}
+    </span>
   );
 }

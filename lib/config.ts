@@ -542,11 +542,39 @@ export function resetExtraMlosForTests(): void {
 }
 /** True once the database loan officers have been loaded on this server. */
 export const extraMlosLoaded = () => extraLoaded;
-/** Every loan officer Command Center knows: this file's, plus approved sign-ups. */
-export const ccAllMlos = (): Mlo[] => [...ALL_MLOS, ...extraMlos];
+
+/**
+ * D100: a loan officer's own booking link, application link and phone, set in
+ * Command Center (lib/registry/links.ts keeps them; the server loads them here).
+ * A saved value wins over the build-time value in this file; an empty one leaves
+ * this file's value. Never licensing facts: name, NMLS, licenses and sponsor stay
+ * in this file and config/licensing.ts.
+ */
+export type MloLinks = { calendly?: string; applicationUrl?: string; phone?: string };
+// One map per server process (on globalThis), so every route's copy of this module sees a save at once.
+const linkHome = globalThis as unknown as { __lm8MloLinks?: Map<string, MloLinks> };
+const links = () => (linkHome.__lm8MloLinks ??= new Map());
+export function setMloLinkOverrides(list: Iterable<[string, MloLinks]>): void {
+  linkHome.__lm8MloLinks = new Map(list);
+}
+export function resetMloLinkOverridesForTests(): void {
+  linkHome.__lm8MloLinks = new Map();
+}
+/** The saved links for one loan officer (only the values that are set). */
+export const mloLinkOverride = (id: string | null | undefined): MloLinks | null => (id ? (links().get(id) ?? null) : null);
+/** A loan officer record with their saved links on top. Returns the same object when nothing is saved. */
+export function withMloLinks<T extends Mlo>(m: T): T {
+  const o = links().get(m.id);
+  if (!o) return m;
+  return { ...m, ...(o.calendly ? { calendly: o.calendly } : {}), ...(o.applicationUrl ? { applicationUrl: o.applicationUrl } : {}), ...(o.phone ? { phone: o.phone } : {}) };
+}
+
+/** Every loan officer Command Center knows: this file's, plus approved sign-ups, with their saved links. */
+export const ccAllMlos = (): Mlo[] => [...ALL_MLOS, ...extraMlos].map(withMloLinks);
 
 export function mloById(id: string | null | undefined): Mlo | undefined {
-  return id ? ALL_MLOS.find((m) => m.id === id) ?? extraMlos.find((m) => m.id === id) : undefined;
+  const m = id ? ALL_MLOS.find((x) => x.id === id) ?? extraMlos.find((x) => x.id === id) : undefined;
+  return m ? withMloLinks(m) : undefined;
 }
 
 /** The MLOs holding a license in this state. */

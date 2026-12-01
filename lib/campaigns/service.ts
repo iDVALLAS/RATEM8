@@ -419,7 +419,7 @@ export async function runEnrollment(e0: Enrollment, now = new Date(), senders: S
     const missing = /\[(first|myFirst|myName|myPhone|company|bookingLink)\]/.exec(`${subject} ${body}`);
     let log: Enrollment["log"][number];
     if (missing) {
-      log = { stepId: step.id, at: iso(now), outcome: "skipped", note: `Skipped: no ${missing[1] === "first" ? "first name" : missing[1]} on file to fill in.` };
+      log = { stepId: step.id, at: iso(now), outcome: "skipped", note: `Skipped: no ${({ first: "first name", myFirst: "first name of yours", myName: "name of yours", myPhone: "phone of yours", company: "company name", bookingLink: "booking link of yours" } as Record<string, string>)[missing[1]] ?? missing[1]} on file to fill in.` };
       counts.skipped++;
     } else if (step.channel === "task") {
       await conciergeStore().putTask({ id: id("tk"), ownerUserId: c.ownerUserId, contactId: contact.id, title: body.slice(0, 200), why: `From your "${c.name}" campaign.`, due: iso(now).slice(0, 10), done: false, createdAt: iso(now), lane: "personal" });

@@ -1,3 +1,4 @@
+import { CopySteps } from "../FixIt";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import PageShell from "@/app/mlo/CcShell";
@@ -78,20 +79,23 @@ export default async function TextingSetup({ searchParams }: { searchParams: Pro
           )}
         </section>
 
-        <section className="mlo-section">
+        <section className="mlo-section" data-copy-root="">
           <h2>{connected ? "Twilio is connected" : "Twilio isn't connected yet"} (the manual way)</h2>
-          <p className="mlo-note">In Vercel: <code>TWILIO_ACCOUNT_SID</code> (not Sensitive) and <code>TWILIO_AUTH_TOKEN</code> (Sensitive), then one Messaging Service per sponsoring company below. In each Messaging Service, set the incoming-message webhook to <code>{hooks.inbound}</code> and the status callback to <code>{hooks.status}</code>. Stuck? The <a href="/mlo/setup-help?topic=texting">setup assistant</a> walks you through it.</p>
+          <p className="mlo-note" data-copy-body="">In Vercel: <code>TWILIO_ACCOUNT_SID</code> (not Sensitive) and <code>TWILIO_AUTH_TOKEN</code> (Sensitive), then one Messaging Service per sponsoring company below. In each Messaging Service, set the incoming-message webhook to <code>{hooks.inbound}</code> and the status callback to <code>{hooks.status}</code>. Stuck? The <a href="/mlo/setup-help?topic=texting">setup assistant</a> walks you through it.</p>
+          {/* D100: the steps, ready to hand on. */}
+          {!connected ? <CopySteps /> : null}
         </section>
 
         {companies.map((c) => {
           const service = serviceForCompany(c.idNumber, single);
           const w = registrationWording(c);
           return (
-            <section key={c.idNumber} className="mlo-section">
+            <section key={c.idNumber} className="mlo-section" data-copy-root="">
               <h2>{c.name}</h2>
-              <p className="mlo-note">
+              <p className="mlo-note" data-copy-body="">
                 {c.idLabel} {c.idNumber} · Messaging Service: {service ? `set (${service.slice(0, 6)}…)` : "not set"}. Put its SID in Vercel as <code>{serviceEnvName(c)}</code> (not Sensitive){single ? <> or, while this is the only sponsor, <code>TWILIO_MESSAGING_SERVICE_SID</code></> : null}.
               </p>
+              {!service ? <CopySteps /> : null}
               <table className="mlo-table mlo-table--plain">
                 <tbody>
                   <tr><th scope="row">Brand</th><td>{w.brand}</td></tr>

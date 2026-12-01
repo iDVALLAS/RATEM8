@@ -67,6 +67,8 @@ import "../../scripts/scripts.css";
 import PageHead from "@/app/mlo/PageHead";
 import { TechSteps } from "@/app/mlo/NotOnYet";
 import { NOT_ON_YET } from "@/lib/content/cc-pages";
+import { NOT_ON_WHAT, STATUS_FIX } from "@/lib/content/status-fixes";
+import { AskOwnerButton } from "../../FixIt";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -504,6 +506,11 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           ) : (
             <>
               <p className="mlo-note">{NOT_ON_YET.clientpage.line}</p>
+              {/* D100: its fix right here: the setup assistant, and (for anyone but the owner) an ask to the owner. */}
+              <div className="mlo-actions">
+                <Link className="mlo-btn mlo-btn--ghost" href={STATUS_FIX.clientPage.href}>{STATUS_FIX.clientPage.label}</Link>
+                {me.role !== "owner" ? <AskOwnerButton what={NOT_ON_WHAT.clientpage} /> : null}
+              </div>
               <TechSteps owner={me.role === "owner"}><p className="mlo-note">Client pages turn on with CC_LINK_SECRET (Sensitive) or the database in Vercel.</p></TechSteps>
             </>
           )}
