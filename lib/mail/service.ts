@@ -93,26 +93,30 @@ async function accessFor(m: Mailbox, now: Date, force = false): Promise<{ ok: tr
   }
 }
 
-export type MailMsg = { fromName: string; to: string; subject: string; text: string; attachments?: Attachment[] };
+/** D99: `html` (with the signature) goes alongside the text; without it the email is plain text, as before. */
+export type MailMsg = { fromName: string; to: string; subject: string; text: string; html?: string | null; attachments?: Attachment[] };
 export type MailboxSend = { ok: true; id: string | null; from: string } | { ok: false; error: string; reconnect?: boolean };
 
 async function post(m: Mailbox, token: string, msg: MailMsg, now: Date): Promise<Response | null> {
   try {
     if (m.provider === "google") {
-      const raw = base64url(buildMime({ fromName: msg.fromName, fromEmail: m.email, to: msg.to, subject: msg.subject, text: msg.text, attachments: msg.attachments }, now));
+      const raw = base64url(buildMime({ fromName: msg.fromName, fromEmail: m.email, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html, attachments: msg.attachments }, now));
       return await mailFetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
     }
     return await mailFetch("https://graph.microsoft.com/v1.0/me/sendMail", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ message: { subject: msg.subject.replace(/[\r\n]+/g, " "), body: { contentType: "Text", content: msg.text }, toRecipients: [{ emailAddress: { address: msg.to } }], ...(msg.attachments?.length ? { attachments: msg.attachments.map((a) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: safeFilename(a.filename), contentType: a.contentType, contentBytes: Buffer.from(a.content).toString("base64") })) } : {}) }, saveToSentItems: true }),
+      body: JSON.stringify({ message: { subject: msg.subject.replace(/[\r\n]+/g, " "), body: msg.html ? { contentType: "HTML", content: msg.html } : { contentType: "Text", content: msg.text }, toRecipients: [{ emailAddress: { address: msg.to } }], ...(msg.attachments?.length ? { attachments: msg.attachments.map((a) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: safeFilename(a.filename), contentType: a.contentType, contentBytes: Buffer.from(a.content).toString("base64") })) } : {}) }, saveToSentItems: true }),
     });
   } catch {
     return null;
   }
 }
 
-/** Send one plain-text email from the person's own mailbox. */
+/**
+ * Send one email from the person's own mailbox. Gmail gets both parts; Microsoft Graph takes one
+ * body, so an email with a signature goes as HTML and Exchange adds the plain-text part itself.
+ */
 export async function sendFromMailbox(user: Pick<User, "id">, msg: MailMsg, now = new Date()): Promise<MailboxSend> {
   const m0 = await mailboxStore().get(user.id).catch(() => null);
   if (!m0) return { ok: false, error: "No mailbox is connected." };

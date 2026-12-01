@@ -5,7 +5,10 @@ import { authUrl, challengeOf, grantedSend, GMAIL_SEND, newVerifier, providersOn
 import { openFlow, sealFlow } from "./flow";
 import { connectMailbox, disconnectMailbox, mailboxFor, sendFromMailbox } from "./service";
 import { mailboxStore, newMemoryMailboxStore, setMailboxStoreForTests } from "./store";
-import { sendEmail, emailReadyFor } from "@/lib/messaging/email";
+import { sendEmail, emailReadyFor, emailFooter, type ResendMsg } from "@/lib/messaging/email";
+import { newMemorySignatureStore, saveRichSignature, setSignatureStoreForTests } from "@/lib/profile/signature";
+import { newMemorySigPhotoStore, setSigPhotoStoreForTests } from "@/lib/profile/sig-photo";
+import { clientLink } from "@/lib/clientpage/link";
 import { MemoryContactStore, setContactStoreForTests } from "@/lib/contacts/store";
 import { importBatch } from "@/lib/contacts/service";
 import { MemoryTouchStore, setTouchStoreForTests } from "@/lib/messaging/store";
@@ -271,6 +274,36 @@ describe("Gmail and Microsoft 365, send-only (D52)", () => {
       expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/Reconnect/) });
       expect(r.ok === false && r.retryAt && Date.parse(r.retryAt) > NOW.getTime()).toBe(true);
       expect(await touches.forContact(c.id)).toHaveLength(0);
+    });
+
+    it("D99: with a signature, the email goes as text and HTML: message, signature, then the footer, unchanged", async () => {
+      setSignatureStoreForTests(newMemorySignatureStore());
+      setSigPhotoStoreForTests(newMemorySigPhotoStore());
+      try {
+        const lines = [[{ t: "Pat Example", b: true as const }], [{ t: "A " }, { t: "Apply Now", href: "https://apply.example.com/pat" }]];
+        const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xc0, 0x00, 0x11, 0x08, 0, 160, 0, 160, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]).toString("base64")}`;
+        expect((await saveRichSignature(me, { lines, layout: "beside", shape: "round" }, jpeg, NOW)).ok).toBe(true);
+        process.env.RESEND_API_KEY = "re_test";
+        process.env.LOANM8_FROM_EMAIL = "m8@example.com";
+        const c = await ann();
+        const sent: ResendMsg[] = [];
+        const r = await sendEmail(me, c.id, "A quick update on your loan", "Hi Ann, the appraisal is scheduled.", "service", NOW, async (m) => (sent.push(m), { ok: true, id: "re_1" }));
+        expect(r).toEqual({ ok: true });
+        const footer = emailFooter(me, clientLink(c.id, c.linkVersion ?? 0));
+        expect(sent[0].text).toBe(`Hi Ann, the appraisal is scheduled.\n\nPat Example\nA Apply Now (https://apply.example.com/pat)\n\n${footer}`);
+        const html = sent[0].html!;
+        const i = [html.indexOf("the appraisal is scheduled"), html.indexOf(`href="https://apply.example.com/pat"`), html.indexOf("Equal Housing Opportunity.")];
+        expect(i[0]).toBeGreaterThan(0);
+        expect(i[1]).toBeGreaterThan(i[0]);
+        expect(i[2]).toBeGreaterThan(i[1]);
+        expect(html).toMatch(/<img src="https:\/\/[^"]+\/sig\/[A-Za-z0-9_-]{32}\.jpg" width="80" height="80" alt="Pat Example"/);
+        // The log keeps the message only, never the signature or footer.
+        const [t] = await touches.forContact(c.id);
+        expect(t.body).toBe("A quick update on your loan\n\nHi Ann, the appraisal is scheduled.");
+      } finally {
+        setSignatureStoreForTests(null);
+        setSigPhotoStoreForTests(null);
+      }
     });
 
     it("says to connect when there's neither a mailbox nor Resend", async () => {

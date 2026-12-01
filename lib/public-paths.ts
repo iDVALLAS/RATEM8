@@ -61,6 +61,8 @@ export const STEALTH_PUBLIC_PREFIXES = [
   "/my/",
   // D55: a video message's watch page (an unguessable link per person, noindex).
   "/v/",
+  // D99: the photo in an email signature; the recipient's mail app fetches it (an unguessable link, noindex).
+  "/sig/",
 ] as const;
 
 const EXACT = new Set<string>([...STEALTH_PUBLIC_PAGES, ...STEALTH_PUBLIC_FILES]);

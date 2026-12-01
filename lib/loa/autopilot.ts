@@ -40,7 +40,7 @@ import { pipelineStore, type Loan } from "@/lib/pipeline/store";
 import { gateFor, sendText, type SendOutcome } from "@/lib/messaging/service";
 import { redactChatInput } from "@/lib/m8/redact";
 import { SSN_VALUE } from "@/lib/forms/catalog";
-import { signatureFor } from "@/lib/profile/signature";
+import { withSignature } from "@/lib/profile/signature";
 import { AUTO_ACTION, AUTO_WHY, loaAutoWords } from "@/lib/content/loa";
 import { addBusinessDays, daysUntil, isDate, isWeekday } from "./dates";
 import { capByKey, capRow, effectiveMode, loaAutoOn, purposeKind, type CapKey, type LoanCtx, type Mode, type Purpose, type SwitchSettings } from "./autonomy";
@@ -616,8 +616,8 @@ export async function sendQueued(user: User, now = new Date(), deps: SendDeps = 
         const t = await text(user, d.contactId, d.body, now);
         r = t.ok ? { ok: true } : { ok: false, error: t.error };
       } else {
-        const sig = await signatureFor(user).catch(() => "");
-        r = await send(user, d.toEmail, d.subject, sig ? `${d.body}\n\n${sig}` : d.body).catch(() => ({ ok: false, via: "", error: "the mail service didn't answer" }));
+        const mail = await withSignature(user, d.body);
+        r = await send(user, d.toEmail, d.subject, mail.text, undefined, mail.html).catch(() => ({ ok: false, via: "", error: "the mail service didn't answer" }));
       }
       if (!r.ok) {
         await drop(AUTO_WHY.failed(r.error ?? "unknown"), "failed");

@@ -4,10 +4,12 @@ import PageShell from "@/app/mlo/CcShell";
 import { requireViewer } from "@/lib/mlo/page-auth";
 import { decodeFlash } from "@/lib/mlo/flash";
 import { emailFooter } from "@/lib/messaging/email";
-import { signatureFor, suggestSignature } from "@/lib/profile/signature";
+import { ccPhotoFor, signatureForEditor, suggestSignature } from "@/lib/profile/signature";
+import { photoPath } from "@/lib/profile/sig-photo";
+import { SIG_COPY } from "@/lib/content/email-signature";
 import { FlashBox } from "../MloChrome";
 import Editor from "./Editor";
-import { saveSignatureAction } from "./actions";
+import { restoreSignatureAction, saveSignatureAction, testSignatureAction } from "./actions";
 import "../mlo.css";
 import "./signature.css";
 import PageHead from "@/app/mlo/PageHead";
@@ -15,7 +17,12 @@ import PageHead from "@/app/mlo/PageHead";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Email signature", robots: { index: false, follow: false } };
 
-/** /mlo/signature — the signature under every email you send from Command Center (D49). */
+const when = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+};
+
+/** /mlo/signature — the signature under every email you send from Command Center (D49, D99). */
 export default async function SignaturePage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const { f } = await searchParams;
   const v = await requireViewer();
@@ -27,23 +34,36 @@ export default async function SignaturePage({ searchParams }: { searchParams: Pr
       </PageShell>
     );
   }
-  const saved = await signatureFor(me);
+  const saved = await signatureForEditor(me);
   const suggestion = suggestSignature(me);
   return (
     <PageShell>
       <div className="mlo-wrap">
-        <PageHead k="signature" title="Email signature" />
+        <PageHead k="signature" title="Email signature" how={<p className="mlo-note">{SIG_COPY.intro}</p>} />
         <FlashBox flash={decodeFlash(f)} />
-        <section className="mlo-section">
-          <p className="mlo-note">It goes under every email you send from Command Center, from a contact&apos;s page and from your Concierge&apos;s drafts. Under it, Command Center always adds the lines the law asks for: your NMLS number, your company and its address, Equal Housing Opportunity, and a link to stop emails. Texts keep their own short sign-off.</p>
-          <form action={saveSignatureAction} className="mlo-grid" style={{ marginTop: 14 }}>
-            <Editor initial={saved || suggestion} suggestion={suggestion} footer={emailFooter(me, "https://…/my/…")} />
-            <div className="mlo-row-form">
-              <button type="submit" className="mlo-btn">{saved ? "Save" : "Save my signature"}</button>
-              {saved ? <span className="mlo-note">To turn it off, clear the box and save.</span> : <span className="mlo-note">Not saved yet: this is a starting point from your details.</span>}
-            </div>
-          </form>
-          <p className="mlo-note" style={{ marginTop: 12 }}>Plain text only. No rates or percentages, no promises about approval, pricing or timing, and nothing about who a home is for. Links start with https://.</p>
+        <Editor
+          action={saveSignatureAction}
+          initial={saved.doc}
+          initialPhotoSrc={saved.doc?.photo ? photoPath(saved.doc.photo) : null}
+          saved={!!saved.doc}
+          suggestion={suggestion}
+          ccPhoto={ccPhotoFor(me)}
+          footer={emailFooter(me, "https://…/my/…")}
+        />
+        <section className="mlo-section sig-after" aria-label="Your old signature and a test email">
+          <div className="mlo-actions sig-after__row">
+            {saved.prev ? (
+              <form action={restoreSignatureAction}>
+                <button type="submit" className="mlo-btn mlo-btn--ghost">{SIG_COPY.save.restore}</button>
+              </form>
+            ) : null}
+            {saved.doc ? (
+              <form action={testSignatureAction}>
+                <button type="submit" className="mlo-btn mlo-btn--ghost">{SIG_COPY.save.test}</button>
+              </form>
+            ) : null}
+          </div>
+          <p className="mlo-note">{saved.prev ? SIG_COPY.save.oldFrom(when(saved.prev.updatedAt)) : SIG_COPY.save.kept} {saved.doc ? SIG_COPY.save.clearHint : null}</p>
         </section>
       </div>
     </PageShell>

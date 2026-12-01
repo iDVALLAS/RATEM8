@@ -17,6 +17,8 @@
  *    rate", no urgency, no all-caps, no numbers that look like rates or money
  *    (CAN-SPAM 7704(a)(2); Washington RCW 19.190.020(1)(b)).
  *  - The body passes the same checks as every other draft.
+ *  - D99: with a signature, the email has an HTML part too (the signature's
+ *    links, bold labels and photo), and the plain-text part is unchanged.
  */
 import { randomBytes } from "node:crypto";
 import { accountStore, type User } from "@/lib/accounts/store";
@@ -24,7 +26,8 @@ import { canSee } from "@/lib/contacts/service";
 import { contactStore, type Purpose } from "@/lib/contacts/store";
 import { mloById } from "@/lib/config";
 import { companyDetails } from "@/lib/accounts/company";
-import { signatureFor } from "@/lib/profile/signature";
+import { signatureBlock } from "@/lib/profile/signature";
+import { composeEmail } from "@/lib/mail/compose";
 import { checkDraft } from "@/lib/concierge/guard";
 import { recordPromises } from "@/lib/concierge/promises";
 import { clientLink } from "@/lib/clientpage/link";
@@ -66,6 +69,9 @@ export function emailFooter(actor: User, stopLink: string | null): string {
   ].join("\n");
 }
 
+/** One email through Resend: plain text, plus HTML when there's a signature (D99). */
+export type ResendMsg = { from: string; to: string; replyTo: string; subject: string; text: string; html?: string | null };
+
 /** Client email needs only the Resend key and the verified sending address. */
 function emailConfig(): { apiKey: string; from: string } | null {
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -87,7 +93,7 @@ export async function emailReadyFor(user: Pick<User, "id">): Promise<{ ready: bo
   return { ready: !!cfg, via: cfg ? "resend" : null, from: cfg?.from ?? null, reconnect: false };
 }
 
-export async function sendEmail(actor: User, contactId: string, rawSubject: string, rawBody: string, purpose: Purpose, now = new Date(), send: (msg: { from: string; to: string; replyTo: string; subject: string; text: string }) => Promise<{ ok: boolean; id: string | null }> = resendSend, opts: { origin?: "human" | "concierge" | "template" | "campaign" | "agent" } = {}): Promise<SendOutcome> {
+export async function sendEmail(actor: User, contactId: string, rawSubject: string, rawBody: string, purpose: Purpose, now = new Date(), send: (msg: ResendMsg) => Promise<{ ok: boolean; id: string | null }> = resendSend, opts: { origin?: "human" | "concierge" | "template" | "campaign" | "agent" } = {}): Promise<SendOutcome> {
   const c = await contactStore().get(contactId);
   if (!c || !canSee(actor, c)) return { ok: false, error: "No such contact." };
   if (!c.email) return { ok: false, error: "There's no email address for them." };
@@ -107,17 +113,17 @@ export async function sendEmail(actor: User, contactId: string, rawSubject: stri
     await accountStore().audit({ at: now.toISOString(), actor: actor.email, action: "gate.block.email", detail: { contactId, purpose, reason: g.reasons[0] ?? "" } });
     return { ok: false, error: g.reasons[0] ?? "Not allowed right now.", reasons: g.reasons };
   }
-  // D49: their own signature, then the compliance footer (which always stays).
-  const sig = await signatureFor(actor).catch(() => "");
-  const text = `${d.text}\n\n${sig ? `${sig}\n\n` : ""}${emailFooter(actor, clientLink(c.id, c.linkVersion ?? 0))}`;
+  // D49: their own signature, then the compliance footer (which always stays). D99: as text and HTML.
+  const sig = await signatureBlock(actor).catch(() => null);
+  const { text, html } = composeEmail(d.text, sig, emailFooter(actor, clientLink(c.id, c.linkVersion ?? 0)));
   const mlo = mloById(actor.mloId);
   const fromName = (mlo?.name ?? actor.name ?? "LoanM8").replace(/[<>"]/g, "");
   let r: { ok: boolean; id: string | null; error?: string; retry?: boolean };
   if (box) {
-    const m = await sendFromMailbox(actor, { fromName, to: c.email, subject: s.text, text }, now);
+    const m = await sendFromMailbox(actor, { fromName, to: c.email, subject: s.text, text, html }, now);
     r = m.ok ? { ok: true, id: m.id } : { ok: false, id: null, error: m.error, retry: m.reconnect || /tried again/.test(m.error) };
   } else {
-    r = await send({ from: `${fromName} <${cfg!.from}>`, to: c.email, replyTo: actor.email, subject: s.text, text });
+    r = await send({ from: `${fromName} <${cfg!.from}>`, to: c.email, replyTo: actor.email, subject: s.text, text, html });
   }
   await touchStore().add({ id: `t_${randomBytes(9).toString("base64url")}`, contactId: c.id, ownerUserId: c.ownerUserId, channel: "email", purpose, direction: "out", body: `${s.text}\n\n${d.text}`, status: r.ok ? "sent" : "failed", providerId: r.id, note: g.basis, at: now.toISOString(), actor: actor.email, origin: opts.origin ?? "human" });
   await accountStore().audit({ at: now.toISOString(), actor: actor.email, action: "gate.send.email", detail: { contactId, purpose, ok: r.ok } });
@@ -125,14 +131,14 @@ export async function sendEmail(actor: User, contactId: string, rawSubject: stri
   return r.ok ? { ok: true } : { ok: false, error: r.error ?? "Resend didn't accept the email.", ...(r.retry ? { retryAt: later(r.error?.startsWith("Reconnect") ? 6 : 1) } : {}) };
 }
 
-async function resendSend(msg: { from: string; to: string; replyTo: string; subject: string; text: string }): Promise<{ ok: boolean; id: string | null }> {
+async function resendSend(msg: ResendMsg): Promise<{ ok: boolean; id: string | null }> {
   const cfg = emailConfig();
   if (!cfg) return { ok: false, id: null };
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: msg.from, to: [msg.to], reply_to: msg.replyTo, subject: msg.subject, text: msg.text }),
+      body: JSON.stringify({ from: msg.from, to: [msg.to], reply_to: msg.replyTo, subject: msg.subject, text: msg.text, ...(msg.html ? { html: msg.html } : {}) }),
     });
     const out = (await res.json().catch(() => ({}))) as { id?: string };
     return { ok: res.ok, id: out.id ?? null };

@@ -65,7 +65,8 @@ const OPEN_EXACT = new Set([
 ]);
 // D4: Twilio webhooks are verified by signature, so they stay reachable while locked.
 // D6: the loan intake checks its own per-loan-officer key.
-const OPEN_PREFIXES = ["/my/", "/api/cc/expenses/", "/api/cc/mail/", "/api/cc/cards/", "/api/cc/videos/", "/api/cc/voicemail/", "/api/cc/loa/", "/v/", "/api/cc/export", "/api/cc/override/", "/api/pipeline/", "/api/leads/", "/api/zapier/", "/api/twilio/", "/demo/", "/_next/", "/fonts/", "/images/", "/brand/", "/team/", "/lenders/", "/mlo/", "/.well-known/"];
+// D99: /sig/ is the photo in email signatures (recipients' mail apps fetch it; the route serves only stored photos).
+const OPEN_PREFIXES = ["/my/", "/api/cc/expenses/", "/api/cc/mail/", "/api/cc/cards/", "/api/cc/videos/", "/api/cc/voicemail/", "/api/cc/loa/", "/v/", "/sig/", "/api/cc/export", "/api/cc/override/", "/api/pipeline/", "/api/leads/", "/api/zapier/", "/api/twilio/", "/demo/", "/_next/", "/fonts/", "/images/", "/brand/", "/team/", "/lenders/", "/mlo/", "/.well-known/"];
 
 /** Reachable without the password while the lock is on. */
 export function openWhileLocked(pathname: string): boolean {
