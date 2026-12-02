@@ -12,12 +12,22 @@ import { listById, saveList } from "@/lib/contacts/lists";
 import { contactListsCopy } from "@/lib/content/contact-lists";
 import { teamListsCopy as TL } from "@/lib/content/team-lists";
 import { assignList, fitFor, isListAgent, previewRule, unassignList, type ListAgent, type Preview } from "@/lib/agents/lists";
+import { addCustomPlaybook, removePlaybook, resetPlaybook, savePlaybookWords, setPlaybookTrigger } from "@/lib/agents/playbook-book";
+import { brainstormPlaybooks, rewritePlaybook, type BrainstormResult, type RewriteResult } from "@/lib/agents/playbook-ai";
+import { previewPlaybook, type PreviewResult } from "@/lib/agents/playbook-preview";
+import { playbookCopy as PB } from "@/lib/content/playbooks";
 
 const go = (target: string, ok: boolean, lines: string[]): never => {
   const [path, hash] = target.split("#");
   return redirect(`${path}${path.includes("?") ? "&" : "?"}f=${encodeURIComponent(encodeFlash({ ok, lines }))}${hash ? `#${hash}` : ""}`);
 };
 const me = async () => (await currentUser()) ?? redirect("/sign-in");
+/** D103: where a playbook's card is (its own anchor; ?pb= puts the message on the card). */
+const card = (id: string) => {
+  const safe = String(id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+  return `/mlo/agents/setup?pb=${safe}#pb-${safe}`;
+};
+
 
 export async function runNowAction(): Promise<void> {
   const u = await me();
@@ -70,7 +80,7 @@ export async function settingsAction(fd: FormData): Promise<void> {
 
 export async function playbookAction(id: string, on: boolean): Promise<void> {
   const r = await setPlaybook(await me(), id, on);
-  go("/mlo/agents/setup#playbooks", r.ok, [r.ok ? (on ? "Approved. Your team may now send it on its own, through your contact rules." : "Approval taken back. It goes back to waiting for you each time.") : r.error]);
+  go(card(id), r.ok, [r.ok ? (on ? "Approved. Your team may now send it on its own, through your contact rules." : "Approval taken back. It goes back to waiting for you each time.") : r.error]);
 }
 
 async function fileText(fd: FormData): Promise<string | null> {
@@ -150,4 +160,63 @@ export async function assignListAction(listId: string, agent: string): Promise<v
 export async function stopListAction(listId: string): Promise<void> {
   const r = await unassignList(await me(), String(listId));
   go("/mlo/agents/setup#team-lists", r.ok, [r.ok ? TL.stopped : r.error]);
+}
+
+// ---- D103: edit, write a new version, brainstorm and preview playbooks ----
+
+const active = async () => {
+  const u = await currentUser();
+  return u && u.status === "active" ? u : null;
+};
+
+/** Edit → Save (bound: the playbook rides in the action; the words are the form's boxes). */
+export async function savePlaybookAction(id: string, fd: FormData): Promise<void> {
+  const r = await savePlaybookWords(await me(), String(id), { subject: String(fd.get("subject") ?? "").slice(0, 400), body: String(fd.get("body") ?? "").slice(0, 4000) });
+  go(card(id), r.ok, [r.ok ? PB.edit.saved : r.error]);
+}
+
+/** "Put back the original" (bound). */
+export async function resetPlaybookAction(id: string): Promise<void> {
+  const r = await resetPlaybook(await me(), String(id));
+  go(card(id), r.ok, [r.ok ? PB.edit.putBackDone : r.error]);
+}
+
+/** Remove one of the loan officer's own playbooks (bound). */
+export async function removePlaybookAction(id: string): Promise<void> {
+  const r = await removePlaybook(await me(), String(id));
+  go("/mlo/agents/setup#playbooks", r.ok, [r.ok ? PB.remove.done : r.error]);
+}
+
+/** When a list or date playbook runs (bound: the playbook rides in the action; the list and date are the form's boxes). */
+export async function playbookTriggerAction(id: string, fd: FormData): Promise<void> {
+  const r = await setPlaybookTrigger(await me(), String(id), { listId: String(fd.get("listId") ?? ""), on: String(fd.get("on") ?? "") });
+  go(card(id), r.ok, [r.ok ? PB.trigger.saved : r.error]);
+}
+
+/** Write a new version with M8: three checked versions for the editor. Nothing is saved. */
+export async function rewritePlaybookAction(id: string): Promise<RewriteResult> {
+  const u = await active();
+  if (!u) return { ok: false, error: PB.errors.signIn };
+  return rewritePlaybook(u, String(id ?? "").slice(0, 40));
+}
+
+/** Preview with a real name. Never sends. */
+export async function previewPlaybookAction(id: string, contactId: string | null): Promise<PreviewResult> {
+  const u = await active();
+  if (!u) return { ok: false, error: PB.errors.signIn };
+  return previewPlaybook(u, String(id ?? "").slice(0, 40), contactId ? String(contactId).slice(0, 60) : null);
+}
+
+/** Brainstorm with M8: five checked ideas. Nothing is saved. */
+export async function brainstormAction(theme: string): Promise<BrainstormResult> {
+  const u = await active();
+  if (!u) return { ok: false, error: PB.errors.signIn };
+  return brainstormPlaybooks(u, String(theme ?? "").slice(0, 400));
+}
+
+/** Add an idea as a playbook of the loan officer's own: checked again in full, unapproved. */
+export async function addIdeaAction(idea: unknown): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const u = await active();
+  if (!u) return { ok: false, error: PB.errors.signIn };
+  return addCustomPlaybook(u, idea);
 }

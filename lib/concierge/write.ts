@@ -61,7 +61,7 @@ export const WRITE_MAX = { text: 300, email: 600 } as const;
 export const topicsFor = (c: Pick<Contact, "kind">): WriteTopic[] => (c.kind === "agent" ? AGENT_TOPICS : CLIENT_TOPICS);
 
 /** For agents (RESPA section 8): anything of value at all, tied to referrals or not. "Feel free to" is just words. */
-const AGENT_VALUE = /\b(gifts?|gift\s*cards?|presents?|lunch(es)?|dinners?|drinks|coffee|happy hour|tickets?|seats|cash|money|(?<!feel )free\s+\w+|discounts?|credits?|bonus(es)?|perks?|swag|trips?|golf|outings?|(pay|paying|cover|covering|split|splitting|sponsor\w*)\s+(for\s+)?(your|the|their|his|her|an?)?\s*(\w+\s+)?(ads?|advertising|marketing|open houses?|costs?|fees?|flyers?|signs?|mailers?|events?)|co-?market\w*|thank[- ]you gift)\b/i;
+export const AGENT_VALUE = /\b(gifts?|gift\s*cards?|presents?|lunch(es)?|dinners?|drinks|coffee|happy hour|tickets?|seats|cash|money|(?<!feel )free\s+\w+|discounts?|credits?|bonus(es)?|perks?|swag|trips?|golf|outings?|(pay|paying|cover|covering|split|splitting|sponsor\w*)\s+(for\s+)?(your|the|their|his|her|an?)?\s*(\w+\s+)?(ads?|advertising|marketing|open houses?|costs?|fees?|flyers?|signs?|mailers?|events?)|co-?market\w*|thank[- ]you gift)\b/i;
 
 /** A loan update is about their loan; anything else is an offer or check-in. */
 const SERVICE_WORDS = /\b(loan|application|closing|appraisal|underwriting|documents?|paperwork|escrow|payment|statement|servicer|disclosures?|conditions?)\b/i;

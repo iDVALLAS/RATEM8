@@ -29,7 +29,9 @@ import { marketingIdeas } from "./marketing";
 import { businessIdeas } from "./business";
 import type { TodayCard } from "@/lib/today/rank";
 import { reviewMessage, reviewMove } from "./compliance";
-import { BIRTHDAY_PLAYBOOKS, birthdayKey, fillPlaybook, isBirthdayMove, playbookById, playbookVersion, type Playbook } from "./playbooks";
+import { BIRTHDAY_PLAYBOOKS, birthdayKey, fillPlaybook, isBirthdayMove, playbookVersion, strictAudience, type Playbook } from "./playbooks";
+import { forTrigger, playbookFor, playbooksFor } from "./playbook-book";
+import { playbookCopy as PB } from "@/lib/content/playbooks";
 import { contactStore } from "@/lib/contacts/store";
 import { dayIn, isBirthdayOn, yearOf } from "@/lib/contacts/birthday";
 import { birthdayCopy as B } from "@/lib/content/birthdays";
@@ -40,7 +42,7 @@ import { automationStore } from "@/lib/automations/store";
 import { teamStore, type Move, type MoveKind, type Source, type TeamSettings } from "./store";
 import type { AgentKey } from "./team";
 import { loaTasks } from "@/lib/loa/service";
-import { listStore, peopleIn } from "@/lib/contacts/lists";
+import { listById, listStore, peopleIn } from "@/lib/contacts/lists";
 import { teamListsCopy as TL } from "@/lib/content/team-lists";
 import { scenarioById } from "./practice";
 import { coachScenarioFor, LIST_MOVES_PER_RUN, LIST_WORK_CAP, makeupOf, MAX_TEAM_LISTS, openLoansFor, retrAgent, type ListAgent } from "./lists";
@@ -54,14 +56,28 @@ const nameOf = (c: Contact) => [c.firstName, c.lastName].filter(Boolean).join(" 
 
 export type Proposal = Omit<Move, "id" | "ownerUserId" | "status" | "note" | "createdAt" | "updatedAt"> & { to: "client" | "agent"; cooldownDays: number };
 
-type Ctx = { user: User; settings: TeamSettings; now: Date; contacts: Map<string, Contact>; lastTouch: Map<string, string>; values: Record<string, string> };
+type Ctx = { user: User; settings: TeamSettings; now: Date; contacts: Map<string, Contact>; lastTouch: Map<string, string>; values: Record<string, string>; book: Playbook[] };
+
+/** The fields a team message fills in (the same values at planning and at the exact-text check before a send). */
+export const teamValues = (user: User, settings: TeamSettings): Record<string, string> => {
+  const mv = myValues(user);
+  return { myFirst: mv.myFirst, myName: mv.myName, company: mv.company, area: settings.area.trim() || "your area" };
+};
+
+/** D103: the playbook the team uses for a built-in's trigger (the loan officer's own wording, or their custom one in its place). */
+const pb = (ctx: Ctx, builtInId: string, channel?: Playbook["channel"]) => forTrigger(ctx.book, builtInId, channel);
 
 const has = (s: TeamSettings, src: Source) => s.sources.includes(src);
 const approved = (s: TeamSettings, p: Playbook) => s.playbooks[p.id] === playbookVersion(p);
 
-/** A playbook message for this person: a send if approved, else a draft; a task if a field is missing. */
-function fromPlaybook(ctx: Ctx, agent: AgentKey, pbId: string, c: Contact, base: { key: string; title: string; why: string; score: number; cooldownDays: number }): Proposal {
-  const p = playbookById(pbId)!;
+/**
+ * A playbook message for this person: a send if approved, else a draft; a task if a field is missing. D103: the
+ * playbook is the loan officer's own (their wording, or a custom one in a built-in's place), and a send carries exactly
+ * the approved words with the fields filled in.
+ */
+function fromPlaybook(ctx: Ctx, agentIn: AgentKey, p: Playbook | null, c: Contact, base: { key: string; title: string; why: string; score: number; cooldownDays: number }): Proposal {
+  if (!p) return task(agentIn, base.key, base.title, base.why, base.score, { contactId: c.id, cooldownDays: base.cooldownDays });
+  const agent = p.custom ? p.agent : agentIn;
   const reach = p.channel === "email" ? !!c.email : !!c.phone;
   const v = { ...ctx.values, first: c.firstName?.trim() ?? "" };
   const missing = (p.body + p.subject).includes("{first}") && !v.first;
@@ -104,15 +120,15 @@ function fromCards(ctx: Ctx, cards: TodayCard[]): Proposal[] {
         break;
       case "new_lead":
         if (!has(ctx.settings, "leads")) break;
-        out.push(card.next === "call" ? fromPlaybook(ctx, "finder", "lead-first-touch", c, { key: `lead:${c.id}`, ...base, score: base.score + 15, cooldownDays: 30 }) : task("finder", `lead:${c.id}`, base.title, base.why, base.score, { contactId: c.id, cooldownDays: 30 }));
+        out.push(card.next === "call" ? fromPlaybook(ctx, "finder", pb(ctx, "lead-first-touch"), c, { key: `lead:${c.id}`, ...base, score: base.score + 15, cooldownDays: 30 }) : task("finder", `lead:${c.id}`, base.title, base.why, base.score, { contactId: c.id, cooldownDays: 30 }));
         break;
       case "anniversary":
         if (!has(ctx.settings, "book")) break;
-        out.push(fromPlaybook(ctx, "finder", "anniversary-email", c, { key: `anniv:${c.id}:${ctx.now.getUTCFullYear()}`, ...base, cooldownDays: 300 }));
+        out.push(fromPlaybook(ctx, "finder", pb(ctx, "anniversary-email"), c, { key: `anniv:${c.id}:${ctx.now.getUTCFullYear()}`, ...base, cooldownDays: 300 }));
         break;
       case "check_in":
         if (!has(ctx.settings, "book")) break;
-        out.push(fromPlaybook(ctx, "finder", "check-in-email", c, { key: `checkin:${c.id}`, ...base, cooldownDays: 90 }));
+        out.push(fromPlaybook(ctx, "finder", pb(ctx, "check-in-email"), c, { key: `checkin:${c.id}`, ...base, cooldownDays: 90 }));
         break;
       case "rate_gap":
         if (has(ctx.settings, "book")) out.push(task("finder", `refi:${c.id}`, base.title, `${base.why} For your eyes only; never send a rate without pricing their scenario.`, base.score, { contactId: c.id, cooldownDays: 30 }));
@@ -150,11 +166,11 @@ function fromPartners(ctx: Ctx, listings: { agentContactId: string | null; addre
     const n = nameOf(a);
     const listing = recentListing.get(a.id);
     if (listing && has(ctx.settings, "listings") && days === null) {
-      out.push(fromPlaybook(ctx, "partner", "listing-agent-intro", a, { key: `listing-agent:${a.id}`, title: `Reach ${n} about the ${listing.status} listing at ${listing.address}`, why: "Their listing came off the market. Offer to help their next buyers with financing. Call too: a voice beats an email.", score: 62, cooldownDays: 60 }));
+      out.push(fromPlaybook(ctx, "partner", pb(ctx, "listing-agent-intro"), a, { key: `listing-agent:${a.id}`, title: `Reach ${n} about the ${listing.status} listing at ${listing.address}`, why: "Their listing came off the market. Offer to help their next buyers with financing. Call too: a voice beats an email.", score: 62, cooldownDays: 60 }));
       continue;
     }
     if (a.source.startsWith("team: new agents") && has(ctx.settings, "new_agents") && days === null) {
-      out.push(fromPlaybook(ctx, "partner", "new-agent-welcome", a, { key: `new-agent:${a.id}`, title: `Welcome ${n}, new to real estate`, why: "New agents need a lender they can lean on. A welcome and an offer to explain financing builds that early.", score: 55, cooldownDays: 120 }));
+      out.push(fromPlaybook(ctx, "partner", pb(ctx, "new-agent-welcome"), a, { key: `new-agent:${a.id}`, title: `Welcome ${n}, new to real estate`, why: "New agents need a lender they can lean on. A welcome and an offer to explain financing builds that early.", score: 55, cooldownDays: 120 }));
       continue;
     }
     if (has(ctx.settings, "partners") && (days === null || days >= 21)) {
@@ -218,9 +234,9 @@ async function fromTeamLists(ctx: Ctx, busy: ReadonlySet<string>): Promise<Propo
       const n = nameOf(c);
       const key = `list:${l.id}:${agent}:${c.id}`;
       if (agent === "pipeline") out.push(task("pipeline", key, TL.title.pipeline(n), TL.why.pipeline(l.name), 50, { contactId: c.id, loanId: loans.get(c.id) ?? null, cooldownDays: 7 }));
-      else if (agent === "partner") out.push(fromPlaybook(ctx, "partner", "list-agent-check-in", c, { key, title: TL.title.partner(n), why: TL.why.partner(l.name), score: 46, cooldownDays: LIST_QUIET_DAYS }));
-      else if (c.relationship === "lead") out.push(fromPlaybook(ctx, "finder", "list-lead-follow-up", c, { key, title: TL.title.lead(n), why: TL.why.lead(l.name), score: 44, cooldownDays: 60 }));
-      else out.push(fromPlaybook(ctx, "finder", "check-in-email", c, { key, title: TL.title.finder(n), why: TL.why.finder(l.name), score: 43, cooldownDays: 60 }));
+      else if (agent === "partner") out.push(fromPlaybook(ctx, "partner", pb(ctx, "list-agent-check-in"), c, { key, title: TL.title.partner(n), why: TL.why.partner(l.name), score: 46, cooldownDays: LIST_QUIET_DAYS }));
+      else if (c.relationship === "lead") out.push(fromPlaybook(ctx, "finder", pb(ctx, "list-lead-follow-up"), c, { key, title: TL.title.lead(n), why: TL.why.lead(l.name), score: 44, cooldownDays: 60 }));
+      else out.push(fromPlaybook(ctx, "finder", pb(ctx, "check-in-email"), c, { key, title: TL.title.finder(n), why: TL.why.finder(l.name), score: 43, cooldownDays: 60 }));
     }
   }
   return out;
@@ -253,11 +269,53 @@ async function fromBirthdays(ctx: Ctx, day: string): Promise<Proposal[]> {
     for (const channel of ["email", "text"] as const) {
       if (channel === "email" ? !c.email || !email : !c.phone || !texting) continue;
       // Today's caps are checked again at the send; quiet hours come back as a later time today.
-      const g = await gateFor(ctx.user, c, channel, playbookById(BIRTHDAY_PLAYBOOKS[channel])!.purpose, ctx.now, { ignoreCaps: true }).catch(() => null);
+      // D103: the loan officer's own birthday wording, or their custom birthday playbook on this channel in its place.
+      const book = pb(ctx, BIRTHDAY_PLAYBOOKS[channel], channel);
+      if (!book || book.channel !== channel) continue;
+      const g = await gateFor(ctx.user, c, channel, book.purpose, ctx.now, { ignoreCaps: true }).catch(() => null);
       if (!g || (!g.allowed && !g.retryAt)) continue;
-      const p = fromPlaybook(ctx, "marketing", BIRTHDAY_PLAYBOOKS[channel], c, { key: birthdayKey(channel, c.id, year), title: B.move.title(nameOf(c), channel), why: c.kind === "agent" ? B.move.whyAgent : B.move.why, score: 66, cooldownDays: 300 });
+      const p = fromPlaybook(ctx, "marketing", book, c, { key: birthdayKey(channel, c.id, year), title: B.move.title(nameOf(c), channel), why: c.kind === "agent" ? B.move.whyAgent : B.move.why, score: 66, cooldownDays: 300 });
       // `until`: the loan officer's day it's for; an automatic send after that day is dropped (never a day late).
       out.push({ ...p, to: c.kind === "agent" ? "agent" : "client", until: day });
+    }
+  }
+  return out;
+}
+
+/** D103: a custom playbook on a list (each person once they've been quiet) or on a date (once per person). */
+export const customKey = (kind: "list" | "date", playbookId: string, contactId: string) => `${kind === "date" ? "pbd" : "pbl"}:${playbookId}:${contactId}`;
+export const isDatedMove = (key: string) => key.startsWith("pbd:");
+/** D103: a dated playbook is planned from its date for this many days (a missed morning run still catches it); then it's done. */
+export const DATED_DAYS = 3;
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+
+/**
+ * D103: the loan officer's own playbooks from Brainstorm with M8 that run from a list. `list`: each person on the list,
+ * one at a time, once they've been quiet 30 days (the same pace as D101's lists). `date`: everyone on the list on the
+ * date (in the loan officer's time zone), once per person (`sendMove` claims it). Never anyone on hold, from a previous
+ * employer's list or on the do-not-call list; the audience must match (agents for an agent playbook). Drafts until the
+ * playbook is approved; Compliance and the contact rules check every send.
+ */
+async function fromCustom(ctx: Ctx, day: string, busy: ReadonlySet<string>): Promise<Proposal[]> {
+  const out: Proposal[] = [];
+  const taken = new Set(busy);
+  for (const p of ctx.book.filter((x) => x.custom && x.trigger && x.trigger.kind !== "event")) {
+    const t = p.trigger!;
+    if (t.kind === "event" || !t.listId) continue;
+    if (t.kind === "date" && (!t.on || day < t.on || day > addDays(t.on, DATED_DAYS - 1))) continue;
+    const l = await listById(ctx.user, t.listId).catch(() => null);
+    if (!l) continue;
+    const people = (await peopleIn(ctx.user, l.rule, LIST_WORK_CAP, ctx.now, { book: ctx.user.id }).catch(() => [] as Contact[])).filter((c) => c.ownerUserId === ctx.user.id && !c.locked && c.provenance !== "prior_employer" && !c.dnc?.onList && (p.to === "agent" ? c.kind === "agent" && !retrAgent(c) : c.kind === "contact"));
+    const quiet = (c: Contact) => {
+      const at = ctx.lastTouch.get(c.id);
+      return !at || ctx.now.getTime() - Date.parse(at) >= LIST_QUIET_DAYS * DAY;
+    };
+    const due = t.kind === "date" ? people : people.filter((c) => !taken.has(c.id) && quiet(c)).slice(0, LIST_MOVES_PER_RUN);
+    for (const c of due) {
+      if (t.kind === "list") taken.add(c.id);
+      const n = nameOf(c);
+      const prop = fromPlaybook(ctx, p.agent, p, c, { key: customKey(t.kind, p.id, c.id), title: PB.move.title(p.label, n), why: t.kind === "date" ? PB.move.whyDate(p.label) : PB.move.whyList(l.name), score: t.kind === "date" ? 60 : 44, cooldownDays: t.kind === "date" ? 3650 : 60 });
+      out.push(t.kind === "date" ? { ...prop, until: addDays(t.on!, DATED_DAYS - 1) } : prop);
     }
   }
   return out;
@@ -318,8 +376,8 @@ export async function proposeAll(user: User, settings: TeamSettings, now: Date):
   const { touches } = await allSince(user.id, iso(new Date(now.getTime() - 400 * DAY)));
   const lastTouch = new Map<string, string>();
   for (const t of touches) if ((lastTouch.get(t.contactId) ?? "") < t.at) lastTouch.set(t.contactId, t.at);
-  const mv = myValues(user);
-  const ctx: Ctx = { user, settings, now, contacts: new Map(mine.map((c) => [c.id, c])), lastTouch, values: { myFirst: mv.myFirst, myName: mv.myName, company: mv.company, area: settings.area.trim() || "your area" } };
+  const book = await playbooksFor(user.id);
+  const ctx: Ctx = { user, settings, now, contacts: new Map(mine.map((c) => [c.id, c])), lastTouch, values: teamValues(user, settings), book };
   const { cards } = await todayFor(user, now, { ownOnly: true }).catch(() => ({ cards: [] as TodayCard[] }));
   const listings = await teamStore().listings(user.id);
   const marketing = await marketingIdeas(ctx, task).catch(() => []);
@@ -328,7 +386,8 @@ export async function proposeAll(user: User, settings: TeamSettings, now: Date):
   // D70: a prepared message waiting for Approve is a "draft" move that opens the LOA's approval queue.
   const loa = (await loaTasks(user, now).catch(() => [])).slice(0, 12).map((t) => task("loa", `loa:${t.loanId}:${t.title}`, `${t.borrower}: ${t.title}`, t.why, t.urgent ? 70 : 40, { loanId: t.loanId, href: t.href, cooldownDays: 1, ...(t.kind === "draft" ? { kind: "draft" as const } : {}) }));
   // D102: birthdays today, in the loan officer's own time zone (on unless they turned it off in Set up your team).
-  const birthdays = settings.birthdays !== false ? await fromBirthdays(ctx, dayIn(await zoneFor(user).catch(() => "America/Los_Angeles"), now)).catch(() => [] as Proposal[]) : [];
+  const day = dayIn(await zoneFor(user).catch(() => "America/Los_Angeles"), now);
+  const birthdays = settings.birthdays !== false ? await fromBirthdays(ctx, day).catch(() => [] as Proposal[]) : [];
   const base = [...loa, ...fromCards(ctx, cards), ...fromPartners(ctx, listings), ...relocationPlan(ctx), ...(await giftIdeas(ctx)), ...marketing, ...business, ...birthdays];
   // D101: lists given to the team, after everything else: someone already in today's plan, or with a move still
   // waiting for the loan officer, isn't added again from a list.
@@ -341,7 +400,9 @@ export async function proposeAll(user: User, settings: TeamSettings, now: Date):
   const busy = new Set([...base.filter((p) => !generic(p) && reaches(p)).map((p) => p.contactId), ...waiting.filter(reaches).map((m) => m.contactId)].filter(Boolean) as string[]);
   const fromLists = await fromTeamLists(ctx, busy);
   const covered = new Set(fromLists.map((p) => p.contactId).filter(Boolean) as string[]);
-  return [...base.filter((p) => !(generic(p) && p.contactId && covered.has(p.contactId))), ...fromLists];
+  // D103: the loan officer's own list and date playbooks, last (a list one skips anyone already in today's plan).
+  const custom = await fromCustom(ctx, day, new Set([...busy, ...covered])).catch(() => [] as Proposal[]);
+  return [...base.filter((p) => !(generic(p) && p.contactId && covered.has(p.contactId))), ...fromLists, ...custom];
 }
 
 export type RunResult = { proposed: number; added: number; held: number; sent: number; waiting: number };
@@ -376,7 +437,7 @@ export async function runTeam(user: User, now = new Date(), opts: { send?: boole
     const { to: _to, cooldownDays: _cd, ...rest } = p;
     void _to;
     void _cd;
-    await store.putMove({ ...rest, kind, id: isBirthdayMove(p.key) ? keyedId(user.id, p.key) : `mv_${randomBytes(9).toString("base64url")}`, ownerUserId: user.id, status: "open", note, createdAt: iso(now), updatedAt: iso(now) });
+    await store.putMove({ ...rest, kind, id: isBirthdayMove(p.key) || isDatedMove(p.key) ? keyedId(user.id, p.key) : `mv_${randomBytes(9).toString("base64url")}`, ownerUserId: user.id, status: "open", note, createdAt: iso(now), updatedAt: iso(now) });
     out.added++;
   }
   await store.putSettings({ ...settings, lastRunAt: iso(now) });
@@ -403,11 +464,21 @@ export const realSenders: Senders = {
  * up the year, and is claimed once per person, channel and year before it goes (two runs never both send it).
  */
 export async function sendMove(user: User, m: Move, now: Date, senders: Senders = realSenders, opts: { auto?: boolean } = {}): Promise<{ ok: true } | { ok: false; error: string; wait?: boolean; drop?: boolean }> {
-  const p = m.playbookId ? playbookById(m.playbookId) : null;
+  // D103: the loan officer's own playbook (their wording, or one of their own).
+  const p = await playbookFor(m.ownerUserId, m.playbookId);
   if (!p || !m.contactId || !m.channel) return { ok: false, error: "Nothing to send." };
   const bday = isBirthdayMove(m.key);
-  const r = reviewMessage(m.body, m.subject, bday ? "agent" : p.to);
+  const r = reviewMessage(m.body, m.subject, bday ? "agent" : strictAudience(p));
   if (!r.ok) return { ok: false, error: `Compliance held it: it ${r.reason}.` };
+  if (isDatedMove(m.key)) {
+    // D103: a dated playbook goes once per person, never after its days, and quiet hours wait without using it up.
+    if (opts.auto && m.until && dayIn(await zoneFor(user).catch(() => "America/Los_Angeles"), now) > m.until) return { ok: false, error: PB.move.late, drop: true };
+    const c = await contactStore().get(m.contactId);
+    if (!c) return { ok: false, error: "No such contact." };
+    const g = await gateFor(user, c, m.channel, p.purpose, now);
+    if (!g.allowed) return { ok: false, error: g.reasons[0] ?? "Not allowed right now.", ...(g.retryAt && Date.parse(g.retryAt) > now.getTime() ? { wait: true } : {}) };
+    if (!(await automationStore().claim({ key: m.key, ownerUserId: m.ownerUserId, recipeId: "playbook", contactId: m.contactId, loanId: null, outcome: m.channel, at: now.toISOString() }))) return { ok: false, error: PB.move.already, drop: true };
+  }
   if (bday) {
     if (opts.auto && m.until && dayIn(await zoneFor(user).catch(() => "America/Los_Angeles"), now) > m.until) return { ok: false, error: B.move.late, drop: true };
     const c = await contactStore().get(m.contactId);
@@ -425,6 +496,15 @@ export async function sendMove(user: User, m: Move, now: Date, senders: Senders 
   return { ok: false, error: res.error };
 }
 
+/** D103: the move's words are the approved playbook's words, filled in for this person, exactly. */
+export async function exactlyApproved(p: Playbook, m: Pick<Move, "contactId" | "subject" | "body" | "channel">, values: Record<string, string>): Promise<boolean> {
+  if (!m.contactId || m.channel !== p.channel) return false;
+  const c = await contactStore().get(m.contactId);
+  if (!c) return false;
+  const v = { ...values, first: c.firstName?.trim() ?? "" };
+  return fillPlaybook(p.body, v) === m.body && (p.channel === "text" ? !m.subject : fillPlaybook(p.subject, v) === m.subject);
+}
+
 /** Approved-playbook sends that are due, within the daily cap. */
 export async function sendDueMoves(user: User, now = new Date(), senders: Senders = realSenders): Promise<{ sent: number; waiting: number; refused: number }> {
   const store = teamStore();
@@ -434,23 +514,31 @@ export async function sendDueMoves(user: User, now = new Date(), senders: Sender
   const today = iso(now).slice(0, 10);
   const sentToday = (await store.moves(user.id, { status: "sent", since: `${today}T00:00:00.000Z` })).filter((m) => m.kind === "send").length;
   let budget = Math.max(0, settings.dailySends - sentToday);
+  const values = teamValues(user, settings);
   for (const m of await store.moves(user.id, { status: "open" })) {
     if (m.kind !== "send") continue;
-    const p = m.playbookId ? playbookById(m.playbookId) : null;
+    const p = await playbookFor(user.id, m.playbookId);
     // Approval was taken back (or the text changed): back to a draft for the loan officer.
     if (!p || !approved(settings, p)) {
       await store.putMove({ ...m, kind: "draft", note: "Waiting for you: the playbook isn't approved.", updatedAt: iso(now) });
       continue;
     }
+    // D103 hard rule: the team only ever sends the exact approved words (filled in for this person). A move planned from
+    // other words (edited, or approved again since) waits for the loan officer.
+    if (!(await exactlyApproved(p, m, values))) {
+      await store.putMove({ ...m, kind: "draft", note: PB.move.changed, updatedAt: iso(now) });
+      continue;
+    }
     if (budget <= 0) {
       // D102: a birthday is today only: past the daily cap it becomes a draft for the loan officer, not a send tomorrow.
-      if (isBirthdayMove(m.key)) await store.putMove({ ...m, kind: "draft", note: B.move.capped, updatedAt: iso(now) });
+      // D103: the same for a dated playbook (its days are short).
+      if (isBirthdayMove(m.key) || isDatedMove(m.key)) await store.putMove({ ...m, kind: "draft", note: B.move.capped, updatedAt: iso(now) });
       out.waiting++;
       continue;
     }
     const r = await sendMove(user, m, now, senders, { auto: true });
     if (r.ok) {
-      await store.putMove({ ...m, status: "sent", note: isBirthdayMove(m.key) ? B.move.sent : `Sent by your ${m.agent === "partner" ? "Partner" : "Business Finder"} from an approved playbook.`, updatedAt: iso(now) });
+      await store.putMove({ ...m, status: "sent", note: isBirthdayMove(m.key) ? B.move.sent : `Sent by your ${m.agent === "partner" ? "Partner" : m.agent === "marketing" ? "Marketing assistant" : m.agent === "pipeline" ? "Pipeline assistant" : "Business Finder"} from an approved playbook.`, updatedAt: iso(now) });
       out.sent++;
       budget--;
     } else if (r.drop) {

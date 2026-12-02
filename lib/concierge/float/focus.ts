@@ -20,5 +20,9 @@ export const FOCUS_TARGETS: Record<string, { page: string; selectors: string[] }
   alerts: { page: "/mlo/settings", selectors: ['#alerts input[name="leadAlert"]:checked', '#alerts input[name="leadAlert"]'] },
   "face-id": { page: "/mlo/security", selectors: ["#face-id .mlo-btn:not(.mlo-btn--ghost)", "#face-id button", "#face-id"] },
   "phone-code": { page: "/mlo/security", selectors: ["#setup .mlo-btn", "#setup input"] },
+  /** D103: Brainstorm with M8 on Set up your team. */
+  "pb-brainstorm": { page: "/mlo/agents/setup", selectors: ["#pb-brainstorm-input", "#pb-brainstorm"] },
 };
-export const isFocusKey = (k: string) => Object.prototype.hasOwnProperty.call(FOCUS_TARGETS, k);
+/** D103: one playbook's card, opened in a mode (pb-edit-<id>, pb-write-<id>, pb-preview-<id>): its own button carries data-focus. */
+export const PLAYBOOK_FOCUS = /^pb-(edit|write|preview)-[a-z0-9-]{2,40}$/;
+export const isFocusKey = (k: string) => Object.prototype.hasOwnProperty.call(FOCUS_TARGETS, k) || PLAYBOOK_FOCUS.test(k);

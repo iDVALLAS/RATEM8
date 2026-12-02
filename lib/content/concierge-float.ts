@@ -227,6 +227,8 @@ export const HELP_TIPS: Record<string, { title: string; text: string }> = {
   "contacts.kinds": { title: "Clients and agents", text: "Your clients and the real estate agents you work with are kept apart, so messages and rules fit each." },
   "contacts.lists": { title: "Lists", text: "Ready-made lists and the ones you saved. They're live: anyone who fits shows up on their own." },
   "contacts.ask": { title: "Ask M8 for a list", text: "Say who you want in plain words. M8 turns it into filters you can see and change. It never builds a list by who people are." },
+  "team.playbooks": { title: "Playbooks", text: "The messages your team may send on its own. Approve the exact words; edit them, write a new version with M8, or preview one with a real name first. New words wait for your approval again." },
+  "team.brainstorm": { title: "Brainstorm with M8", text: "Ideas for new playbooks from a theme. Each is checked by Compliance; add the ones you like, then edit and approve them." },
   "team.lists": { title: "Lists for your team", text: "Ask M8 for a list from your own contacts, check the rules, save it, then give it to a team member. They work it each morning; nothing goes out unless its playbook is approved and your contact rules allow it." },
   "contacts.table": { title: "Your people", text: "Each person with what you may do for them. Tick people to tag them, add them to a campaign, check do-not-call or record permission." },
   "contact.actions": { title: "Call, text, email, note", text: "Every call and message goes through your contact rules first: quiet hours, permission and stops." },
@@ -270,6 +272,10 @@ export const INTENT_COPY: Record<string, { label: string; place?: string; how: s
   details: { label: "Your details", place: "Your details", how: "Your booking link, application link and phone are yours to change there with Edit. Your name, NMLS ID, licenses and sponsor come from your NMLS record: if one is wrong, use Report a problem and the owner fixes it." },
   // D101: a list from your own contacts, by asking for it.
   makelist: { label: "Ask M8 for a list", place: "Ask M8 for a list", how: "Open it and your words are waiting in the box at the top of Contacts. Press Ask: M8 turns them into rules you can change (it never sees your contacts), then save the list." },
+  pbedit: { label: "Edit a playbook", place: "Playbooks", how: "Open the playbook's card and press Edit. Change the words, use the fields like {first}, then Save: Compliance checks it, and you approve the new wording before your team sends it." },
+  pbwrite: { label: "Write a new version with M8", place: "Playbooks", how: "On the playbook's card, press Write a new version with M8. Pick one of the three versions in your voice, change anything, Save, then approve it." },
+  pbbrainstorm: { label: "Brainstorm with M8", place: "Brainstorm with M8", how: "Type a theme or tap one (tax season, the holidays, an agent thank-you). Add the ideas you like; each starts unapproved, so edit it, give it a list if it needs one, then approve it." },
+  pbpreview: { label: "Preview with a real name", place: "Playbooks", how: "On the playbook's card, press Preview with a real name and pick someone from your book: you see exactly what they'd get and whether their contact rules allow it now. Nothing is sent." },
   teamlist: { label: "Lists for your team", place: "Lists for your team", how: "Open it and your words are waiting in the box. Press Ask M8, check the rules, save the list, then give it to a team member to work each morning: drafts for you, or approved playbooks through your contact rules." },
 };
 

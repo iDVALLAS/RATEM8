@@ -153,7 +153,36 @@ export const LIST_ASK = new RegExp(`^(?![\\s\\S]*${NOT_LIST})[\\s\\S]*(${LIST_VE
 /** D101: a list for the team: about agents, or naming the team or a team member. */
 export const TEAM_LIST_ASK = new RegExp(`^(?=[\\s\\S]*(${LIST_VERB}|${LIST_OF}))(?![\\s\\S]*${NOT_LIST})[\\s\\S]*\\b(agents?|realtors?|brokers?|my team|the team|team members?|partner|business finder|marketing|pipeline|coach|give it to|hand it to|for (my |the )?team)\\b`, "i");
 
+/**
+ * D103: changing the team's playbooks on Set up your team. What a playbook is called in plain words ("my birthday
+ * text", "the anniversary email"), and the four things people ask to do with one: edit it, get a new version from M8,
+ * brainstorm new ones, preview one with a real name.
+ */
+const PB_WORDS = String.raw`playbooks?|birthday (texts?|e-?mails?|notes?|messages?|wish\w*)|anniversary (e-?mails?|notes?|messages?|texts?)|check-?in (e-?mails?|texts?|messages?)|(welcome|follow-?up|first hello|listing|new lead) (e-?mails?|texts?|messages?)|playbook wording|team (messages?|e-?mails?|texts?)`;
+export const PB_EDIT = new RegExp(String.raw`\b(edit|edits|editing|change|changing|reword|rewording|tweak|fix|update|customi[sz]e|personali[sz]e)\b[^.?!]{0,40}\b(${PB_WORDS})\b`, "i");
+export const PB_WRITE = new RegExp(String.raw`\b(new|another|different|fresh|better|three|3) (versions?|takes?|wordings?|drafts? of)\b|\b(write|rewrite|reword)\b[^.?!]{0,40}\bwith m8\b|\brewrite\b[^.?!]{0,40}\b(${PB_WORDS})\b`, "i");
+export const PB_BRAINSTORM = new RegExp(String.raw`\bbrainstorm\w*\b[^.?!]{0,40}\b(playbooks?|messages?|e-?mails?|texts?|notes?|greetings?|holidays?|tax season|seasonal|new year|spring|school year|anniversar\w*|thank[- ]?yous?)\b|\b(ideas?|suggestions?)\b[^.?!]{0,20}\b(new )?(playbooks?|messages to send|e-?mails to send|texts to send)\b|\bnew playbooks?\b|\b(holiday|holidays|tax season|seasonal|new year'?s?|spring market|school year|thanksgiving) (messages?|e-?mails?|texts?|notes?|playbooks?|greetings?)\b`, "i");
+export const PB_PREVIEW = new RegExp(String.raw`\bpreview\w*\b[^.?!]{0,40}\b(playbooks?|messages?|e-?mails?|texts?|wording|birthday|anniversary|check-?in)\b|\bsee (exactly )?what (a |my |the )?(clients?|agents?|people|borrowers?) (would )?(gets?|sees?|receives?)\b|\btest (a |my |the )?playbooks?\b`, "i");
+/** D103: which playbook a question names, for the card to open (`?focus=pb-<mode>-<id>`). Ids are lib/agents/playbooks.ts's. */
+export const PB_NAMED: [RegExp, string][] = [
+  [/\bagents?\b[^.?!]{0,20}\bcheck-?in\b|\bcheck-?in\b[^.?!]{0,20}\bagents?\b/i, "list-agent-check-in"],
+  [/\bbirthday (texts?|sms)\b|\btexts?\b[^.?!]{0,20}\bbirthday\b/i, "birthday-text"],
+  [/\bbirthday\b/i, "birthday-email"],
+  [/\banniversar/i, "anniversary-email"],
+  [/\b(first hello|new lead|lead first touch)\b/i, "lead-first-touch"],
+  [/\b(new agents?|welcome)\b/i, "new-agent-welcome"],
+  [/\b(listing|expired|canceled|cancelled)\b/i, "listing-agent-intro"],
+  [/\bfollow-?up\b/i, "list-lead-follow-up"],
+  [/\bcheck-?in\b|\bquiet\b/i, "check-in-email"],
+];
+const PB_MODE: Record<string, "edit" | "write" | "preview"> = { pbedit: "edit", pbwrite: "write", pbpreview: "preview" };
+
 export const INTENTS: Intent[] = [
+  // D103: edit, a new version with M8, brainstorm new ones, preview with a real name. Ahead of the birthday ones.
+  { id: "pbwrite", key: "agents", member: "marketing", href: "/mlo/agents/setup#playbooks", signals: [[PB_WRITE, 18]] },
+  { id: "pbbrainstorm", key: "agents", member: "marketing", href: "/mlo/agents/setup?focus=pb-brainstorm#pb-brainstorm", signals: [[PB_BRAINSTORM, 16]] },
+  { id: "pbpreview", key: "agents", member: "compliance", href: "/mlo/agents/setup#playbooks", signals: [[PB_PREVIEW, 16]] },
+  { id: "pbedit", key: "agents", member: "marketing", href: "/mlo/agents/setup#playbooks", signals: [[PB_EDIT, 16]] },
   // D101: Ask M8 for a list (Contacts), or Lists for your team (agents, or named for the team). First, so they win ties.
   { id: "teamlist", key: "agents", member: "partner", href: "/mlo/agents/setup#team-ask", signals: [[TEAM_LIST_ASK, 15]] },
   { id: "makelist", key: "contacts", member: "finder", href: "/mlo/contacts#ask-list", signals: [[LIST_ASK, 11]] },
@@ -248,7 +277,7 @@ const VOCAB = [
   "replies", "details", "license", "licenses", "sponsor", "phone", "number", "signups", "pricing", "launch", "checklist", "automations", "report", "weekly",
   "budget", "vendor", "sources", "mileage", "dictation", "assistant", "assistants", "anniversary", "realtor", "realtors", "agents", "clients",
   "device", "devices", "computer", "timezone", "scorecard", "script", "replied", "reminders", "drafts", "lessons", "lesson", "playbooks", "please", "milestones",
-  "birthday", "birthdays", "playbook", "approve",
+  "birthday", "birthdays", "playbook", "approve", "brainstorm", "preview", "version", "versions", "wording",
 ];
 /** Words that are fine as they are (never "corrected"). */
 const KNOWN = new Set<string>([
@@ -337,6 +366,16 @@ function listRoute(i: Intent, entries: GuideEntry[], words: string): Route {
   return { ...r, member, href: `${path}${ask ? `?ask=${encodeURIComponent(ask)}` : ""}${hash ? `#${hash}` : ""}` };
 }
 
+/** D103: a playbook intent's route, opening the named playbook's card in the right mode (?focus=pb-<mode>-<id>). */
+function playbookRoute(i: Intent, entries: GuideEntry[], words: string): Route {
+  const r = routeOf(i, entries);
+  const mode = PB_MODE[i.id];
+  const id = mode ? PB_NAMED.find(([re]) => re.test(words))?.[1] : undefined;
+  if (!mode || !id) return r;
+  const [path, hash] = r.href.split("#");
+  return { ...r, href: `${path}?focus=pb-${mode}-${id}${hash ? `#${hash}` : ""}` };
+}
+
 /** Whether a request asks for something written (on a contact's page that's Write it with M8). */
 export const WRITE_WORDS = /\b(write|draft|text|email|note|message|send|reach out|check in|thank)\b/i;
 
@@ -356,7 +395,7 @@ export function routeFor(question: string, ref: PageRef | null = null, entries: 
   const rival = scored.find((x) => x.intent.key !== top?.intent.key || (x.intent.href ?? "") !== (top?.intent.href ?? ""));
   // D101: a list ask on Set up your team fills that page's box in place; anywhere else, the ask rides along (?ask=).
   if (LIST_ASK.test(q) && ref?.page === "teamsetup") return sure(listRoute(INTENTS.find((i) => i.id === "teamlist")!, entries, raw), "teamlist");
-  if (top && top.n >= CONFIDENT_AT && (!rival || top.n - rival.n >= MARGIN)) return sure(top.intent.id === "teamlist" || top.intent.id === "makelist" ? listRoute(top.intent, entries, raw) : routeOf(top.intent, entries), top.intent.id);
+  if (top && top.n >= CONFIDENT_AT && (!rival || top.n - rival.n >= MARGIN)) return sure(top.intent.id === "teamlist" || top.intent.id === "makelist" ? listRoute(top.intent, entries, raw) : top.intent.id in PB_MODE ? playbookRoute(top.intent, entries, q) : routeOf(top.intent, entries), top.intent.id);
   // "What can I do on this page?": the page's own owner.
   if (/\bthis (page|screen)\b/i.test(q) && ref?.navKey && entries.some((e) => e.key === ref.navKey)) {
     const g = entries.find((e) => e.key === ref.navKey)!;

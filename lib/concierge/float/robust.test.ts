@@ -91,7 +91,7 @@ describe("D100 coverage: no page or setting can be forgotten", () => {
   });
 
   it("every ?focus= target has what its selectors look for on its page", () => {
-    const need: Record<string, string> = { "booking-link": '"booking-link"', "application-link": '"application-link"', phone: '"phone"', saved: 'id="details"', signature: "sig-paste", email: "/api/cc/mail/start", texting: 'name="legalName"', timezone: 'name="timeZone"', alerts: 'name="leadAlert"', "face-id": 'id="face-id"', "phone-code": 'id="setup"' };
+    const need: Record<string, string> = { "booking-link": '"booking-link"', "application-link": '"application-link"', phone: '"phone"', saved: 'id="details"', signature: "sig-paste", email: "/api/cc/mail/start", texting: 'name="legalName"', timezone: 'name="timeZone"', alerts: 'name="leadAlert"', "face-id": 'id="face-id"', "phone-code": 'id="setup"', "pb-brainstorm": 'id="pb-brainstorm-input"' };
     for (const [k, t] of Object.entries(FOCUS_TARGETS)) {
       expect(need[k], `no check for ${k}`).toBeTruthy();
       const src = sourcesUnder(pageDir(t.page));

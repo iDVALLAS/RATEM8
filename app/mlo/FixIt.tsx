@@ -72,7 +72,7 @@ export function HashOpen() {
     const open = () => {
       const focus = new URLSearchParams(window.location.search).get("focus") ?? "";
       if (focus && isFocusKey(focus)) {
-        const el = document.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`) ?? FOCUS_TARGETS[focus].selectors.map((s) => document.querySelector<HTMLElement>(s)).find(Boolean) ?? null;
+        const el = document.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`) ?? (FOCUS_TARGETS[focus]?.selectors ?? []).map((s) => document.querySelector<HTMLElement>(s)).find(Boolean) ?? null;
         if (el) return land(el);
       }
       const id = decodeURIComponent(window.location.hash.replace(/^#/, ""));

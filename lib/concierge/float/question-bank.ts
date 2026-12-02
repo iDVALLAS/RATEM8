@@ -117,6 +117,14 @@ export const QUESTION_BANK: BankRow[] = [
   ...rows("/mlo/agents/setup#playbooks", "typo", ["send birtday texts", "aprove the birthday playbok"]),
   ...rows("/mlo/agents/setup#playbooks", "synonym", ["send bday texts", "automatic birthday wishes"]),
 
+  // ---- D103: edit, a new version with M8, brainstorm and preview playbooks ----
+  ...rows("/mlo/agents/setup#playbooks", "plain", ["edit my birthday text", "change the wording of my anniversary email", "edit a playbook", "reword the check-in email", "customize my playbooks", "fix the wording on the new lead text"]),
+  ...rows("/mlo/agents/setup#playbooks", "plain", ["write a new version of the anniversary email", "give me three versions of my birthday email", "rewrite my check-in email with M8", "a fresh take on the welcome email"]),
+  ...rows("/mlo/agents/setup#playbooks", "plain", ["preview a playbook", "preview my birthday text with a real name", "see what a client would get from the anniversary email", "test a playbook before I approve it"]),
+  ...rows("/mlo/agents/setup#pb-brainstorm", "plain", ["brainstorm holiday messages", "brainstorm new playbooks", "ideas for new playbooks", "tax season emails for my clients", "brainstorm a thank-you for agents", "new year messages"]),
+  ...rows("/mlo/agents/setup#playbooks", "typo", ["edit my birtday text", "preveiw a playbok"]),
+  ...rows("/mlo/agents/setup#pb-brainstorm", "typo", ["brainstrom holiday messages"]),
+
   // ---- Loans and business ----
   ...rows("/mlo/pipeline", "plain", ["show my pipeline", "which loans are stuck", "locks expiring", "closings coming up", "the milestones on my loans"]),
   ...rows("/mlo/pipeline", "typo", ["show my pipline", "my pipeine"]),

@@ -12,7 +12,8 @@ import { saveEntry } from "@/lib/expenses/service";
 import { pipelineStore } from "@/lib/pipeline/store";
 import { weeklyFor } from "@/lib/report/weekly";
 import { reviewMessage } from "./compliance";
-import { PLAYBOOKS, playbookById, playbookVersion } from "./playbooks";
+import { PLAYBOOKS, playbookVersion } from "./playbooks";
+import { checkFor, playbookFor } from "./playbook-book";
 import { sendMove, type Senders, realSenders } from "./runner";
 import { DEFAULT_GOALS, SOURCES, teamStore, type Goals, type ListingRow, type Move, type Source, type TeamSettings } from "./store";
 
@@ -41,13 +42,20 @@ export async function saveTeamSettings(user: User, input: SettingsInput, now = n
   return { ok: true };
 }
 
-/** Approve a playbook as it reads now; any later change to its text needs a new approval. */
+/**
+ * Approve a playbook as it reads now; any later change to its text needs a new approval. D103: the loan officer's own
+ * wording (an edited or custom playbook) is what's approved, and it must pass every check an edit does.
+ */
 export async function setPlaybook(user: User, id: string, on: boolean, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
-  const p = playbookById(id);
+  const p = await playbookFor(user.id, id);
   if (!p) return { ok: false, error: "No such playbook." };
   if (on) {
     const r = reviewMessage(p.body, p.subject, p.to);
     if (!r.ok) return { ok: false, error: `Compliance won't approve it: it ${r.reason}.` };
+    if (p.edited || p.custom) {
+      const full = await checkFor(user, p, { subject: p.subject, body: p.body });
+      if (!full.ok) return { ok: false, error: `Compliance won't approve it: ${full.reason}` };
+    }
   }
   const s = await teamStore().settings(user.id);
   const playbooks = { ...s.playbooks };

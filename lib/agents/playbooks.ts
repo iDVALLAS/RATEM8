@@ -22,7 +22,38 @@ export type Playbook = {
   purpose: "service" | "marketing";
   subject: string;
   body: string;
+  /** D103: the loan officer's own playbook (from Brainstorm with M8), not a built-in one. */
+  custom?: boolean;
+  /** D103: a built-in playbook whose wording the loan officer edited (its original stays in PLAYBOOKS). */
+  edited?: boolean;
+  /** D103: when a custom playbook runs. */
+  trigger?: PbTrigger | null;
 };
+
+/**
+ * D103: when a custom playbook runs. `event`: in place of the built-in playbook for one of the team's own triggers (a new
+ * lead, a home anniversary, 90 days quiet, a birthday). `list`: each person on a list once they've been quiet 30 days.
+ * `date`: once, on a date, to everyone on a list (once per person). A list or date playbook does nothing until it has a
+ * list (and a date).
+ */
+export const PB_EVENTS = ["new_lead", "anniversary", "quiet_90", "birthday"] as const;
+export type PbEvent = (typeof PB_EVENTS)[number];
+export type PbTrigger = { kind: "event"; event: PbEvent } | { kind: "list"; listId: string | null } | { kind: "date"; listId: string | null; on: string | null };
+
+/** D103: the built-in playbook each event trigger runs (a birthday has one per channel). */
+export const EVENT_PLAYBOOK: Record<PbEvent, { email?: string; text?: string }> = {
+  new_lead: { email: "lead-first-touch", text: "lead-first-touch" },
+  anniversary: { email: "anniversary-email", text: "anniversary-email" },
+  quiet_90: { email: "check-in-email", text: "check-in-email" },
+  birthday: { email: "birthday-email", text: "birthday-text" },
+};
+/** Which event a built-in playbook is the team's own for (null: it's only run from a list or by an agent's own trigger). */
+export const eventOfBuiltIn = (id: string): PbEvent | null => (PB_EVENTS.find((e) => Object.values(EVENT_PLAYBOOK[e]).includes(id)) ?? null);
+/** Who an event can reach: a birthday goes to clients and agents; the others are clients only. */
+export const eventAudience = (e: PbEvent): ("client" | "agent")[] => (e === "birthday" ? ["client", "agent"] : ["client"]);
+
+export const isCustomId = (id: string) => /^pbc_[A-Za-z0-9_-]{8,24}$/.test(id);
+export const isPlaybookField = (k: string) => (PLAYBOOK_FIELDS as readonly string[]).includes(k);
 
 export const PLAYBOOKS: Playbook[] = [
   {
@@ -134,7 +165,11 @@ export const BIRTHDAY_PLAYBOOKS = { email: "birthday-email", text: "birthday-tex
 export const birthdayKey = (channel: "email" | "text", contactId: string, year: string) => `bday:${channel}:${contactId}:${year}`;
 export const isBirthdayMove = (key: string) => key.startsWith("bday:");
 
+/** The built-in playbook as shipped (D103: a loan officer's own wording is in lib/agents/playbook-book.ts). */
 export const playbookById = (id: string) => PLAYBOOKS.find((p) => p.id === id) ?? null;
+
+/** D102/D103: checked as strictly as a message to an agent (the birthday notes go to agents too). */
+export const strictAudience = (p: Pick<Playbook, "id" | "to" | "trigger">): "client" | "agent" => (Object.values(BIRTHDAY_PLAYBOOKS).includes(p.id as never) || (p.trigger?.kind === "event" && p.trigger.event === "birthday") ? "agent" : p.to);
 
 /** Approval is tied to this exact text. */
 export const playbookVersion = (p: Playbook) => createHash("sha256").update(`${p.channel}|${p.purpose}|${p.subject}|${p.body}`).digest("hex").slice(0, 16);

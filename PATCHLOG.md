@@ -9502,3 +9502,137 @@ Decisions (the owner can change these)
 
 Next up
 - D103: editing the playbooks' wording. The owner's review of the two birthday playbooks; a run on a Neon preview.
+
+## D103 — Playbooks you can change: Edit, Write a new version with M8, Brainstorm with M8, Preview with a real name (2026-12-02)
+
+Owner (2026-12-02) approved four features on Set up your team › Playbooks: Edit on every playbook (checked by Compliance
+on save, then approved again), Write a new version with M8 (three versions in his voice, each checked; pick, edit,
+approve), Brainstorm with M8 (new playbooks from a theme; pick, edit, approve), and Preview with a real name. Plus: "don't
+lose any functionality", and a page-info "i" quick tutorial for anything that isn't obvious.
+
+Files
+- New: lib/agents/playbook-store.ts (`cc_playbooks`, memory fallback), lib/agents/playbook-rules.ts (`checkPlaybook`,
+  `fieldValues`, `textAsSent`), lib/agents/playbook-book.ts (effective playbooks, Edit/Put back/Add/Remove/when it runs,
+  `forTrigger`, `playbookViews`), lib/agents/playbook-ai.ts (rewrite + brainstorm, `themeIssue`), lib/agents/playbook-preview.ts,
+  lib/content/playbooks.ts, app/mlo/agents/setup/{Playbooks,PlaybookBrainstorm}.tsx, lib/agents/playbook-edit.test.ts.
+- Changed: lib/agents/{playbooks,runner,service}.ts, app/mlo/agents/{actions.ts,agents.css,setup/page.tsx},
+  lib/concierge/write.ts (AGENT_VALUE exported), lib/concierge/float/{guide,focus,question-bank,robust.test}.ts,
+  app/mlo/FixIt.tsx (HashOpen tolerates the playbook focus keys), lib/content/{concierge-float,activity}.ts, CLAUDE.md.
+
+What changed
+1. Per-owner wording. `playbooksFor(owner)` = the built-ins with the loan officer's own words where edited, then their own
+   playbooks. Rows per owner in `cc_playbooks` (Neon, memory without DATABASE_URL); the shipped words stay in
+   lib/agents/playbooks.ts for "Put back the original". The team plans, approves, sends and previews from these. Approval
+   is unchanged: the hash of the exact text in the team settings (D54), so the stale flag still works.
+2. Edit. Each card: Edit (subject for email, message, field chips {first} {myFirst} {myName} {company} {area} inserted at
+   the cursor, live character count and text segments), Save (bound `savePlaybookAction.bind(null, id)`). Save runs
+   `checkPlaybook`: only known fields (an unknown one is refused by name; a stray brace too); with the fields filled in
+   (the LO's own values, a long sample first name), Compliance's review (D54 draft checks, fair housing, RESPA for
+   agents), D97's `checkWritten` (subject check, checkDraft, masked numbers, fair housing, LEAD_ADVICE, leadPromiseIssue,
+   AGENT_VALUE), D49's RATES and CLAIMS, AGENT_VALUE named in the reason ("coffee" …) for agent playbooks and the birthday
+   notes (they go to agents), email body ≤600 characters (the send check's limit), a text ≤300 and ≤3 segments with the
+   sign-off and STOP line. Refused with the plain reason ("It can't be saved: …") on the card. Saving, Put back the original
+   and Remove take the approval away; the card reads "Edited · approve the new wording" (then "Edited · your wording is
+   approved."). Approving an edited or custom playbook runs the full check too; an unchanged built-in keeps D54's check.
+3. The hard rule. `sendDueMoves` sends a move only if its words equal the approved playbook filled in for that person
+   (`exactlyApproved`); a move planned from other words goes back to a draft ("the playbook's wording changed after this
+   was planned"). Not approved → draft, as before.
+4. Write a new version with M8 (per card; D41 "concierge" route). The model gets only the playbook's name and when it
+   runs, its words, the channel, clients or agents, and the Concierge's voice notes (what Write it with M8 uses), in nonce
+   blocks. Strict zod: exactly three versions; each must pass `checkPlaybook`; failing ones are dropped ("2 versions
+   passed Compliance"). No key or allowance: "M8 can't write versions right now: …", no made-up versions. "Use this one"
+   fills the editor; nothing is saved or approved until Save, then Approve.
+5. Brainstorm with M8 (#pb-brainstorm, under the cards): a theme box and chips (Tax season, The holidays, New year,
+   Rate-drop check-in, First-time-buyer anniversary, Agent thank-you, School year, Spring market). Refused in code before
+   any call (`themeIssue`): rates in numbers, trigger leads/credit data, value for referrals, contacting without
+   permission, protected traits (and religious holidays), hard life events. Strict zod: exactly five ideas (name, sender:
+   Business Finder/Partner/Marketing/Pipeline, email or text, clients or agents, when, draft); `triggerFor` maps each to a
+   trigger the team runs: new lead, home anniversary, 90 days quiet, birthday (agents: birthday only), else "Runs from a
+   list". Each idea's name and words pass `checkPlaybook`; the rest are dropped. Add (`addIdeaAction`, re-checked with zod
+   and `checkPlaybook`) makes an unapproved playbook of their own ("Yours"), editable and Remove-able; at most 30.
+6. Custom playbooks in the sweep. An event one takes the place of the built-in for that trigger (birthday per channel;
+   one custom per trigger, a second is refused) via `forTrigger`, in fromCards, D101 lists and fromBirthdays. "Runs from a
+   list": `list` = each person on a list he picks (a D78 list or a built-in one), once quiet 30 days, 25 a run, cooldown 60
+   days (`pbl:` keys); `date` = once on a date he picks (today to a year out, his time zone), to a list he picks, planned
+   for three days from the date then dropped, claimed once per person in the automation store (`pbd:` keys, ids fixed by
+   the key), past the daily cap → drafts. Never anyone on hold, a previous employer's list, the do-not-call list, or the
+   wrong audience; RETR-only agents never. Drafts until approved, then the gate and the daily cap.
+7. Preview with a real name (per card; never sends). A picker of his own book (agents for agent playbooks, clients
+   otherwise, only people with a first name and the channel's address; the first by default; another book's id is
+   ignored). It shows exactly what goes: the words filled in; email: subject, the HTML with the D99 signature in a sandboxed
+   frame, the plain-text part and the footer with their own stop link (`composeEmail` + `emailFooter`); text: masking,
+   plain punctuation, the sign-off and STOP line as `sendText` adds them, and the segment count; and the gate's answer now
+   ("OK to email them now." / "… would wait: quiet hours" / "Not OK to text them: …").
+8. Tutorial "i"s (D81 InfoTip): beside Playbooks (how playbooks work), beside each Approve (what approving does), and at
+   the head of the Edit, Write a new version, Preview and Brainstorm panels. Words in lib/content/playbooks.ts. Point at
+   something knows "team.playbooks" and "team.brainstorm".
+9. Assistants: Edit, Put back, Write, Brainstorm, Add, Remove, when it runs and Preview all refuse (D54: no team of their
+   own); the page shows the cards read-only with Approve as before.
+10. Floating Concierge: intents pbedit, pbwrite, pbpreview, pbbrainstorm; a named playbook ("my birthday text", "the
+    anniversary email") opens its card in that mode (`?focus=pb-<mode>-<id>`, read by the card; HashOpen accepts those
+    keys); brainstorm → `?focus=pb-brainstorm#pb-brainstorm`. 23 phrasings in the question bank (plain and typo).
+11. Kept: Approve/Take back, the stale flag, every built-in playbook and its words, D101's list playbooks, D102's
+    birthday playbooks (now editable and replaceable). Flash messages for a playbook now show on its card (`?pb=`).
+12. D104 note: a card is `PlaybookHead` + `PlaybookApproval` + `PlaybookPanel` (edit / write / preview) in
+    app/mlo/agents/setup/Playbooks.tsx, so a tap-and-hold preview sheet can host the same pieces.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1490 vitest tests (+23 over D102's 1467), build,
+  check:bundle all pass.
+- New tests (lib/agents/playbook-edit.test.ts): every built-in passes the edit checks except the agent welcome's "coffee
+  meeting" (kept as shipped; see Decisions); unknown field and stray brace refused by name; rates/percentages, promises,
+  fair-housing words, dates, dollar figures and a religious holiday refused; agent value named; email subject and text
+  segments; Save refused leaves the words alone; Save changes the hash and drops the approval, re-approval approves the
+  new hash, Put back restores and drops it, another owner keeps the built-in; stale flag kept; a stored edit that fails is
+  refused at Approve; the hard rule (old-words send → draft, exact approved words sent); an unapproved edit only drafts;
+  3 versions zod-checked, a failing one dropped, 2 or 4 refused, three failing → none, no key → says so, prompt in nonce
+  blocks with no contact data; brainstorm refusals before the model (the call is never made), the eight chips pass, five
+  ideas zod-checked, one dropped, an agent anniversary → list, 4 ideas refused; Add re-checks (zod strict + checks), one
+  custom per trigger, Remove, another LO can't remove; a dated playbook drafts until approved, then sends once per person
+  through the gate (two sends at once send once), never to DNC/agents/leads/another book, not after its days; a custom
+  birthday text takes the built-in's place; preview email (signature text + HTML, footer, stop line, gate OK, no touch
+  written, another book's id ignored), text (sign-off and STOP, segments, "Not OK to text them"), agent picker; assistants
+  refused everywhere with no model call; Concierge focus routes and keys. Question bank: 23 new rows, all routed.
+
+QA
+Local `npm start` on 3100 with CC_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false; QA_CHROME=/opt/pw-browsers/chromium; memory stores.
+- QA_PAR=2 node scripts/qa/text-fit.mjs, fresh server: 151 pages + opened states, 3136 views: FINDINGS none (the
+  coming-soon page needs a SITE_LOCK server on 3101; not run).
+- node scripts/qa/buttons.mjs: 544 page views (76 pages × 390/1280 × Night/Paper): PROBLEMS none.
+- node scripts/qa/hydration.mjs with QA_LOADS=120: 120 slow-stream + 120 busy-server loads: React #418 0.
+- Walk-through (scratch Playwright script, a second server with a stand-in Messages API on localhost:3999 through
+  ANTHROPIC_BASE_URL and a stand-in RESEND key): added Ana Birch (past client) and Gus Ward (agent), typed a signature,
+  turned the team on. Playbooks "i" opens the tutorial. Birthday: text → Edit with a rate → "It can't be saved: it mentions
+  a rate or a percentage…"; edited, {company} inserted with its chip (79 of 300 characters · about 2 text segments) → Save
+  → "Edited · approve the new wording" → Approve → "Edited · your wording is approved." Preview with Ana: the text with
+  the sign-off and STOP line, 1 segment, "Not OK to text them: No permission to text on file"; Home anniversary preview:
+  "OK to email them now.", the HTML with the signature and footer in the frame. Write a new version: 3 came back, the
+  rate one dropped, 2 shown; "Use this one" filled the editor; Save. Brainstorm "New year": 5 → 4 shown (1 dropped);
+  Add "New year hello" → "Yours · New · approve it…", list Past clients + today → "Once on December 2, 2026, to everyone
+  on "Past clients"". Run now → a draft "New year hello: Ana Birch". /mlo/agents/setup?focus=pb-edit-birthday-text opens
+  that card's editor. No page errors, nothing wider than the screen. One fix from the shots: long badges now wrap at 390px.
+- Screenshots (390/1280, Night/Paper): scratchpad d103/ — edit, versions, brainstorm, preview (email), preview-text,
+  custom, tip.
+
+Known issues
+- The open panels (editor, versions, preview, brainstorm ideas) were checked in the walk-through and its shots, not by
+  text-fit/buttons (they audit the page as it loads, panels closed).
+- The real model wasn't called (no key here): the stand-in proves the path; the wording quality of real versions and
+  ideas is unverified until a preview with the key.
+- Preview shows the saved words, not unsaved editor text (Save first).
+- Approving after the morning plan doesn't turn today's existing drafts into sends (D54 behavior, unchanged).
+
+Decisions the owner can change
+- Saving, Put back the original and Remove all take the approval away (even when the words go back to ones approved
+  before).
+- The built-in "Welcome a new agent" keeps its "short coffee meeting"; any edit of it must drop the coffee (AGENT_VALUE
+  for agents, as in Write it with M8).
+- A custom playbook on one of the team's triggers takes the built-in's place (one per trigger; per channel for birthdays);
+  agents get only birthday, list or date ones.
+- Dated playbooks: planned for 3 days from the date, then dropped; list playbooks: quiet 30 days, 25 a run, 60-day pace.
+- Limits: email body 600 characters, text 300 and 3 segments with the sign-off, 30 custom playbooks.
+- Assistants see playbooks read-only (they can still press Approve on their own empty team, as before).
+
+Next up
+- D104: tap-and-hold preview sheet hosting PlaybookHead / PlaybookApproval / PlaybookPanel.

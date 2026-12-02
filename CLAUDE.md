@@ -485,6 +485,20 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     when automatic, drops it after the day; past the daily cap the rest become drafts. Home: a "Birthday today" card (`BIRTHDAY_SCORE` 81)
     when the gate lets you call (`birthdayFacts`), "Birthday note sent · call to say happy birthday" once one went. The AI never gets the
     date: Write it with M8's Birthday pick may say "Today is their birthday."; the sweep and Ask skip birthday cards. No list rule (D80).
+    D103 playbooks you can change (owner 2026-12-02; `lib/agents/{playbook-store,playbook-rules,playbook-book,playbook-ai,playbook-preview}.ts`,
+    `app/mlo/agents/setup/{Playbooks,PlaybookBrainstorm}.tsx`, copy `lib/content/playbooks.ts`): per-owner rows in `cc_playbooks` (memory fallback);
+    built-ins keep their shipped words for "Put back the original". Edit (fields as chips: {first} {myFirst} {myName} {company} {area}; anything
+    else in braces refused) is checked on Save as a send is (`checkPlaybook`: Compliance's review, D97 `checkWritten`, D49 RATES/CLAIMS, AGENT_VALUE
+    named for agents and for the birthday notes, email ≤600, text ≤3 segments with the sign-off); Save, Put back and Remove drop the approval
+    ("Edited · approve the new wording"); hard rule in `sendDueMoves`: a send goes only if its words equal the approved playbook filled in
+    (`exactlyApproved`), else back to a draft. Write a new version with M8 ("concierge" route): purpose, words, channel, audience and the
+    Concierge voice notes in nonce blocks; exactly 3 (zod), failing ones dropped; no key → says so. Brainstorm with M8: theme refusals first
+    (`themeIssue`: rate numbers, trigger, value for referrals, contact without permission, protected, hardship), exactly 5 ideas, each mapped
+    (`triggerFor`) to new_lead/anniversary/quiet_90/birthday (custom takes the built-in's place, one per trigger) or "Runs from a list" (list:
+    quiet 30 days; date: once on a picked date to a picked list, `pbd:` keys claimed once per person, 3 days then dropped); Add = unapproved,
+    Remove-able. Preview with a real name (own book, audience-matched): signature HTML + footer or sign-off/STOP + segments, and the gate's
+    answer; never sends. Assistants can't change playbooks. InfoTips beside Playbooks, Approve, Edit, Write, Preview, Brainstorm. Concierge
+    intents pbedit/pbwrite/pbpreview/pbbrainstorm (`?focus=pb-<mode>-<id>`, `#pb-brainstorm`). D104: card = PlaybookHead + PlaybookApproval + PlaybookPanel.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -593,7 +607,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1467 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1490 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

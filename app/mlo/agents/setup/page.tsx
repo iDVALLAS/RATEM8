@@ -4,11 +4,18 @@ import PageShell from "@/app/mlo/CcShell";
 import { requireViewer } from "@/lib/mlo/page-auth";
 import { decodeFlash } from "@/lib/mlo/flash";
 import { teamStore, type Source } from "@/lib/agents/store";
-import { goalPlan, playbookStatus } from "@/lib/agents/service";
+import { goalPlan } from "@/lib/agents/service";
+import { canEditPlaybooks, playbookViews } from "@/lib/agents/playbook-book";
+import { playbookCopy as PB } from "@/lib/content/playbooks";
+import { dayIn } from "@/lib/contacts/birthday";
+import { zoneFor } from "@/lib/profile/prefs";
+import InfoTip from "../../InfoTip";
+import Playbooks from "./Playbooks";
+import PlaybookBrainstorm from "./PlaybookBrainstorm";
 import { AGENTS } from "@/lib/agents/team";
 import { GIFT_RULES } from "@/lib/agents/runner";
 import { FlashBox } from "../../MloChrome";
-import { assignListAction, listingsAction, newAgentsAction, playbookAction, settingsAction, stopListAction } from "../actions";
+import { assignListAction, listingsAction, newAgentsAction, settingsAction, stopListAction } from "../actions";
 import { teamListRows } from "@/lib/agents/lists";
 import { teamListsCopy as TL } from "@/lib/content/team-lists";
 import TeamListAsk from "./TeamListAsk";
@@ -30,8 +37,8 @@ const SOURCE_LABELS: Record<Source, string> = {
 };
 
 /** /mlo/agents/setup — turn the team on, choose where it looks, goals, gifts, playbooks and lists (D54). */
-export default async function TeamSetup({ searchParams }: { searchParams: Promise<{ f?: string; ask?: string }> }) {
-  const { f, ask } = await searchParams;
+export default async function TeamSetup({ searchParams }: { searchParams: Promise<{ f?: string; ask?: string; pb?: string }> }) {
+  const { f, ask, pb } = await searchParams;
   const v = await requireViewer();
   const me = v.user;
   if (!me) {
@@ -42,7 +49,13 @@ export default async function TeamSetup({ searchParams }: { searchParams: Promis
     );
   }
   const s = await teamStore().settings(me.id);
-  const pbs = playbookStatus(s);
+  // D103: the loan officer's own playbooks (their wording, the ones they added), with approval and when each runs.
+  const book = await playbookViews(me);
+  const canEdit = canEditPlaybooks(me);
+  const flash = decodeFlash(f);
+  // A playbook's own message (Saved, refused, put back) shows on its card, not at the top.
+  const flashFor = pb && book.views.some((x) => x.id === pb) ? pb : null;
+  const today = dayIn(await zoneFor(me).catch(() => "America/Los_Angeles"), new Date());
   const g = s.goals;
   const plan = goalPlan(g);
   // D101: lists given to the team, and the loan officer's other saved lists.
@@ -53,7 +66,7 @@ export default async function TeamSetup({ searchParams }: { searchParams: Promis
       <div className="mlo-wrap">
         <p className="mlo-note"><Link href="/mlo/agents">← AI assistants</Link></p>
         <h1 className="tagline text-4xl">Set up your team</h1>
-        <FlashBox flash={decodeFlash(f)} />
+        <FlashBox flash={flashFor ? null : flash} />
 
         <form action={settingsAction}>
           <section className="mlo-section" aria-labelledby="on-h">
@@ -116,34 +129,16 @@ export default async function TeamSetup({ searchParams }: { searchParams: Promis
           </div>
         </form>
 
-        <section className="mlo-section" id="playbooks" aria-labelledby="pb-h">
-          <h2 id="pb-h" className="text-xl">Playbooks</h2>
-          <p className="mlo-note">Approve one and your team may send it on its own when it fits, through your contact rules. Until then it shows up as a draft for you to send. Your email signature and the required lines (NMLS, company, Equal Housing, a way to stop) are added to every email.</p>
-          <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
-            {pbs.map((p) => (
-              <div key={p.id} className="ag-pb">
-                <div className="mlo-row-form" style={{ justifyContent: "space-between" }}>
-                  <strong>{p.label}</strong>
-                  <span className={`ag-badge ag-badge--${p.agent}`}>{AGENTS[p.agent].name} · {p.channel}</span>
-                </div>
-                <p className="mlo-note" style={{ margin: 0 }}>When: {p.when}</p>
-                <pre>{p.subject ? `Subject: ${p.subject}\n\n` : ""}{p.body}</pre>
-                <div className="mlo-row-form">
-                  {p.approved ? (
-                    <>
-                      <span className="mlo-note">Approved: sends on its own.</span>
-                      <form action={playbookAction.bind(null, p.id, false)}><button type="submit" className="mlo-btn mlo-btn--ghost">Take back</button></form>
-                    </>
-                  ) : (
-                    <>
-                      {p.stale ? <span className="mlo-note">The wording changed since you approved it.</span> : null}
-                      <form action={playbookAction.bind(null, p.id, true)}><button type="submit" className="mlo-btn">Approve</button></form>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+        <section className="mlo-section" id="playbooks" aria-labelledby="pb-h" data-cc-help="team.playbooks">
+          <div className="ag-pb__panelhead">
+            <h2 id="pb-h" className="text-xl">Playbooks</h2>
+            <InfoTip label={PB.head.tipLabel} title={PB.head.tipTitle}>
+              {PB.head.tip.map((t) => <p key={t}>{t}</p>)}
+            </InfoTip>
           </div>
+          <p className="mlo-note">{PB.head.intro}</p>
+          <Playbooks views={book.views} lists={book.lists} canEdit={canEdit} flashFor={flashFor} flash={flashFor ? flash : null} today={today} />
+          {canEdit ? <PlaybookBrainstorm /> : <p className="mlo-note">{PB.write.assistant}</p>}
         </section>
 
         <section className="mlo-section" id="lists" aria-labelledby="lists-h">
