@@ -54,6 +54,9 @@ import { BATCH_WRITE, emptyFacts, floatPageOf, isBatchTopic, suggestionFor, type
 import { brainstormIdeas, emptyPack, ideaStepKey, packText, POLISH_SYSTEM, type Idea, type IdeaPack } from "./brainstorm";
 import { FACT_OF, factAnswer, guideAnswer, guideText, handoffOf, isAskContext, MEMBERS, viewOf, visibleGuide, WRITE_WORDS, type AnswerView, type AskContext, type Facts, type GuideEntry, type Member, type Route } from "./guide";
 import { floatOn } from "./switch";
+import { birthdayKey } from "@/lib/agents/playbooks";
+import { dayIn, daysToBirthday, isBirthdayOn, yearOf } from "@/lib/contacts/birthday";
+import { zoneFor } from "@/lib/profile/prefs";
 
 const DAY = 86_400_000;
 /** The most drafts one "Draft N notes" makes. */
@@ -79,7 +82,12 @@ export async function bookUserOf(actor: User): Promise<User | null> {
   return u && u.status === "active" ? u : null;
 }
 
-type Book = { owner: User; contacts: Contact[]; cards: TodayCard[]; last: Map<string, string>; refPriced: boolean; partnerAgents: Contact[] };
+/**
+ * D102: `birthdays` = clients whose birthday is today (the owner's own day) that the team hasn't made a birthday note
+ * for yet; `birthdaysWeek` = everyone with a birthday in the next 7 days (today included). Counts and ids only: a
+ * birthday never goes into a pack or to a model.
+ */
+type Book = { owner: User; contacts: Contact[]; cards: TodayCard[]; last: Map<string, string>; refPriced: boolean; partnerAgents: Contact[]; birthdays: Contact[]; birthdaysToday: number; birthdaysWeek: number };
 
 /** Every dated reason in one book (all of them, not just today's top 15), plus each person's last touch. */
 async function gatherBook(owner: User, now: Date): Promise<Book> {
@@ -100,7 +108,14 @@ async function gatherBook(owner: User, now: Date): Promise<Book> {
   // Agents the loan officer added through the team, or linked to a client's loan (D54; never RETR production data).
   const linked = new Set(mine.map((c) => c.partnerUpdates?.agentContactId).filter(Boolean) as string[]);
   const partnerAgents = mine.filter((c) => c.kind === "agent" && !c.locked && (c.source.startsWith("team:") || linked.has(c.id)));
-  return { owner, contacts: mine, cards, last: new Map(threads.map((t) => [t.contactId, t.at])), refPriced: !!ref, partnerAgents };
+  // D102: today's and this week's birthdays, in the loan officer's own time zone.
+  const day = dayIn(await zoneFor(owner).catch(() => "America/Los_Angeles"), now);
+  const withBday = mine.filter((c) => !c.locked && c.birthday);
+  const today = withBday.filter((c) => isBirthdayOn(c.birthday, day));
+  const moved = await Promise.all(today.map(async (c) => (await Promise.all((["email", "text"] as const).map((ch) => teamStore().moveByKey(owner.id, birthdayKey(ch, c.id, yearOf(day))).catch(() => null)))).some(Boolean)));
+  const birthdays = today.filter((c, i) => c.kind === "contact" && !moved[i]).sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`) || a.id.localeCompare(b.id));
+  const birthdaysWeek = withBday.filter((c) => (daysToBirthday(c.birthday, day) ?? 99) < 7).length;
+  return { owner, contacts: mine, cards, last: new Map(threads.map((t) => [t.contactId, t.at])), refPriced: !!ref, partnerAgents, birthdays, birthdaysToday: today.length, birthdaysWeek };
 }
 
 const ofKind = (b: Book, k: TodayCard["kind"]) => {
@@ -133,6 +148,8 @@ export async function floatFacts(actor: User, ref: PageRef, now = new Date()): P
   f.replies = replies;
   f.newLeads = ofKind(b, "new_lead").length;
   f.anniversaries = ofKind(b, "anniversary").length;
+  f.birthdays = b.birthdays.length;
+  f.birthdaysWeek = b.birthdaysWeek;
   f.quiet = ofKind(b, "check_in").length;
   f.agentsQuiet = quietAgents(b, now).length;
   f.drafts = drafts;
@@ -167,6 +184,8 @@ export type BatchResult = { ok: true; topic: BatchTopic; member: AgentKey; made:
 async function batchPeople(b: Book, topic: BatchTopic, now: Date): Promise<Contact[]> {
   const byId = new Map(b.contacts.map((c) => [c.id, c]));
   if (topic === "agents") return quietAgents(b, now).sort((x, y) => (b.last.get(x.id) ?? "").localeCompare(b.last.get(y.id) ?? "") || x.id.localeCompare(y.id));
+  // D102: clients with a birthday today the team hasn't already written to (their playbook notes, sent or waiting).
+  if (topic === "birthday") return b.birthdays;
   const kind = topic === "anniversary" ? "anniversary" : "check_in";
   return ofKind(b, kind)
     .sort((x, y) => y.score - x.score || x.name.localeCompare(y.name))
@@ -275,6 +294,8 @@ export async function drumUp(actor: User, now = new Date()): Promise<{ ok: true;
     const withRate = b.contacts.filter((c) => c.kind === "contact" && c.relationship === "past_client" && !c.locked && c.loan?.noteRate).length;
     add("refi", "finder", withRate, F.business.items.refiUnpriced(withRate), [{ kind: "link", href: "/mlo/refi", label: A.refi }]);
   }
+  // D102: this week's birthdays; today's can be drafted now, and approved playbooks send on the day.
+  add("birthdays", "marketing", b.birthdaysWeek, F.business.items.birthdays(b.birthdaysWeek, b.birthdaysToday), [...(b.birthdays.length ? [{ kind: "batch", topic: "birthday", label: A.draftToday } as DrumAction] : []), { kind: "link", href: "/mlo/agents/setup#playbooks", label: A.playbooks }]);
   const anniv = ofKind(b, "anniversary").length;
   add("anniversary", "marketing", anniv, F.business.items.anniversary(anniv), [{ kind: "batch", topic: "anniversary", label: A.draft }]);
   const quiet = ofKind(b, "check_in").length;

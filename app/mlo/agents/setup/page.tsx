@@ -12,6 +12,7 @@ import { assignListAction, listingsAction, newAgentsAction, playbookAction, sett
 import { teamListRows } from "@/lib/agents/lists";
 import { teamListsCopy as TL } from "@/lib/content/team-lists";
 import TeamListAsk from "./TeamListAsk";
+import { birthdayCopy } from "@/lib/content/birthdays";
 import "../../mlo.css";
 import "../agents.css";
 
@@ -57,8 +58,9 @@ export default async function TeamSetup({ searchParams }: { searchParams: Promis
         <form action={settingsAction}>
           <section className="mlo-section" aria-labelledby="on-h">
             <h2 id="on-h" className="text-xl">Run the team</h2>
-            <div className="ag-checks" style={{ marginTop: 8 }}>
+            <div className="ag-checks" style={{ marginTop: 8, display: "grid", gap: 4 }}>
               <label><input type="checkbox" name="enabled" defaultChecked={s.enabled} /> On: plan every morning, send approved playbooks at midday</label>
+              <label><input type="checkbox" name="birthdays" defaultChecked={s.birthdays !== false} /> {birthdayCopy.setup.toggle}</label>
             </div>
             <p className="mlo-note">Messages only go out on their own from playbooks you approve below, and every one passes Compliance and your contact rules (permission, do-not-call, quiet hours, state rules). Everything else waits for you. Money is never spent without your yes.</p>
             <label className="mlo-field" style={{ maxWidth: 320, marginTop: 10 }}>

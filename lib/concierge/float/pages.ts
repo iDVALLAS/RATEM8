@@ -2,9 +2,9 @@
  * lib/concierge/float/pages.ts — which page the floating Concierge is on, and the one job it offers there (D98).
  * Pure and client-safe: the server gathers the counts (lib/concierge/float/service.ts) and this picks the job.
  *
- * Home's job is a dated reason from the loan officer's own book, handed to Marketing as drafts: home anniversaries in
- * the next two weeks, then people quiet for 90 days. Birthdays aren't one: Command Center keeps no birth dates (D74),
- * so that waits for an owner decision. Then replies, new leads and drafts waiting. Other pages get their own default
+ * Home's job is a dated reason from the loan officer's own book, handed to Marketing as drafts: D102 birthdays today
+ * (month and day only; "Draft or send N birthday notes"), then home anniversaries in the next two weeks, then people
+ * quiet for 90 days. Then replies, new leads and drafts waiting. Other pages get their own default
  * (Contacts: Clean up or Ask M8 for a list; a contact: Write it with M8; a loan: the LOA).
  */
 import type { AgentKey } from "@/lib/agents/team";
@@ -16,13 +16,14 @@ export const FLOAT_PAGES = ["home", "contacts", "contact", "loan", "pipeline", "
 export type FloatPage = (typeof FLOAT_PAGES)[number];
 export type PageRef = { page: FloatPage; id: string | null; navKey: string | null };
 
-export const BATCH_TOPICS = ["anniversary", "checkin", "agents"] as const satisfies readonly BatchTopic[];
+export const BATCH_TOPICS = ["anniversary", "checkin", "agents", "birthday"] as const satisfies readonly BatchTopic[];
 export const isBatchTopic = (v: unknown): v is BatchTopic => (BATCH_TOPICS as readonly unknown[]).includes(v);
 /** Which "Write it with M8" quick pick each batch uses, and who it's handed to. */
 export const BATCH_WRITE: Record<BatchTopic, { topic: WriteTopic; member: AgentKey }> = {
   anniversary: { topic: "home_anniversary", member: "marketing" },
   checkin: { topic: "check_in", member: "marketing" },
   agents: { topic: "agent_check_in", member: "partner" },
+  birthday: { topic: "birthday", member: "marketing" },
 };
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -60,6 +61,9 @@ export type FloatFacts = {
   replies: number;
   newLeads: number;
   anniversaries: number;
+  /** D102: birthdays today (the loan officer's own day) not yet given a note, and birthdays in the next 7 days. */
+  birthdays: number;
+  birthdaysWeek: number;
   quiet: number;
   agentsQuiet: number;
   drafts: number;
@@ -72,7 +76,7 @@ export type FloatFacts = {
   loan: { borrower: string } | null;
 };
 
-export const emptyFacts = (): FloatFacts => ({ people: 0, replies: 0, newLeads: 0, anniversaries: 0, quiet: 0, agentsQuiet: 0, drafts: 0, cleanup: 0, openLoans: 0, loaTasks: 0, contact: null, loan: null });
+export const emptyFacts = (): FloatFacts => ({ people: 0, replies: 0, newLeads: 0, anniversaries: 0, birthdays: 0, birthdaysWeek: 0, quiet: 0, agentsQuiet: 0, drafts: 0, cleanup: 0, openLoans: 0, loaTasks: 0, contact: null, loan: null });
 
 export type FloatAction = { kind: "batch"; topic: BatchTopic; count: number } | { kind: "link"; href: string } | { kind: "view"; view: "brainstorm" | "help" | "import" | "business" };
 export type Suggestion = { key: string; member: AgentKey; title: string; note: string; label: string; action: FloatAction };
@@ -83,6 +87,7 @@ const link = (href: string): FloatAction => ({ kind: "link", href });
 /** Home's dated reasons and waiting work, most useful first. Each only when there's something to do. */
 function homeJobs(f: FloatFacts): Suggestion[] {
   const out: Suggestion[] = [];
+  if (f.birthdays) out.push({ key: "birthday", member: "marketing", ...F.suggest.birthday(f.birthdays), action: { kind: "batch", topic: "birthday", count: f.birthdays } });
   if (f.anniversaries) out.push({ key: "anniversary", member: "marketing", ...F.suggest.anniversary(f.anniversaries), action: { kind: "batch", topic: "anniversary", count: f.anniversaries } });
   if (f.quiet) out.push({ key: "checkin", member: "marketing", ...F.suggest.checkin(f.quiet), action: { kind: "batch", topic: "checkin", count: f.quiet } });
   if (f.replies) out.push({ key: "replies", member: "chief", ...F.suggest.replies(f.replies), action: link("/mlo/inbox") });

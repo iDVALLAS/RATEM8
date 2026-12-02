@@ -157,6 +157,9 @@ export const INTENTS: Intent[] = [
   // D101: Ask M8 for a list (Contacts), or Lists for your team (agents, or named for the team). First, so they win ties.
   { id: "teamlist", key: "agents", member: "partner", href: "/mlo/agents/setup#team-ask", signals: [[TEAM_LIST_ASK, 15]] },
   { id: "makelist", key: "contacts", member: "finder", href: "/mlo/contacts#ask-list", signals: [[LIST_ASK, 11]] },
+  // D102: birthdays (month and day only). Sending them is the Marketing assistant's playbooks; today's are on Home's Who to reach.
+  { id: "birthdaysend", key: "agents", member: "marketing", href: "/mlo/agents/setup#playbooks", signals: [[/\b(send|sending|text|texting|e-?mail|approve|turn on|set ?up|automat\w*|schedule)\b[^.?!]{0,30}\b(birthdays?|b-?days?)\b|\b(birthday|b-?day) (texts?|texting|e-?mails?|notes?|messages?|wishes|greetings?|playbooks?)\b/i, 13]] },
+  { id: "birthdays", key: "home", member: "marketing", href: "/mlo#reach", signals: [[/\b(birthdays?|b-?days?)\b/i, 11]] },
   // Your own details (Getting started → Your details): the booking link, the application link, the phone.
   { id: "booking", key: "welcome", member: "concierge", href: "/mlo/welcome?focus=booking-link#booking-link", follow: /\b(booking|calendly|calendar|scheduling|schedule)\b/i, signals: [[/\bbooking\b/i, 6], [/\bcalendly\b|\bcal\.com\b|\bacuity\b|\bhubspot meetings?\b|\bscheduler\b/i, 7], [/\b(calendar|cal|scheduling|schedule|appointment|meeting)s? (link|page|url)\b/i, 7], [/\bbook (a )?(call|time|meeting|appointment)s?\b/i, 6]] },
   { id: "application", key: "welcome", member: "concierge", href: "/mlo/welcome?focus=application-link#application-link", follow: /\b(application|apply|portal|upload|app|1003|pos)\b/i, signals: [[/\b(application|apply|app|1003|loan app|portal|upload|document upload|doc upload|pos)( link| url| page)\b/i, 8], [/\b(borrower|arive|secure) portal\b/i, 6], [/\bportal\b/i, 3], [/\b1003\b|\bpos\b/i, 4]] },
@@ -245,6 +248,7 @@ const VOCAB = [
   "replies", "details", "license", "licenses", "sponsor", "phone", "number", "signups", "pricing", "launch", "checklist", "automations", "report", "weekly",
   "budget", "vendor", "sources", "mileage", "dictation", "assistant", "assistants", "anniversary", "realtor", "realtors", "agents", "clients",
   "device", "devices", "computer", "timezone", "scorecard", "script", "replied", "reminders", "drafts", "lessons", "lesson", "playbooks", "please", "milestones",
+  "birthday", "birthdays", "playbook", "approve",
 ];
 /** Words that are fine as they are (never "corrected"). */
 const KNOWN = new Set<string>([

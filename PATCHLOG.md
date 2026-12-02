@@ -9379,3 +9379,126 @@ Decisions (the owner can change these)
 Next up
 - The owner's review of the new fields and the two playbooks' wording; a run on a Neon preview; the real-AI check of the ask
   with the new fields.
+
+## D102 — Birthdays: month and day only, a note on the day, a call on Your day (2026-12-02)
+
+Owner decision (2026-12-02), replacing D98's "Birthdays: none": keep birthdays as month and day only (the year is thrown
+away on the device before anything is saved); on the day a birthday email and a birthday text go out on their own,
+through the contact rules; the person is also a call on Home's "Who to reach"; the birthday itself never goes to the AI.
+
+Files
+- New: lib/contacts/birthday.ts (pure: Birthday, validBirthday, cleanBirthday, isBirthdayHeader, readBirthday,
+  birthdayLabel, mmdd, dayIn, observedIn, isBirthdayOn, daysToBirthday), lib/content/birthdays.ts,
+  lib/contacts/birthday.test.ts, lib/agents/birthdays.test.ts.
+- Changed: lib/contacts/{mapping,review,smart,service,reimport,merge,manage}.ts, app/mlo/contacts/import/{ColumnsStep,
+  ImportWizard,ReviewStep}.tsx, lib/content/contacts-import.ts, app/mlo/contacts/{actions.ts,[id]/page.tsx},
+  lib/export/{service,export.test}.ts, lib/agents/{playbooks,runner,service,store}.ts, app/mlo/agents/{actions.ts,
+  setup/page.tsx}, lib/today/{rank,facts}.ts, app/mlo/page.tsx, lib/concierge/{agent,desk,write}.ts,
+  lib/concierge/float/{pages,service,guide,question-bank,float.test}.ts, lib/content/concierge-float.ts, CLAUDE.md.
+
+What changed
+1. The field. `Contact.birthday` is `{ month, day }` and nothing else (Feb 29 allowed, Apr 31 not). `cleanBirthday` keeps
+   only those two numbers on every way in (the import batch's zod `.strict()` object, importBatch, re-import, the edit).
+   No year is stored anywhere: not a field, not notes, not "as written", not audit (contact.birthday rows carry the id
+   only), not export. Download everything writes `birthday` as "MM-DD".
+2. Import. A Birthday / DOB / D.O.B. / Date of Birth / Birth date column feeds only the new Birthday field
+   ("Birthday (month and day only)"); `headerAllowed` keeps it out of every other field, and `buildRecords` never makes it
+   (or SSN, account-number or other private columns, even when a caller asks) a note, tag or own field. A co-borrower's
+   birth date never matches. The card offers Birthday or Don't import only, shows samples as "May 14", and says the year is
+   dropped on this device and M8 never sees the column. `readBirthday` reduces each cell on the device while the file is
+   read: 1980-05-14 (with a time), 5/14/1980, 14/05/1980 (the D74 date-order question; a birthday-only example shows
+   "03/04" → "March 4" / "3 April", never its year), 5/14, May 14, May 14 1980, 14 May, Sept. 3rd, Excel serials. A cell
+   that can't be read is left blank with a reason code only (`valueSkips`: birthday_unreadable / birthday_order /
+   birthday_day); the Skipped CSV lists that row with the reason and no cells at all; Skipped's tab says how many. A
+   skipped row's cells (uploaded with the Skipped CSV) are blanked for birthday and private columns. The column is still
+   never in the D93 AI sample: `isSensitive` covers it ("D.O.B." included, which the old pattern missed), and the
+   server's readMessage drops it again. In-file merges, D75 "Only fill in blanks" (fills a blank birthday) and "Use the
+   newer information" (replaces it), the D75 snapshot and undo, and D77 merge (kept record's, else the other's) carry it.
+3. Contact page. Details has a Birthday row ("May 14" or Not known) with the pencil → #birthday-edit: month and day pickers,
+   Save birthday, Clear birthday (bound updateBirthdayAction / clearBirthdayAction; canSee, so an assistant works in
+   assistsUserId's book). Write it with M8's Birthday pick tells the model "Today is their birthday." only when it is
+   (in the book owner's time zone), never a date.
+4. Two playbooks, Marketing's, unapproved until the owner approves the wording on /mlo/agents/setup#playbooks:
+   "Birthday: email" (Subject: Happy birthday, {first} / Hi {first}, Happy birthday! I hope the year ahead is a great one.
+   {myFirst}) and "Birthday: text" (Happy birthday, {first}! Hope it's a great one. {myFirst}). Both pass Compliance as a
+   client message and as an agent message, and check:copy.
+5. On the day. The team run (`fromBirthdays` in lib/agents/runner.ts; on unless Set up your team's new Birthdays box is
+   unticked) takes everyone whose birthday is today in the loan officer's D79 time zone (Feb 29 → Feb 28 in other years).
+   Never: on hold, a previous employer's list (even released), on the do-not-call list, anyone who said stop, or anyone
+   whose latest message puts them in a "reply personally" lane (D8 `laneFor`: a hard life event, a protected topic). Each
+   channel only when it's set up (email connected / texting registered) and the gate allows it now or later today (quiet
+   hours make a text wait). Approved = a send, else a draft. Keys bday:<email|text>:<contact>:<year> with ids fixed by the
+   key. `sendMove` reviews a birthday as strictly as an agent message, asks the gate again (quiet hours wait without using
+   anything up), checks the channel is ready, then claims the note once per person, channel and year in the automation
+   store before it goes (two runs at once never both send; the loan officer's own Send of the draft claims too). An
+   automatic send after the day is dropped ("Their birthday has passed"). The D54 daily cap counts birthdays; past it the
+   rest become drafts ("Today's limit … waits for your OK"). Agents get the same plain words (nothing of value, RESPA).
+6. Home. A "Birthday today: <name>" card (CardKind birthday, score 81: below a reply, new lead, promise or loan deadline;
+   above an anniversary, a check-in and most refinance looks) when the gate lets you call them (call, check-ins; quiet
+   hours mean later today), with the existing Call button; "Birthday note sent · call to say happy birthday" once a
+   birthday note went. The Concierge sweep and Ask skip birthday cards (nothing to a model); the morning email lists them.
+7. Floating Concierge. Home's top job is "Draft or send N birthday notes" (batch `birthday`: clients with a birthday today
+   the team hasn't written to; Marketing's D97 drafts on the desk). Drum up business shows "N birthdays this week" with
+   Draft today's and Birthday playbooks. Two intents: sending/approving birthday notes → Set up your team #playbooks;
+   "who has a birthday today" → Home #reach (new id). 16 phrasings in the question bank (plain, typo, synonym).
+8. Lists: not added. D80's fair-lending rule keeps birth date out of lists (and Ask M8 for a list still refuses birthday
+   asks); a "birthday this month" list is the owner's call (see Decisions).
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1467 vitest tests (+26 over D101's 1441), build, check:bundle all pass.
+- New tests: parsing (15 formats to month/day, nothing else returned), refusals with codes (Apr 31, Feb 29 1981, swapped
+  order, a bare year), validation and cleaning, Feb 29 on Feb 28, the column feeds only Birthday (a co-borrower's never;
+  SSN and account numbers still blocked), an import's records, notes and Skipped CSV carry no year or cell, the date
+  question for a birthday column, the column card, the D93 sample and the server re-check, server batch cleaning, re-import
+  fill/newer and undo, merge, the Details edit (assistant in the book; another LO refused); export "02-09"; sending:
+  unapproved = drafts for exactly the allowed people (stop, DNC, hold, previous employer, hardship lane excluded), approved
+  = email and text through the senders with the plain words, two runs at once send once, nothing more that year, the cap
+  turns the rest into drafts, quiet hours wait and a day-late send is dropped, Feb 29, a channel not set up plans
+  nothing, the switch; Home card and its order; Write it with M8 says only "Today is their birthday."; the Concierge counts;
+  the question bank.
+
+QA
+Local `npm start` on 3100 with CC_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false; QA_CHROME=/opt/pw-browsers/chromium; memory stores.
+- QA_PAR=2 node scripts/qa/text-fit.mjs, fresh server: 151 pages + opened states, 3136 views at 360/390/768/1024/1280 in
+  Night and Paper: FINDINGS none (the coming-soon page needs a SITE_LOCK server on 3101; not run).
+- node scripts/qa/buttons.mjs: 544 page views (76 pages × 390/1280 × Night/Paper): PROBLEMS none.
+- node scripts/qa/hydration.mjs with QA_LOADS=120: 120 slow-stream + 120 busy-server loads: React #418 0.
+- Walk-through (Playwright scratch script; a fresh server with a stand-in RESEND_API_KEY/LOANM8_FROM_EMAIL so email reads
+  as set up): imported past-clients.csv with a DOB column (05/14/1980, 1975-11-30, April 31 1971, Feb 29). Check columns:
+  "DOB · Sure · Examples: May 14 · November 30 · February 29 · Goes into Birthday (month and day only)", options Birthday /
+  Don't import only. Fix and tag: "1 birthday couldn't be read, so it's left blank (the people are still imported)".
+  Download everything's contacts.csv: Ana 05-14, Ben 11-30, Cal blank, Dot 02-29, empty notes, no year anywhere. Ana's
+  Details: Birthday May 14 → pencil → December 1 (today in Pacific) → "Birthday saved." Team on (Birthdays box ticked by
+  default), Birthday: email approved, Run now: "Happy birthday email to Ana Birch" sent through sendEmail (the gate); with
+  no real Resend from here it was recorded as a failed email on her timeline and the move read "Not sent: Resend didn't
+  accept the email." (the real send path, short of Resend). Home showed nothing for her until a do-not-call check was
+  recorded (a check-in call needs one), then "Birthday today: Ana Birch · Call to say happy birthday. · Call (206)
+  555-4101". No page errors.
+- Screenshots: /tmp/claude-0/-home-user/b68cecef-0a78-5e4b-b60b-61f6f6025b5e/scratchpad/d102/ (the import Birthday card,
+  Details with the birthday edit open, the two birthday playbooks, the Home card; each at 390 and 1280 in Night and Paper).
+
+Known issues
+- Not run against a real Neon database (the field rides in the contact's jsonb body; nothing new in SQL).
+- The real model's Birthday wording is unverified here (no key); the plain template is used without it.
+- The team must be on for birthday notes to go out (they're its playbooks); with the team off, Home's call card and the
+  Concierge's "Draft or send" batch still work.
+- A birthday note's claim is used once the gate and channel checks pass; if the provider then fails (Resend or Twilio
+  down), that year's note on that channel isn't retried (the move becomes a task with the reason).
+- Notes are planned in the morning sweep and sent at the midday tick (or Run now), as every D54 playbook is; a text that
+  waits for calling hours past the last run of the day is dropped, not sent late.
+- Imports from phone contacts (vCard BDAY) still don't read birthdays.
+- Not D102: lib/leads/d83.test.ts can fail about once in a few hundred runs: a random event id ending in "Bo" (e.g.
+  "…ZBo") matches its /Bo\b/ "no personal data" check. Seen once during this patch's verify; the rerun passed.
+
+Decisions (the owner can change these)
+- Birthdays on by default once the team is on (Set up your team › Birthdays box); both playbooks start unapproved.
+- Score 81 on Home; the Concierge's batch drafts for clients only (agents get the team's plain playbook).
+- Email to a past client follows the gate (allowed without a recorded yes, with its way to stop); texts need a yes for
+  check-ins and offers.
+- Previous-employer lists stay out even after they're released.
+- A day-late automatic send is dropped; the loan officer's own Send of a birthday draft the next day still works (once).
+- No birthday list rule (D80 keeps birth dates out of lists).
+
+Next up
+- D103: editing the playbooks' wording. The owner's review of the two birthday playbooks; a run on a Neon preview.

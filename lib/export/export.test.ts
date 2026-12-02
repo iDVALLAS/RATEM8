@@ -94,4 +94,17 @@ describe("Download everything (D53.1)", () => {
     const everything = [...files.values()].map((b) => b.toString("utf8")).join("\n");
     expect(everything).not.toMatch(/Sealed|refreshSealed|accessSealed/);
   });
+
+  it("D102: a birthday leaves only as MM-DD", async () => {
+    await importBatch(me, "contacts", [rec("Cara", { birthday: { month: 2, day: 9, year: 1980 } })], "c.csv", "personal", NOW);
+    const files = unzip((await buildExport(me, NOW)).file);
+    const csv = files.get("contacts.csv")!.toString("utf8");
+    const head = csv.replace(/^\uFEFF/, "").split("\r\n")[0].split(",");
+    const col = head.indexOf("birthday");
+    expect(col).toBeGreaterThan(-1);
+    expect(head.some((h) => h.startsWith("birthday."))).toBe(false);
+    const cara = csv.split("\r\n").find((l) => l.includes("Cara"))!;
+    expect(cara.split(",")[col]).toBe("02-09");
+    expect(csv).not.toMatch(/1980/);
+  });
 });

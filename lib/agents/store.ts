@@ -31,6 +31,8 @@ export type TeamSettings = {
   updatedAt: string;
   /** D101: saved lists (D78) given to a team member, worked each sweep (live: the rule runs again every time). */
   lists?: TeamList[];
+  /** D102: birthday notes on the day (the birthday playbooks; drafts until approved). On unless turned off (undefined = on). */
+  birthdays?: boolean;
 };
 
 /** D101: one saved list given to one team member. */

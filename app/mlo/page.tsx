@@ -39,7 +39,7 @@ import "./mlo.css";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: { absolute: "MLO Command Center" }, robots: { index: false, follow: false } };
 
-const KIND_ICON: Partial<Record<TodayCard["kind"], IconName>> = { reply: "inbox", new_lead: "lead", journey: "pipeline", promise: "check", anniversary: "spark", rate_gap: "trend", check_in: "users", ask_permission: "check", agent: "users", loan_late: "pipeline", lock: "lock", closing: "pipeline" };
+const KIND_ICON: Partial<Record<TodayCard["kind"], IconName>> = { reply: "inbox", new_lead: "lead", journey: "pipeline", promise: "check", anniversary: "spark", rate_gap: "trend", check_in: "users", ask_permission: "check", agent: "users", loan_late: "pipeline", lock: "lock", closing: "pipeline", birthday: "spark" };
 const HOT: TodayCard["kind"][] = ["reply", "new_lead", "journey", "promise"];
 
 /** /mlo — Command Center home (D43): today at a glance, then every area as a tile. */
@@ -179,7 +179,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
         {showFirst && day1 ? <FirstDay steps={day1.steps} done={day1.done} pilot={pilotOn()} /> : null}
 
         {today ? (
-          <section data-cc-help="home.reach">
+          <section id="reach" data-cc-help="home.reach">
             <div className="cc-sechead"><h2>Who to reach</h2>{today.cards.length ? <Link href="/mlo/calls">Call session</Link> : null}</div>
             {today.people === 0 ? (
               <div className="cc-panel"><p className="mlo-note">Nothing yet. <Link href="/mlo/contacts/import">Import your contacts</Link> and this list will show who to reach out to, and why.</p></div>

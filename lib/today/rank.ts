@@ -7,8 +7,9 @@
  */
 import type { ConsentSummary } from "@/lib/contacts/service";
 import type { Contact } from "@/lib/contacts/store";
+import { birthdayCopy as B } from "@/lib/content/birthdays";
 
-export type CardKind = "promise" | "journey" | "new_lead" | "reply" | "anniversary" | "rate_gap" | "check_in" | "ask_permission" | "agent" | "loan_late" | "lock" | "closing";
+export type CardKind = "promise" | "journey" | "new_lead" | "reply" | "anniversary" | "rate_gap" | "check_in" | "ask_permission" | "agent" | "loan_late" | "lock" | "closing" | "birthday";
 
 export type TodayCard = {
   kind: CardKind;
@@ -28,7 +29,15 @@ export type TodayFacts = {
   consent: ConsentSummary;
   /** Latest message in either direction, if any. */
   last: { direction: "in" | "out"; at: string; body: string } | null;
+  /**
+   * D102: set only when today (the loan officer's own day) is their birthday: whether the contact rules let them
+   * be called today, and whether a birthday note already went out. The server works both out (lib/today/facts.ts).
+   */
+  birthday?: { callable: boolean; sent: boolean } | null;
 };
+
+/** D102: below a reply, a new lead, a promise or a loan deadline; above an anniversary, a check-in and most refinance looks. */
+export const BIRTHDAY_SCORE = 81;
 
 export type RateRef = { rate: number; label: string; pricedAt: string } | null;
 
@@ -60,6 +69,9 @@ export function cardsFor(f: TodayFacts, now: Date, ref: RateRef): TodayCard[] {
     out.push({ kind: "reply", contactId: c.id, name: n, title: `${n} is waiting for a reply`, reason: `“${f.last.body.slice(0, 80)}${f.last.body.length > 80 ? "…" : ""}” · ${hours < 1 ? "just now" : `${hours} hours ago`}`, score: 100 + Math.min(hours, 48), next: "reply" });
   }
   if (stopped) return out;
+
+  // D102: their birthday is today and you may call them: a call to say happy birthday (agents too; nothing of value).
+  if (f.birthday?.callable && c.phone) out.push({ kind: "birthday", contactId: c.id, name: n, title: B.card.title(n), reason: f.birthday.sent ? B.card.sent : B.card.reason, score: BIRTHDAY_SCORE, next: "call" });
 
   // D14: a new lead nobody has contacted yet. Speed matters most in the first hours.
   if (c.source.startsWith("lead:") && !f.last && now.getTime() - Date.parse(c.createdAt) < 2 * DAY) {

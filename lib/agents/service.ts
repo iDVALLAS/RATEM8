@@ -21,7 +21,7 @@ const DAY = 86_400_000;
 
 // ---- Settings and playbooks ----
 
-export type SettingsInput = { enabled: boolean; sources: string[]; area: string; dailySends: number; gifts: boolean; giftCapDollars: number; goals: Partial<Record<keyof Goals, number>> };
+export type SettingsInput = { enabled: boolean; sources: string[]; area: string; dailySends: number; gifts: boolean; giftCapDollars: number; goals: Partial<Record<keyof Goals, number>>; birthdays?: boolean };
 
 export async function saveTeamSettings(user: User, input: SettingsInput, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
   const s = await teamStore().settings(user.id);
@@ -35,7 +35,7 @@ export async function saveTeamSettings(user: User, input: SettingsInput, now = n
   };
   const area = input.area.replace(/[^\p{L}\p{N} ,.'&-]/gu, "").trim().slice(0, 40);
   const sources = SOURCES.filter((x) => input.sources.includes(x)) as Source[];
-  const next: TeamSettings = { ...s, enabled: !!input.enabled, sources, area, dailySends: num(input.dailySends, 0, 100, 20), gifts: !!input.gifts, giftCapCents: num(input.giftCapDollars, 0, 100_000, 0) * 100, goals, updatedAt: iso(now) };
+  const next: TeamSettings = { ...s, enabled: !!input.enabled, sources, area, dailySends: num(input.dailySends, 0, 100, 20), gifts: !!input.gifts, giftCapCents: num(input.giftCapDollars, 0, 100_000, 0) * 100, goals, ...(input.birthdays !== undefined ? { birthdays: !!input.birthdays } : {}), updatedAt: iso(now) };
   await teamStore().putSettings(next);
   await accountStore().audit({ at: iso(now), actor: user.email, action: "team.settings", detail: { enabled: next.enabled, sources: next.sources.join(","), gifts: next.gifts } });
   return { ok: true };

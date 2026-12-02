@@ -134,6 +134,8 @@ export const CARD_BRIEF: Record<CardKind, string> = {
   loan_late: "Their loan in process is moving slower than usual.",
   lock: "Their rate lock on a loan in process needs attention.",
   closing: "Their closing is coming up.",
+  // D102: only the loan officer's own morning email reads this one; the birthday card never reaches a model (the sweep and Ask skip it).
+  birthday: "It's their birthday today: a call to say happy birthday.",
 };
 
 /** What the model is told about one client. */
@@ -362,6 +364,8 @@ export async function sweep(user: User, opts: { now?: Date; call?: ModelCall | n
   for (const card of cards) {
     if (out.people >= MAX_PER_SWEEP) break;
     if (!card.contactId || seen.has(card.contactId) || pending.has(card.contactId)) continue;
+    // D102: a birthday is the Marketing assistant's (its playbooks, through the team); never a Concierge draft or a model's.
+    if (card.kind === "birthday") continue;
     seen.add(card.contactId);
     const c = await contactStore().get(card.contactId);
     if (!c || c.locked || c.ownerUserId !== user.id) continue;

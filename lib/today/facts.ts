@@ -2,7 +2,7 @@
  * lib/today/facts.ts — gathers what the Today screen ranks (D5). SERVER-ONLY.
  */
 import type { User } from "@/lib/accounts/store";
-import { contactStore, listAll } from "@/lib/contacts/store";
+import { contactStore, listAll, type Contact } from "@/lib/contacts/store";
 import { scopeOf, summarize } from "@/lib/contacts/service";
 import { touchStore } from "@/lib/messaging/store";
 import { DAILY_SCENARIOS } from "@/lib/pricing/daily";
@@ -13,6 +13,26 @@ import { pipelineStore } from "@/lib/pipeline/store";
 import { alertsFor, learnPace } from "@/lib/pipeline/guardian";
 import { view as journeyView } from "@/lib/journey/engine";
 import { conciergeStore } from "@/lib/concierge/store";
+import { gateFor } from "@/lib/messaging/service";
+import { zoneFor } from "@/lib/profile/prefs";
+import { teamStore } from "@/lib/agents/store";
+import { birthdayKey } from "@/lib/agents/playbooks";
+import { dayIn, isBirthdayOn, yearOf } from "@/lib/contacts/birthday";
+
+/**
+ * D102: today's birthdays in a book (the loan officer's own day): whether each may be called today (the contact rules
+ * for a call about check-ins; quiet hours only mean later today) and whether a birthday note already went out.
+ */
+export async function birthdayFacts(viewer: User, contacts: Contact[], now: Date): Promise<Map<string, { callable: boolean; sent: boolean }>> {
+  const out = new Map<string, { callable: boolean; sent: boolean }>();
+  const day = dayIn(await zoneFor(viewer).catch(() => "America/Los_Angeles"), now);
+  for (const c of contacts.filter((x) => isBirthdayOn(x.birthday, day) && !x.locked).slice(0, 200)) {
+    const g = c.phone ? await gateFor(viewer, c, "call", "marketing", now).catch(() => null) : null;
+    const moves = await Promise.all((["email", "text"] as const).map((ch) => teamStore().moveByKey(c.ownerUserId, birthdayKey(ch, c.id, yearOf(day))).catch(() => null)));
+    out.set(c.id, { callable: !!g && (g.allowed || !!g.retryAt), sent: moves.some((m) => m?.status === "sent") });
+  }
+  return out;
+}
 
 /** Today's lowest priced example for the standard rate-and-term refinance, if fresh. Loan officer's eyes only. */
 export async function refinanceReference(): Promise<RateRef> {
@@ -30,9 +50,10 @@ export async function todayFor(user: User, now = new Date(), opts: { ownOnly?: b
   const { contacts } = await listAll({ ownerUserId: scope });
   const [consents, threads, ref] = await Promise.all([contactStore().consentsFor(contacts.map((c) => c.id)), touchStore().threads(scope, 500), refinanceReference()]);
   const lastBy = new Map(threads.map((t) => [t.contactId, t]));
+  const bdays = await birthdayFacts(user, contacts, now).catch(() => new Map<string, { callable: boolean; sent: boolean }>());
   const facts = contacts.map((contact) => {
     const t = lastBy.get(contact.id);
-    return { contact, consent: summarize(consents.filter((e) => e.contactId === contact.id)), last: t ? { direction: t.direction, at: t.at, body: t.body } : null };
+    return { contact, consent: summarize(consents.filter((e) => e.contactId === contact.id)), last: t ? { direction: t.direction, at: t.at, body: t.body } : null, birthday: bdays.get(contact.id) ?? null };
   });
   // D6: the milestone guardian's alerts, alongside people.
   const loans = await pipelineStore().list(scope);

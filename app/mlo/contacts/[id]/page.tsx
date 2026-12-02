@@ -59,7 +59,9 @@ import CallButton from "./CallButton";
 import EditDetails from "./EditDetails";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, loanKind, OCCUPANCIES, PROPERTY_TYPES, RATE_TYPES, showRate } from "@/lib/contacts/loan";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
-import { addPropertyAction, removePropertyAction, updateDetailsAction, updateLoanAction, updateSubjectAction } from "../actions";
+import { addPropertyAction, clearBirthdayAction, removePropertyAction, updateBirthdayAction, updateDetailsAction, updateLoanAction, updateSubjectAction } from "../actions";
+import { birthdayLabel, cleanBirthday, MONTH_NAMES } from "@/lib/contacts/birthday";
+import { birthdayCopy } from "@/lib/content/birthdays";
 import { ADD_KINDS, addressLine } from "@/lib/contacts/property";
 import { contactPropertyCopy as pc } from "@/lib/content/contact-property";
 import "../../mlo.css";
@@ -362,6 +364,9 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   // D95: the loan's subject property, shown on Details and Loan & agent.
   const subj = c.kind === "contact" ? c.loan?.subject ?? null : null;
   const editable = me.status === "active";
+  // D102: month and day only.
+  const bday = cleanBirthday(c.birthday);
+  const bc = birthdayCopy.details;
   // D93.1: a pencil beside each detail opens Edit with that box focused (EditDetails listens for `data-edit-field`).
   const pen = (field: string, label: string) => (
     <button type="button" className="cc-pen" data-edit-field={field} aria-label={cp.edit.pen(label)}>
@@ -386,6 +391,8 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
             <div><dt>Relationship</dt><dd className="cc-dl__val"><span>{RELATIONSHIP_LABELS[c.relationship]}</span>{c.kind === "agent" ? null : pen("relationship", "Relationship")}</dd></div>
             {c.leadSource ? <div><dt>Lead source</dt><dd className="cc-dl__val"><span>{c.leadSource}</span>{pen("leadSource", "Lead source")}</dd></div> : null}
             {c.referredBy ? <div><dt>Referred by</dt><dd className="cc-dl__val"><span>{c.referredBy}</span>{pen("referredBy", "Referred by")}</dd></div> : null}
+            {/* D102: month and day only (no year is ever kept); the pencil opens the month and day pickers below. */}
+            <div id="birthday"><dt>{bc.label}</dt><dd className="cc-dl__val"><span>{bday ? birthdayLabel(bday) : bc.none}</span>{editable ? <a href="#birthday-edit" className="cc-pen" aria-label={bc.pen}><Icon name="pen" size={18} /></a> : null}</dd></div>
             {c.coBorrower ? <div><dt>{cp.edit.coHeading}</dt><dd className="cc-dl__val"><span>{[`${c.coBorrower.firstName} ${c.coBorrower.lastName}`.trim(), c.coBorrower.phone ? formatPhone(c.coBorrower.phone) : "", c.coBorrower.email ?? ""].filter(Boolean).join(" · ") || "Not known"}<span className="mlo-note cc-dl__sub">{cp.edit.coNote}</span></span>{pen("coFirstName", cp.edit.coHeading)}</dd></div> : null}
             {subj ? <div><dt>{pc.subject.heading}</dt><dd className="cc-dl__val"><span>{addressLine(subj)}</span>{editable ? <a href="#subject-edit" className="cc-pen" aria-label={pc.subject.pen}><Icon name="pen" size={18} /></a> : null}</dd></div> : null}
             {c.loan ? <div><dt>Their loan</dt><dd className="cc-dl__val"><span>{[c.loan.closedOn ? `closed ${c.loan.closedOn}` : "", loanKind(c.loan), money(c.loan.amount), c.loan.noteRate ? `${showRate(c.loan.noteRate)} note rate` : ""].filter(Boolean).join(" · ")}</span>{c.kind === "contact" && me.status === "active" ? <a href="#loan-edit" className="cc-pen" aria-label={cp.edit.pen("Their loan")}><Icon name="pen" size={18} /></a> : null}</dd></div> : null}
@@ -396,6 +403,34 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
             {c.mergedFrom?.length ? <div><dt>Merged in</dt><dd>{c.mergedFrom.map((m) => `${m.name} (${fmt(m.at)})`).join(", ")}</dd></div> : null}
           </dl>
         </EditDetails>
+        {editable ? (
+          <details className="mlo-details" id="birthday-edit">
+            <summary>{bc.edit}</summary>
+            <form action={updateBirthdayAction.bind(null, c.id)} className="mlo-grid">
+              <div className="mlo-grid mlo-grid--2">
+                <label className="mlo-field" data-focus><span>{bc.month}</span>
+                  <select name="month" className="mlo-select" defaultValue={bday ? String(bday.month) : ""} required>
+                    <option value="">{bc.pick}</option>
+                    {MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
+                  </select>
+                </label>
+                <label className="mlo-field"><span>{bc.day}</span>
+                  <select name="day" className="mlo-select" defaultValue={bday ? String(bday.day) : ""} required>
+                    <option value="">{bc.pick}</option>
+                    {Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)}>{i + 1}</option>)}
+                  </select>
+                </label>
+              </div>
+              <p className="mlo-note">{bc.note}</p>
+              <div className="mlo-actions"><button type="submit" className="mlo-btn">{bc.save}</button></div>
+            </form>
+            {bday ? (
+              <form action={clearBirthdayAction.bind(null, c.id)} className="mlo-actions">
+                <button type="submit" className="mlo-btn mlo-btn--ghost">{bc.clear}</button>
+              </form>
+            ) : null}
+          </details>
+        ) : null}
         {/* D95: the loan officer's own fields (the "+" on import, or added here). Information only. */}
         <div className="cc-details__tags" id="own-fields">
           <h3>{pc.details.heading}</h3>

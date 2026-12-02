@@ -19,6 +19,7 @@ import type { ImportRecord } from "./mapping";
 import type { Contact, ImportSnap } from "./store";
 import { MAX_CONTACT_TAGS, mergeTags, sameTag, withExtraTags } from "./tags";
 import { mergeAddress, mergeDetails } from "./property";
+import { cleanBirthday } from "./birthday";
 
 export const REIMPORT_MODES = ["fill", "newer"] as const;
 export type ReimportMode = (typeof REIMPORT_MODES)[number];
@@ -76,7 +77,7 @@ const FILL_FIELDS = ["firstName", "lastName", "email", "phone", "phone2", "stree
 /** Plain names for the preview ("Would change: Name, Address"). */
 export const CHANGE_LABELS: Record<string, string> = {
   firstName: "Name", lastName: "Name", email: "Email", phone: "Phone", phone2: "Other phone", street: "Address", city: "Address", state: "Address", zip: "Address",
-  leadSource: "Lead source", referredBy: "Referred by", relationship: "Relationship", notes: "Notes", loan: "Loan details", agent: "Production", coBorrower: "Co-borrower", details: "Your own fields",
+  leadSource: "Lead source", referredBy: "Referred by", relationship: "Relationship", notes: "Notes", loan: "Loan details", agent: "Production", coBorrower: "Co-borrower", details: "Your own fields", birthday: "Birthday",
 };
 export const changeLabels = (fields: readonly string[]) => [...new Set(fields.map((f) => CHANGE_LABELS[f] ?? f))];
 
@@ -118,11 +119,14 @@ export function applyImport(existing: Contact, r: ImportRecord, mode: ReimportMo
   if (r.coBorrower) next.coBorrower = mergeNumbers((next.coBorrower ?? null) as Numbers | null, r.coBorrower as unknown as Numbers, newer) as unknown as Contact["coBorrower"];
   // D95: own fields: a label not there yet is added; "newer" takes the file's value for one that is. Info only.
   if (r.details?.length) next.details = mergeDetails(next.details, r.details, newer);
+  // D102: a blank birthday is filled; "newer" takes the file's. Month and day only (checked again here).
+  const bday = cleanBirthday(r.birthday);
+  if (bday && (!cleanBirthday(next.birthday) || newer)) next.birthday = bday;
   if (r.notes) {
     if (blank(next.notes)) next.notes = r.notes;
     else if (newer && !String(next.notes).includes(r.notes)) next.notes = `${next.notes}\n${r.notes}`.slice(0, 2000);
   }
-  const keys = [...FILL_FIELDS, "relationship", "loan", "agent", "coBorrower", "details", "notes"];
+  const keys = [...FILL_FIELDS, "relationship", "loan", "agent", "coBorrower", "details", "notes", "birthday"];
   const changed = keys.filter((k) => !same((existing as unknown as Record<string, unknown>)[k], rec[k]));
   // D73: the import's tags always land (the picked ones first), capped for a contact.
   next.tags = withExtraTags(existing.tags ?? [], mergeTags(r.tags, opts.extraTags ?? []), MAX_CONTACT_TAGS);

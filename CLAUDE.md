@@ -413,7 +413,8 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     and, on a contact, `laneFor` first; rules route to one of the nine + a nav.ts destination; AI answer zod-checked to the same lists, else the
     guide; mic via `/api/cc/loa/listen` when `listenOn("cc")`). "Draft N notes" = `writeForContact` per person (≤25, 4 at a time): text, else
     email when allowed and email is set up (`Proposal.subject`, gate shown as not allowed so the desk opens "send as email"), else counted;
-    agents plain template only; pending on the book owner's desk, never sent. Birthdays: none (no birth dates kept; owner decision).
+    agents plain template only; pending on the book owner's desk, never sent. Birthdays (D102, owner 2026-12-02): today's lead Home
+    ("Draft or send N birthday notes", batch `birthday`, clients the team hasn't written to), Drum up business counts this week's.
     Assistants: the `assistsUserId` book, no spend. `CC_CONCIERGE_FLOAT="false"` hides it and refuses every action.
     D99 rich signature (`lib/profile/{sig-parse,sig-format,sig-rules,sig-photo,sig-send}.ts`, `lib/mail/compose.ts`, `app/sig/[file]/route.ts`,
     `/mlo/signature` Editor, copy `lib/content/email-signature.ts`): paste from Outlook/Gmail (`text/html`, else plain) read on the device by
@@ -469,6 +470,21 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     the gate and daily cap as D54. Floating Concierge: `teamlist`/`makelist` intents (`LIST_ASK`, `TEAM_LIST_ASK`) hand the words over as `?ask=`
     (agents or the team → Lists for your team; else Contacts' AskList, `prefill`); on `/mlo/agents/setup` (FloatPage `teamsetup`) every list ask
     fills its box in place.
+    D102 birthdays (owner 2026-12-02; `lib/contacts/birthday.ts` pure, copy `lib/content/birthdays.ts`): `Contact.birthday` is `{month, day}` only
+    (Feb 29 yes, Apr 31 no; `cleanBirthday` on every way in). Import: a birthday/DOB/date-of-birth/"D.O.B." column feeds only Birthday
+    (`isBirthdayHeader`; never notes, tags, own fields or a co-borrower's), read on the device by `readBirthday` (ISO, US/day-first by the
+    D74 date question, "May 14", Excel serials); the year and the cell are dropped there, never "as written"; an unreadable cell is left
+    blank with a reason code only (`valueSkips`, Skipped CSV with no cells); a skipped row's private cells are blanked; still never in
+    the D93 AI sample (`isSensitive`, server re-check). D75 fill-blank/newer + undo, in-file and D77 merges carry it; Download everything
+    `birthday` = "MM-DD". Details row + pencil → `#birthday-edit` (month/day pickers, Clear; bound `updateBirthdayAction`/`clearBirthdayAction`).
+    Playbooks `birthday-email` / `birthday-text` (Marketing, unapproved until the owner says yes). The team run (`fromBirthdays`, on unless
+    `TeamSettings.birthdays === false`) plans for everyone whose birthday is today in the LO's D79 time zone (Feb 29 → Feb 28), never on hold,
+    previous-employer, DNC, a stop or a "reply personally" lane (`laneFor`), each channel only if the gate allows it now or later today
+    (texts need texting set up); approved = send, else draft; keys `bday:<channel>:<contact>:<year>` with fixed ids; `sendMove` reviews it as
+    strictly as an agent message, re-asks the gate (quiet hours wait), claims once per person/channel/year (`automationStore().claim`) and,
+    when automatic, drops it after the day; past the daily cap the rest become drafts. Home: a "Birthday today" card (`BIRTHDAY_SCORE` 81)
+    when the gate lets you call (`birthdayFacts`), "Birthday note sent · call to say happy birthday" once one went. The AI never gets the
+    date: Write it with M8's Birthday pick may say "Today is their birthday."; the sweep and Ask skip birthday cards. No list rule (D80).
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -577,7 +593,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1441 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1467 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

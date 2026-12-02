@@ -103,7 +103,36 @@ export const PLAYBOOKS: Playbook[] = [
     subject: "Following up, {first}",
     body: "Hi {first},\n\nIt's {myFirst} with {company}. You reached out a while back about a home loan, and I wanted to follow up.\n\nIf you're still thinking about it, I'm glad to answer questions or walk you through the next steps whenever it suits you.\n\n{myFirst}",
   },
+  // D102 (owner 2026-12-02): on their birthday (month and day only), plain and warm: no rates, offers or promises.
+  // The same words go to clients and agents (for an agent, nothing of value: RESPA). Unapproved until the owner says yes.
+  {
+    id: "birthday-email",
+    agent: "marketing",
+    label: "Birthday: email",
+    when: "On their birthday (in your time zone), when their contact rules allow email for check-ins. Once a year.",
+    channel: "email",
+    to: "client",
+    purpose: "marketing",
+    subject: "Happy birthday, {first}",
+    body: "Hi {first},\n\nHappy birthday! I hope the year ahead is a great one.\n\n{myFirst}",
+  },
+  {
+    id: "birthday-text",
+    agent: "marketing",
+    label: "Birthday: text",
+    when: "On their birthday (in your time zone), when they've said yes to texts for check-ins, texting is set up and it's inside calling hours. Once a year.",
+    channel: "text",
+    to: "client",
+    purpose: "marketing",
+    subject: "",
+    body: "Happy birthday, {first}! Hope it's a great one. {myFirst}",
+  },
 ];
+
+/** D102: the two birthday playbooks, and the key a birthday move (and its once-a-year claim) uses. */
+export const BIRTHDAY_PLAYBOOKS = { email: "birthday-email", text: "birthday-text" } as const;
+export const birthdayKey = (channel: "email" | "text", contactId: string, year: string) => `bday:${channel}:${contactId}:${year}`;
+export const isBirthdayMove = (key: string) => key.startsWith("bday:");
 
 export const playbookById = (id: string) => PLAYBOOKS.find((p) => p.id === id) ?? null;
 

@@ -11,6 +11,7 @@ import { AGENT_TAG, MAX_TAG, MAX_TAGS, mergeTags, splitTags, withExtraTags } fro
 import type { Csv } from "./csv";
 import { cleanAddress, isSubjectHeader, mergeAddress, MAX_DETAIL_VALUE, cleanLabel, type Address, type CustomDetail } from "./property";
 import { anyLoan, readLender, readMargin, readOccupancy, readProgram, readPropertyType, readPurpose, readRateType, readTerm, type LoanDetails } from "./loan";
+import { isBirthdayHeader, readBirthday, type Birthday, type BirthdayCode } from "./birthday";
 
 export type ImportKind = "contacts" | "agents";
 
@@ -45,6 +46,8 @@ export const CONTACT_FIELDS = {
   closedOn: "Loan closed on",
   // D83: when they applied (or came in as a lead); dates an imported lead (owner decision 5).
   appliedOn: "Application date",
+  // D102 (owner 2026-12-02): month and day only; the year is dropped on the device before anything is uploaded.
+  birthday: "Birthday (month and day only)",
   loanAmount: "Loan amount",
   noteRate: "Note rate",
   // D80: more about their loan, so lists can find it ("ARM loans", "FHA and VA").
@@ -83,6 +86,7 @@ export const AGENT_FIELDS = {
   listingUnits: "Listing-side units",
   avgPrice: "Average price",
   topLender: "Lender or loan officer used most",
+  birthday: "Birthday (month and day only)",
   notes: "Notes",
   // D69: agent lists can carry opt-outs too, and they're honored the same way.
   optOutText: "Opted out of texts (yes/no)",
@@ -135,6 +139,8 @@ const SYNONYMS: [Field, RegExp][] = [
   ["optInText", /(sms|text).*(opt(?!(ed)?.?out)|consent|permission)|(opt(?!(ed)?.?out)|consent).*(sms|text)/],
   ["optInCall", /(call|phone|voice).*(opt(?!(ed)?.?out)|consent|permission)|(opt(?!(ed)?.?out)|consent).*(call|phone)/],
   ["optInEmail", /e-?mail.*(opt(?!(ed)?.?out)|consent|permission)|(opt(?!(ed)?.?out)|consent).*e-?mail/],
+  // D102: a birthday / DOB / date-of-birth column, only ever into Birthday (headerAllowed keeps it out of every other field).
+  ["birthday", /\b(birthdays?|birth ?days?|birth ?dates?|dates? of birth|d\.?o\.?b\.?|born( on)?)\b/],
   // D93: a co-borrower's or spouse's columns, before the person's own name, phone and email.
   ["coFirstName", new RegExp(`(${CO_WORD}).*\\b(first|given|fname)\\b|\\b(first|given)\\b.*(${CO_WORD})`)],
   ["coLastName", new RegExp(`(${CO_WORD}).*\\b(last|surname|lname)\\b|\\b(last|surname)\\b.*(${CO_WORD})`)],
@@ -190,6 +196,9 @@ const SYNONYMS: [Field, RegExp][] = [
 /** Whether a column with this header may feed this field at all (D69 rules, before any pattern). */
 export function headerAllowed(field: Field, header: string): boolean {
   const h = header.trim().toLowerCase();
+  // D102: Birthday takes only a birthday column (never a co-borrower's), and a birthday column feeds nothing else.
+  if (field === "birthday") return isBirthdayHeader(h) && !OPT_OUT_HEADER.test(h);
+  if (isBirthdayHeader(h)) return false;
   // D80: a protected trait never feeds any field. D93: nor does private data ("Co-Borrower SSN").
   if (PROTECTED_HEADER.test(h) || SENSITIVE_HEADER.test(h)) return false;
   const optOut = OPT_OUT_HEADER.test(h);
@@ -289,6 +298,11 @@ export type ImportRecord = {
   details?: CustomDetail[];
   /** D80: plus program, fixed or ARM, term, purpose, occupancy, property type, lender and the ARM's change date and margin. */
   loan: LoanDetails | null;
+  /**
+   * D102: month and day only (lib/contacts/birthday.ts). The year and the cell as written are dropped on the
+   * device while the file is read; neither is ever kept, not even in notes.
+   */
+  birthday?: Birthday | null;
   agent: { brokerage: string | null; units: number | null; volume: number | null; buyerUnits: number | null; listingUnits: number | null; avgPrice: number | null; topLender: string | null } | null;
   /** Channels a column said "yes" to. Recorded as the loan officer's attestation, not proof. */
   attestedOptIns: ConsentChannel[];
@@ -331,6 +345,12 @@ export type WarningCode = "name_missing" | "phone" | "email" | "state" | "zip" |
  * field, the value as written, and why, in plain words.
  */
 export type RowWarning = { row: number; at: number; field: FixField; code: WarningCode; raw: string; reason: string; name: string; keep?: string };
+
+/**
+ * D102: a value read as blank because it couldn't be read, kept out of the record with only its reason code (a
+ * birthday's cell is never shown, kept in notes or written to the Skipped CSV).
+ */
+export type ValueSkip = { row: number; at: number; field: "birthday"; code: BirthdayCode; name: string };
 
 /** D74: the build's answers from the review: how to read dates and names, extra columns, consent values, fixes. */
 export type BuildOptions = {
@@ -433,18 +453,23 @@ export const RELATIONSHIP_LABELS: Record<string, string> = { past_client: "Past 
  * the value as written is kept in their notes so nothing is lost. A row with
  * a phone or email but no name is kept as "(no name)" with a warning.
  */
-export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts: BuildOptions = {}): { records: ImportRecord[]; problems: RowProblem[]; warnings: RowWarning[]; placeholders: number } {
+export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts: BuildOptions = {}): { records: ImportRecord[]; problems: RowProblem[]; warnings: RowWarning[]; placeholders: number; valueSkips: ValueSkip[] } {
   const rowNo = (i: number) => i + (opts.firstRow ?? 2);
   const records: ImportRecord[] = [];
   const problems: RowProblem[] = [];
   const warnings: RowWarning[] = [];
+  const valueSkips: ValueSkip[] = [];
+  // D102: a skipped row's cells (for the Skipped list and its CSV, which is uploaded) never carry a birthday or other private column.
+  const privateCols = new Set(csv.headers.map((h, i) => (isBirthdayHeader(h) || SENSITIVE_HEADER.test(h) || PROTECTED_HEADER.test(h) ? i : -1)).filter((i) => i >= 0));
+  const cellsOf = (row: string[]) => (privateCols.size ? row.map((v, c) => (privateCols.has(c) ? "" : v)) : row);
   // D93: placeholder phones and emails read as blank (they'd have needed a look before).
   let placeholders = 0;
   // D69: a column may only feed a field its header allows (an opt-out column never feeds an opt-in).
   const safe = guardOptOuts(csv.headers, mapping);
   const used = new Set(Object.values(safe));
   // D74: extra columns never repeat a matched one, and an opt-out column is never a note or a tag.
-  const extraCols = (cols: readonly number[] | undefined) => (cols ?? []).filter((c) => c >= 0 && c < csv.headers.length && !used.has(c) && !OPT_OUT_HEADER.test(csv.headers[c] ?? "") && !PROTECTED_HEADER.test(csv.headers[c] ?? ""));
+  // D102: nor is a private column (SSN, account number, a birth date), even when a caller asks for one.
+  const extraCols = (cols: readonly number[] | undefined) => (cols ?? []).filter((c) => c >= 0 && c < csv.headers.length && !used.has(c) && !OPT_OUT_HEADER.test(csv.headers[c] ?? "") && !PROTECTED_HEADER.test(csv.headers[c] ?? "") && !SENSITIVE_HEADER.test(csv.headers[c] ?? "") && !isBirthdayHeader(csv.headers[c] ?? ""));
   const noteCols = extraCols(opts.columns?.notes);
   const tagCols = extraCols(opts.columns?.tags).filter((c) => !noteCols.includes(c));
   // D95: a column kept as its own field (never private data: SSN, birth date, account numbers).
@@ -513,7 +538,7 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
     const phone = placeholder("phone", rawPhone) ? null : toE164(rawPhone);
     const phone2 = placeholder("phone2", rawPhone2) ? null : toE164(rawPhone2);
     if (!email && !phone && !phone2) {
-      return problems.push({ row: rowNo(i), reason: "no valid phone or email", name: display, cells: row });
+      return problems.push({ row: rowNo(i), reason: "no valid phone or email", name: display, cells: cellsOf(row) });
     }
     if (rawPhone && !phone && !isPlaceholderPhone(rawPhone)) warn("phone", "phone", rawPhone, phoneProblem(rawPhone), "phone");
     if (rawPhone2 && !phone2 && !isPlaceholderPhone(rawPhone2)) warn("phone2", "phone", rawPhone2, phoneProblem(rawPhone2), "phone2");
@@ -541,6 +566,11 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
     const rawApplied = get("appliedOn");
     const appliedOn = isoDate(rawApplied, { order: opts.dateOrder });
     if (rawApplied && !appliedOn && !isPlaceholder(rawApplied)) asWritten.push(`${label("appliedOn")} (as written): ${rawApplied.slice(0, 120)}`);
+    // D102: month and day only, read here on the device; the year and the cell itself go no further. One that can't be read is
+    // left blank with its reason code only (never kept in notes "as written").
+    const bday = safe.birthday !== undefined ? readBirthday(cell("birthday"), { order: opts.dateOrder }) : null;
+    if (bday && !bday.ok) valueSkips.push({ row: rowNo(i), at: i, field: "birthday", code: bday.code, name: display });
+    const birthday = bday?.ok ? bday.birthday : null;
     const amount = num(get("loanAmount"));
     const noteRate = num(get("noteRate"));
     // D80: one "Program" column ("5/1 ARM", "FHA 30") also gives fixed or ARM and the term when no column of their own does.
@@ -631,6 +661,7 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
       ...(kind === "contacts" && !isAgentRow && (leadSource || referredBy) ? { leadSource, referredBy } : {}),
       ...(coBorrower ? { coBorrower } : {}),
       ...(details.length ? { details } : {}),
+      ...(birthday ? { birthday } : {}),
       loan: kind === "contacts" && !isAgentRow && (closedOn || amount || noteRate || anyLoan(loanMore) || subject) ? { closedOn, amount, noteRate: noteRate !== null && noteRate > 0 && noteRate < 20 ? noteRate : null, ...loanMore, ...(subject ? { subject } : {}) } : null,
       agent:
         kind === "agents"
@@ -644,7 +675,7 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
       sourceRow: rowNo(i),
     });
   });
-  return { records, problems, warnings, placeholders };
+  return { records, problems, warnings, placeholders, valueSkips };
 }
 
 /** D69: whether a record asked to stop every channel (texts, calls and email). */

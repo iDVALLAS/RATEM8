@@ -106,9 +106,14 @@ describe("D98 which page, and its top job (pure)", () => {
     expect(exp.main).toMatchObject({ title: "Expenses", action: { kind: "view", view: "help" } });
   });
 
-  it("never talks about birthdays (no birth dates are kept; an owner decision)", () => {
-    const all = JSON.stringify([F, HELP_TIPS, PAGE_QUESTIONS]) + JSON.stringify(suggestionFor(floatPageOf("/mlo"), facts({ anniversaries: 3 })));
-    expect(all).not.toMatch(/birthday/i);
+  it("D102: birthdays today lead Home (\"Draft or send N birthday notes\"), and never when there are none", () => {
+    // The owner's decision changed (2026-12-02): birthdays are kept as month and day only.
+    const job = suggestionFor(floatPageOf("/mlo"), facts({ birthdays: 2, anniversaries: 3 }));
+    expect(job.main).toMatchObject({ key: "birthday", member: "marketing", title: "Draft or send 2 birthday notes", action: { kind: "batch", topic: "birthday", count: 2 } });
+    expect(job.also[0]).toMatchObject({ key: "anniversary" });
+    expect(JSON.stringify(suggestionFor(floatPageOf("/mlo"), facts({ anniversaries: 3 })))).not.toMatch(/birthday/i);
+    // The copy never mentions an age or a year of birth.
+    expect(JSON.stringify([F, HELP_TIPS, PAGE_QUESTIONS])).not.toMatch(/\b(turning|years? old|born in|age)\b/i);
   });
 });
 
@@ -297,7 +302,7 @@ describe("D98 the services: book, lanes, nothing sent", () => {
   });
 
   it("an unknown batch is refused", async () => {
-    expect(await draftBatch(lo, "birthday")).toMatchObject({ ok: false });
+    expect(await draftBatch(lo, "horoscope")).toMatchObject({ ok: false });
   });
 
   it("assistants see only the book they work; with none, nothing", async () => {

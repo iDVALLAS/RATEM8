@@ -45,6 +45,8 @@ import { checkDraft, isHardship, leadAdviceIssue, leadPromiseIssue, protectedTop
 import { cleanData, dataBlock, dataRule, newNonce } from "./data";
 import { conciergeStore } from "./store";
 import { laneFor } from "./agent";
+import { dayIn, isBirthdayOn } from "@/lib/contacts/birthday";
+import { zoneFor } from "@/lib/profile/prefs";
 
 export type WriteChannel = "email" | "text";
 export type WriteAsk = { topic: WriteTopic | null; ask: string };
@@ -159,7 +161,7 @@ function apiCall(meter: Meter): WriteCall {
 const RELATIONSHIP_WORDS: Record<string, string> = { past_client: "a past client (their loan with the MLO has closed)", lead: "a lead (someone who asked about a loan)", sphere: "someone the MLO knows personally", other: "a contact" };
 
 /** What the model is told: constants, then other people's words only inside nonce blocks. Exported for the tests. */
-export function writePrompt(c: Contact, channel: WriteChannel, purpose: Purpose, a: WriteAsk, voice: string, nonce: string): string {
+export function writePrompt(c: Contact, channel: WriteChannel, purpose: Purpose, a: WriteAsk, voice: string, nonce: string, facts: { birthdayToday?: boolean } = {}): string {
   const d = (kind: string, text: string, max = 600) => dataBlock(nonce, kind, text, {}, max);
   const agent = c.kind === "agent";
   return [
@@ -171,6 +173,8 @@ export function writePrompt(c: Contact, channel: WriteChannel, purpose: Purpose,
     !agent && c.loan?.closedOn && /^\d{4}/.test(c.loan.closedOn) ? `Their loan with the MLO closed in ${c.loan.closedOn.slice(0, 4)}. Never mention its rate, amount or date.` : "",
     `It's ${purpose === "service" ? "about their loan or account" : "a check-in or offer"}.`,
     a.topic ? `What it's about: ${TOPIC_BRIEF[a.topic]}` : "",
+    // D102: only that it's today, never the date (the birthday itself never goes to the model).
+    a.topic === "birthday" && facts.birthdayToday ? "Today is their birthday." : "",
     a.ask.trim() ? `What the MLO asked for: ${d("request", a.ask, 300)}` : "",
     voice.trim() ? `The MLO's voice notes: ${d("mlo_voice_notes", voice, 400)}` : "",
   ]
@@ -217,7 +221,8 @@ export async function writeForContact(actor: User, contactId: string, channel: W
   if (call) {
     try {
       const voice = redactChatInput((await conciergeStore().settings(owner.id).catch(() => null))?.voice ?? "").text;
-      const r = await call(WRITE_SYSTEM, SCHEMA, writePrompt(c, channel, purpose, { topic, ask }, voice, newNonce()));
+      const birthdayToday = topic === "birthday" && isBirthdayOn(c.birthday, dayIn(await zoneFor(owner).catch(() => "America/Los_Angeles"), now));
+      const r = await call(WRITE_SYSTEM, SCHEMA, writePrompt(c, channel, purpose, { topic, ask }, voice, newNonce(), { birthdayToday }));
       const p = r.stop !== "refusal" && r.json ? Out.safeParse(JSON.parse(r.json)) : null;
       const k = p?.success ? checkWritten(channel, channel === "email" ? p.data.subject : "", p.data.body, ctx, agent) : null;
       if (k?.ok) return done({ kind: "draft", by: "m8", channel, purpose, subject: k.subject, body: k.body, note: wc.byM8 });

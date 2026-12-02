@@ -218,7 +218,7 @@ export function mergeRecords(lists: ImportRecord[][], opts: MergeOptions = {}): 
       };
       // D95: a subject property only one copy has is kept even when both have a loan.
       const subject = mergeAddress(a.loan?.subject, r.loan?.subject);
-      (["firstName", "lastName", "email", "street", "city", "state", "zip", "notes", "leadSource", "referredBy", "coBorrower", "loan", "agent"] as const).forEach(fill);
+      (["firstName", "lastName", "email", "street", "city", "state", "zip", "notes", "leadSource", "referredBy", "coBorrower", "loan", "agent", "birthday"] as const).forEach(fill);
       if (a.loan && subject) a.loan = { ...a.loan, subject };
       // D95: each own field once (the first copy's value kept).
       if (r.details?.length) a.details = mergeDetails(a.details, r.details);

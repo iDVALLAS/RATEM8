@@ -4,6 +4,7 @@ import { fieldsFor, readsOptOut, RELATIONSHIP_LABELS, type Field, type ImportKin
 import { splitName, type NameOrder, type DateOrder } from "@/lib/contacts/normalize";
 import { cardCounts, consentReadings, namePreview, OPT_IN_FIELDS, plusTarget, unanswered, type ColumnCard, type ColumnTarget, type Question } from "@/lib/contacts/review";
 import { SUBJECT_FIELDS } from "@/lib/contacts/property";
+import { isBirthdayHeader } from "@/lib/contacts/birthday";
 import { contactsImportCopy as ic } from "@/lib/content/contacts-import";
 import { cardGuesses, nameGuess, type Guess } from "@/lib/contacts/guess";
 import { setTarget, type Item } from "./types";
@@ -56,7 +57,7 @@ export default function ColumnsStep({ kind, files, update }: { kind: ImportKind;
             <details className="mlo-details im-colpanel" open={open} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== open) update(it.id, (x) => ({ ...x, expanded: o })); }}>
               <summary>{c.summary(cards.length)}</summary>
               <ol className="im-cols">
-                {cards.map((card) => <Card key={card.col} it={it} card={card} fields={fields} update={update} guess={card.sensitive ? null : guesses[card.col] ?? null} plus={card.sensitive ? null : plusTarget(it.table, it.mapping, it.choice, card.col, kind)} />)}
+                {cards.map((card) => <Card key={card.col} it={it} card={card} fields={fields} update={update} guess={card.sensitive || isBirthdayHeader(card.header) ? null : guesses[card.col] ?? null} plus={card.sensitive ? null : plusTarget(it.table, it.mapping, it.choice, card.col, kind)} />)}
               </ol>
             </details>
             {hasSubject ? (
@@ -130,7 +131,9 @@ function Card({ it, card, fields, update, guess, plus }: { it: Item; card: Colum
           onChange={(e) => update(it.id, (x) => setTarget(x, card.col, e.target.value as ColumnTarget))}
         >
           {card.options.map((f) => <option key={f} value={f}>{fields[f] ?? f}</option>)}
-          {optOutField ? null : (
+          {/* D102: a birthday column is the Birthday field or not imported, never a note, tag or own field. */}
+          {isBirthdayHeader(card.header) ? <option value="skip">{c.choices.skip}</option> : null}
+          {optOutField || isBirthdayHeader(card.header) ? null : (
             <>
               <option value="notes">{c.choices.notes}</option>
               <option value="own">{c.choices.own}</option>

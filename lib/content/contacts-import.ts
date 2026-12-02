@@ -100,6 +100,8 @@ export const contactsImportCopy = {
       skip: "Not imported.",
       own: "Kept as its own field on each person, named by this column's title. Information only: it's never used to text, call or email.",
       subject: "Saved on their loan as the subject property, apart from their mailing address.",
+      // D102
+      birthday: "Saved as month and day only (like May 14). The year is dropped on this device before anything is uploaded, and M8 never sees this column. A date that can't be read is left blank.",
     },
     optOutConfirm: "Yes, this column lists people who asked to stop",
     useGuess: "Use this guess",
@@ -226,6 +228,8 @@ export const contactsImportCopy = {
     fix: "Fix",
     save: "Save",
     skippedNone: "No rows were skipped.",
+    // D102
+    birthdaysNotRead: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "birthday" : "birthdays"} couldn't be read, so ${n === 1 ? "it's" : "they're"} left blank (the people are still imported). The download lists each row with the reason, never the date.`,
     skippedNote: "These rows have no phone or email that could be read, so there's no way to reach them. Fix the file and add it again, or use a column below.",
     skippedMore: (n: number) => `${n.toLocaleString("en-US")} more in the download.`,
     download: "Download the skipped rows (CSV, with a reason column)",

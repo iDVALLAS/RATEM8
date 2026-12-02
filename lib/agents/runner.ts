@@ -16,12 +16,12 @@
  * loan officer's own history with agents they added through the team's lists
  * or who are linked to a client's loan.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { accountStore, type User } from "@/lib/accounts/store";
 import { listAll, type Contact } from "@/lib/contacts/store";
 import { allSince } from "@/lib/messaging/store";
-import { sendText, type SendOutcome } from "@/lib/messaging/service";
-import { sendEmail } from "@/lib/messaging/email";
+import { gateFor, sendText, type SendOutcome } from "@/lib/messaging/service";
+import { emailReadyFor, sendEmail } from "@/lib/messaging/email";
 import { myValues } from "@/lib/templates/service";
 import { todayFor } from "@/lib/today/facts";
 import { pipelineStore } from "@/lib/pipeline/store";
@@ -29,7 +29,14 @@ import { marketingIdeas } from "./marketing";
 import { businessIdeas } from "./business";
 import type { TodayCard } from "@/lib/today/rank";
 import { reviewMessage, reviewMove } from "./compliance";
-import { fillPlaybook, playbookById, playbookVersion, type Playbook } from "./playbooks";
+import { BIRTHDAY_PLAYBOOKS, birthdayKey, fillPlaybook, isBirthdayMove, playbookById, playbookVersion, type Playbook } from "./playbooks";
+import { contactStore } from "@/lib/contacts/store";
+import { dayIn, isBirthdayOn, yearOf } from "@/lib/contacts/birthday";
+import { birthdayCopy as B } from "@/lib/content/birthdays";
+import { zoneFor } from "@/lib/profile/prefs";
+import { textingReadyFor } from "@/lib/texting/ready";
+import { laneFor } from "@/lib/concierge/agent";
+import { automationStore } from "@/lib/automations/store";
 import { teamStore, type Move, type MoveKind, type Source, type TeamSettings } from "./store";
 import type { AgentKey } from "./team";
 import { loaTasks } from "@/lib/loa/service";
@@ -219,6 +226,46 @@ async function fromTeamLists(ctx: Ctx, busy: ReadonlySet<string>): Promise<Propo
   return out;
 }
 
+/** D102: most birthdays planned in one run (a busy day in a big book). */
+export const BIRTHDAY_MAX = 100;
+
+/**
+ * D102 (owner 2026-12-02): everyone whose birthday is today in the loan officer's own time zone (Feb 29 on Feb 28 in a
+ * year without one) gets the Marketing assistant's birthday email and text: a send when the playbook is approved, a
+ * draft when not. Never anyone on hold, from a previous employer's list, on a do-not-call list, who said stop, or whose
+ * latest message put them in a "reply personally" lane (a hard life event, a protected topic). Each channel only when
+ * the contact rules allow it now or later today (quiet hours make a text wait for the next allowed hour), and texts only
+ * when texting is set up. Agents get the same plain words (nothing of value, RESPA). The birthday itself is never sent
+ * to a model; it never leaves this file except as "today". One email and one text a person a year (`sendMove` claims it).
+ */
+async function fromBirthdays(ctx: Ctx, day: string): Promise<Proposal[]> {
+  const people = [...ctx.contacts.values()].filter((c) => isBirthdayOn(c.birthday, day) && !c.locked && c.provenance !== "prior_employer" && !c.dnc?.onList);
+  if (!people.length) return [];
+  const out: Proposal[] = [];
+  const year = yearOf(day);
+  // A channel that isn't set up plans nothing (so a birthday is never used up on a send that can't go).
+  const texting = await textingReadyFor(ctx.user).catch(() => false);
+  const email = (await emailReadyFor(ctx.user).catch(() => null))?.ready ?? false;
+  for (const c of people.slice(0, BIRTHDAY_MAX)) {
+    if (!c.firstName?.trim()) continue;
+    const lane = await laneFor(ctx.user, c, ctx.now).catch(() => null);
+    if (lane?.kind !== "work") continue;
+    for (const channel of ["email", "text"] as const) {
+      if (channel === "email" ? !c.email || !email : !c.phone || !texting) continue;
+      // Today's caps are checked again at the send; quiet hours come back as a later time today.
+      const g = await gateFor(ctx.user, c, channel, playbookById(BIRTHDAY_PLAYBOOKS[channel])!.purpose, ctx.now, { ignoreCaps: true }).catch(() => null);
+      if (!g || (!g.allowed && !g.retryAt)) continue;
+      const p = fromPlaybook(ctx, "marketing", BIRTHDAY_PLAYBOOKS[channel], c, { key: birthdayKey(channel, c.id, year), title: B.move.title(nameOf(c), channel), why: c.kind === "agent" ? B.move.whyAgent : B.move.why, score: 66, cooldownDays: 300 });
+      // `until`: the loan officer's day it's for; an automatic send after that day is dropped (never a day late).
+      out.push({ ...p, to: c.kind === "agent" ? "agent" : "client", until: day });
+    }
+  }
+  return out;
+}
+
+/** D102: a birthday move's id is fixed by its key, so two runs at once write one move, never two. */
+const keyedId = (owner: string, key: string) => `mv_${createHash("sha256").update(`${owner}\n${key}`).digest("base64url").slice(0, 12)}`;
+
 export const GIFT_RULES = {
   closing: "Your gift to your client. The agent may hand it over, but it can't replace or pay for the agent's own closing gift (that would cover their expense). Follow your sponsor's closing-gift policy.",
   holiday: "A thank-you, never payment for referrals: not tied to past or future business, and offered the same way to the agents you work with. Keep it modest and within any limit your sponsor sets.",
@@ -280,7 +327,9 @@ export async function proposeAll(user: User, settings: TeamSettings, now: Date):
   // D62: the LOA's file work across open loans (deadlines, drafts to send, conditions for you).
   // D70: a prepared message waiting for Approve is a "draft" move that opens the LOA's approval queue.
   const loa = (await loaTasks(user, now).catch(() => [])).slice(0, 12).map((t) => task("loa", `loa:${t.loanId}:${t.title}`, `${t.borrower}: ${t.title}`, t.why, t.urgent ? 70 : 40, { loanId: t.loanId, href: t.href, cooldownDays: 1, ...(t.kind === "draft" ? { kind: "draft" as const } : {}) }));
-  const base = [...loa, ...fromCards(ctx, cards), ...fromPartners(ctx, listings), ...relocationPlan(ctx), ...(await giftIdeas(ctx)), ...marketing, ...business];
+  // D102: birthdays today, in the loan officer's own time zone (on unless they turned it off in Set up your team).
+  const birthdays = settings.birthdays !== false ? await fromBirthdays(ctx, dayIn(await zoneFor(user).catch(() => "America/Los_Angeles"), now)).catch(() => [] as Proposal[]) : [];
+  const base = [...loa, ...fromCards(ctx, cards), ...fromPartners(ctx, listings), ...relocationPlan(ctx), ...(await giftIdeas(ctx)), ...marketing, ...business, ...birthdays];
   // D101: lists given to the team, after everything else: someone already in today's plan, or with a move still
   // waiting for the loan officer, isn't added again from a list.
   // The Partner's general "Touch base" task gives way to a list's check-in for the same agent (the list is the loan
@@ -327,7 +376,7 @@ export async function runTeam(user: User, now = new Date(), opts: { send?: boole
     const { to: _to, cooldownDays: _cd, ...rest } = p;
     void _to;
     void _cd;
-    await store.putMove({ ...rest, kind, id: `mv_${randomBytes(9).toString("base64url")}`, ownerUserId: user.id, status: "open", note, createdAt: iso(now), updatedAt: iso(now) });
+    await store.putMove({ ...rest, kind, id: isBirthdayMove(p.key) ? keyedId(user.id, p.key) : `mv_${randomBytes(9).toString("base64url")}`, ownerUserId: user.id, status: "open", note, createdAt: iso(now), updatedAt: iso(now) });
     out.added++;
   }
   await store.putSettings({ ...settings, lastRunAt: iso(now) });
@@ -348,12 +397,28 @@ export const realSenders: Senders = {
   email: (a, c, s, b, p, now) => sendEmail(a, c, s, b, p, now, undefined, { origin: "agent" }),
 };
 
-/** Send one move's message through Compliance and the contact rules. */
-export async function sendMove(user: User, m: Move, now: Date, senders: Senders = realSenders): Promise<{ ok: true } | { ok: false; error: string; wait?: boolean }> {
+/**
+ * Send one move's message through Compliance and the contact rules. D102: a birthday note is checked as strictly as a
+ * message to an agent, goes out only on the day when the team sends it (`auto`), waits for quiet hours without using
+ * up the year, and is claimed once per person, channel and year before it goes (two runs never both send it).
+ */
+export async function sendMove(user: User, m: Move, now: Date, senders: Senders = realSenders, opts: { auto?: boolean } = {}): Promise<{ ok: true } | { ok: false; error: string; wait?: boolean; drop?: boolean }> {
   const p = m.playbookId ? playbookById(m.playbookId) : null;
   if (!p || !m.contactId || !m.channel) return { ok: false, error: "Nothing to send." };
-  const r = reviewMessage(m.body, m.subject, p.to);
+  const bday = isBirthdayMove(m.key);
+  const r = reviewMessage(m.body, m.subject, bday ? "agent" : p.to);
   if (!r.ok) return { ok: false, error: `Compliance held it: it ${r.reason}.` };
+  if (bday) {
+    if (opts.auto && m.until && dayIn(await zoneFor(user).catch(() => "America/Los_Angeles"), now) > m.until) return { ok: false, error: B.move.late, drop: true };
+    const c = await contactStore().get(m.contactId);
+    if (!c) return { ok: false, error: "No such contact." };
+    const g = await gateFor(user, c, m.channel, p.purpose, now);
+    if (!g.allowed) return { ok: false, error: g.reasons[0] ?? "Not allowed right now.", ...(g.retryAt && Date.parse(g.retryAt) > now.getTime() ? { wait: true } : {}) };
+    // Not set up (or a mailbox needing a reconnect): it says so, and this year's note isn't used up.
+    const ready = m.channel === "email" ? (await emailReadyFor(user).catch(() => null))?.ready ?? false : await textingReadyFor(user).catch(() => false);
+    if (!ready) return { ok: false, error: B.move.notReady(m.channel) };
+    if (!(await automationStore().claim({ key: m.key, ownerUserId: m.ownerUserId, recipeId: "birthday", contactId: m.contactId, loanId: null, outcome: m.channel, at: now.toISOString() }))) return { ok: false, error: B.move.already, drop: true };
+  }
   const res = m.channel === "text" ? await senders.text(user, m.contactId, m.body, p.purpose, now) : await senders.email(user, m.contactId, m.subject, m.body, p.purpose, now);
   if (res.ok) return { ok: true };
   if (res.retryAt && Date.parse(res.retryAt) > now.getTime()) return { ok: false, error: res.error, wait: true };
@@ -378,14 +443,19 @@ export async function sendDueMoves(user: User, now = new Date(), senders: Sender
       continue;
     }
     if (budget <= 0) {
+      // D102: a birthday is today only: past the daily cap it becomes a draft for the loan officer, not a send tomorrow.
+      if (isBirthdayMove(m.key)) await store.putMove({ ...m, kind: "draft", note: B.move.capped, updatedAt: iso(now) });
       out.waiting++;
       continue;
     }
-    const r = await sendMove(user, m, now, senders);
+    const r = await sendMove(user, m, now, senders, { auto: true });
     if (r.ok) {
-      await store.putMove({ ...m, status: "sent", note: `Sent by your ${m.agent === "partner" ? "Partner" : "Business Finder"} from an approved playbook.`, updatedAt: iso(now) });
+      await store.putMove({ ...m, status: "sent", note: isBirthdayMove(m.key) ? B.move.sent : `Sent by your ${m.agent === "partner" ? "Partner" : "Business Finder"} from an approved playbook.`, updatedAt: iso(now) });
       out.sent++;
       budget--;
+    } else if (r.drop) {
+      // D102: the day passed, or this year's note on this channel already went: nothing to do.
+      await store.putMove({ ...m, status: "dismissed", note: r.error, updatedAt: iso(now) });
     } else if (r.wait) {
       await store.putMove({ ...m, note: `Waiting: ${r.error}`, updatedAt: m.updatedAt });
       out.waiting++;

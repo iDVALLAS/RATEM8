@@ -60,6 +60,8 @@ export function mergeFields(keep: Contact, drop: Contact, at: string): Contact {
     agent: keep.agent ?? drop.agent ?? null,
     // D93: the kept record's co-borrower, else the other's (information only).
     coBorrower: keep.coBorrower ?? drop.coBorrower ?? null,
+    // D102: the kept record's birthday, else the other's (month and day only).
+    birthday: keep.birthday ?? drop.birthday ?? null,
     notes,
     tags,
     dnc: phoneFrom.dnc ?? null,

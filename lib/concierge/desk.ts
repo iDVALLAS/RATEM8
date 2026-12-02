@@ -97,7 +97,8 @@ export async function ask(actor: User, question: string, now = new Date()): Prom
   const nonce = newNonce();
   const context = [
     dataRule(nonce),
-    `Today (${today.cards.length}):`, ...today.cards.map((c) => `- ${dataBlock(nonce, "name", c.name)}: ${CARD_BRIEF[c.kind]}`),
+    // D102: a birthday never goes to the model (not even that it's today).
+    ...((cards) => [`Today (${cards.length}):`, ...cards.map((c) => `- ${dataBlock(nonce, "name", c.name)}: ${CARD_BRIEF[c.kind]}`)])(today.cards.filter((c) => c.kind !== "birthday")),
     `Drafts waiting (${drafts.length}):`, ...drafts.map((d) => `- ${d.purpose} text: ${dataBlock(nonce, "draft", d.body)}`),
     `Reminders (${tasks.length}):`, ...tasks.map((t) => `- ${dataBlock(nonce, "reminder", t.title)} (due ${t.due ?? "any time"})`),
   ].join("\n");

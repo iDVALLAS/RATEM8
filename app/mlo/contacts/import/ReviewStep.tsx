@@ -69,6 +69,8 @@ export default function ReviewStep(props: {
   slotsAt: (itemId: string, at: number) => Slots;
   onSlots: (itemId: string, at: number, patch: SlotFixes) => void;
   skipped: (SkippedRow & { itemId: string })[];
+  /** D102: birthdays that couldn't be read (the person is still imported); in the Skipped CSV with their reason code only. */
+  valueSkips?: (SkippedRow & { itemId: string })[];
   suggestions: ReachSuggestion[];
   stops: { all: number; phone: number; email: number };
   importTags: string[];
@@ -97,6 +99,7 @@ export default function ReviewStep(props: {
   onMove: (r: SortRow, to: "client" | "agent") => void;
 }) {
   const { kind, items, records, looks, skipped } = props;
+  const vs = props.valueSkips ?? [];
   const [tab, setTab] = useState<Tab>(looks.length ? "look" : "ready");
   const [fixing, setFixing] = useState(false);
   const [fixingAll, setFixingAll] = useState(false);
@@ -331,12 +334,22 @@ export default function ReviewStep(props: {
               </div>
               {skipped.length > SKIPPED_SHOWN ? <p className="mlo-note">{rv.skippedMore(skipped.length - SKIPPED_SHOWN)}</p> : null}
               <div className="mlo-actions">
-                <button type="button" className="mlo-btn mlo-btn--ghost" onClick={() => downloadText(skippedCsv(skipped), `loanm8-skipped-rows-${new Date().toISOString().slice(0, 10)}.csv`)}>{rv.download}</button>
+                <button type="button" className="mlo-btn mlo-btn--ghost" onClick={() => downloadText(skippedCsv([...skipped, ...vs]), `loanm8-skipped-rows-${new Date().toISOString().slice(0, 10)}.csv`)}>{rv.download}</button>
               </div>
             </>
           ) : (
             <p className="mlo-note">{rv.skippedNone}</p>
           )}
+          {vs.length ? (
+            <>
+              <p className="mlo-note">{rv.birthdaysNotRead(vs.length)}</p>
+              {!skipped.length ? (
+                <div className="mlo-actions">
+                  <button type="button" className="mlo-btn mlo-btn--ghost" onClick={() => downloadText(skippedCsv(vs), `loanm8-skipped-rows-${new Date().toISOString().slice(0, 10)}.csv`)}>{rv.download}</button>
+                </div>
+              ) : null}
+            </>
+          ) : null}
         </div>
       </section>
 

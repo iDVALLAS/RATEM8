@@ -24,6 +24,7 @@ import { cleanEmail, cleanState, formatPhone, isoDate, scanDates, spellDate, spl
 import { MAX_TAG, MAX_TAGS, mergeTags, splitTags } from "./tags";
 import { usStateName } from "@/lib/us-states";
 import { SUBJECT_FIELDS, subjectFieldOf } from "./property";
+import { birthdayLabel, isBirthdayHeader, MONTH_NAMES, readBirthday, type BirthdayCode } from "./birthday";
 
 // ---- Columns ----
 
@@ -33,7 +34,7 @@ export type ColumnTarget = Field | ColumnChoice;
 export type ColumnStatus = "sure" | "check" | "none";
 /** Why a matched column needs a look: M8 wasn't sure, M8 and the name match disagree, or it was matched by its contents only. */
 export type ColumnFlag = "unsure" | "disagree" | "contents" | "m8";
-export type ColumnNote = "private" | "protected" | "optout" | "question" | ColumnFlag | "notes" | "stage" | "tags" | "empty" | "skip" | "own" | "subject" | null;
+export type ColumnNote = "private" | "protected" | "optout" | "question" | ColumnFlag | "notes" | "stage" | "tags" | "empty" | "skip" | "own" | "subject" | "birthday" | null;
 export type OptInField = "optInText" | "optInCall" | "optInEmail";
 export const OPT_IN_FIELDS: readonly OptInField[] = ["optInText", "optInCall", "optInEmail"];
 
@@ -56,6 +57,8 @@ export function columnValues(t: Csv, col: number, n = 200): string[] {
 
 export function isSensitive(header: string, values: string[]): boolean {
   if (SENSITIVE_HEADER.test(header)) return true;
+  // D102: a birthday column ("D.O.B." included) is private too: never sent to M8, never a note, a tag or its own field.
+  if (isBirthdayHeader(header)) return true;
   // D80: protected traits (age, race, sex, marital or familial status…) are never imported either.
   if (PROTECTED_HEADER.test(header)) return true;
   return values.length > 0 && values.filter((v) => SSN_VALUE.test(v)).length / values.length > 0.5;
@@ -70,8 +73,12 @@ export function defaultChoice(header: string, values: string[]): ColumnChoice {
 /** An email shown on a card: "m•••@gmail.com" (the mockup's look; it never leaves the device either way). */
 const maskEmail = (v: string) => (/^[^\s@]+@[^\s@]+$/.test(v) ? `${v[0]}•••@${v.split("@")[1]}` : v);
 
-/** Up to three different sample values for a card (shown on this device only). */
-export function samplesOf(t: Csv, col: number): string[] {
+/** Up to three different sample values for a card (shown on this device only). D102: a birthday column shows month and day only. */
+export function samplesOf(t: Csv, col: number, opts: { dateOrder?: DateOrder } = {}): string[] {
+  if (isBirthdayHeader(t.headers[col] ?? "")) {
+    const read = columnValues(t, col, 40).map((v) => readBirthday(v, { order: opts.dateOrder })).flatMap((r) => (r.ok && r.birthday ? [birthdayLabel(r.birthday)] : []));
+    return [...new Set(read)].slice(0, 3);
+  }
   return [...new Set(columnValues(t, col, 40))].slice(0, 3).map((v) => maskEmail(v.slice(0, 40)));
 }
 
@@ -182,16 +189,27 @@ export type FileAnswers = { dateOrder?: DateOrder; nameOrder?: NameOrder; consen
  * 03/04/2021 in it is asked about once.
  */
 export function dateNeeds(t: Csv, mapping: Mapping): { order: DateOrder | null; question: DateQuestion | null } {
-  // D83: the Application date column reads the same way as the closing date.
+  // D83: the Application date column reads the same way as the closing date. D102: and the birthday column (one question a file).
   const cols = [mapping.closedOn, mapping.appliedOn].filter((c): c is number => c !== undefined);
-  if (!cols.length) return { order: null, question: null };
-  const col = cols[0];
-  const scan = scanDates(t.rows.flatMap((r) => cols.map((c) => r[c] ?? "")));
+  const bcol = mapping.birthday;
+  if (!cols.length && bcol === undefined) return { order: null, question: null };
+  const scanOf = (cs: number[]) => scanDates(t.rows.flatMap((r) => cs.map((c) => r[c] ?? "")));
+  const scan = scanOf([...cols, ...(bcol !== undefined ? [bcol] : [])]);
   if (scan.dmyOnly && !scan.mdyOnly) return { order: "dmy", question: null };
   if (scan.mdyOnly && !scan.dmyOnly) return { order: "mdy", question: null };
   if (!scan.example && !(scan.dmyOnly && scan.mdyOnly)) return { order: null, question: null };
-  const example = scan.example ?? "03/04/2021";
+  // The example comes from a loan date when one needs asking about; a birthday's example shows month and day only (never its year).
+  const loanScan = cols.length ? scanOf(cols) : null;
+  const fromBirthday = !loanScan?.example && bcol !== undefined && !!scanOf([bcol]).example;
+  const col = fromBirthday ? bcol! : cols[0] ?? bcol!;
+  const example = (fromBirthday ? scanOf([bcol!]).example : loanScan?.example ?? scan.example) ?? "03/04/2021";
   const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})/.exec(example);
+  if (fromBirthday && m) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    const readings: [string, string] = [birthdayLabel({ month: a, day: b }), `${a} ${MONTH_NAMES[b - 1] ?? ""}`.trim()];
+    return { order: null, question: { kind: "date", col, header: t.headers[col] ?? "", example: `${m[1]}/${m[2]}`, readings, mixed: !!(scan.dmyOnly && scan.mdyOnly) } };
+  }
   const mdy = isoDate(example, { order: "mdy" });
   const dmy = isoDate(example, { order: "dmy" });
   const readings: [string, string] = mdy && dmy ? [spellDate(mdy, "mdy"), spellDate(dmy, "dmy")] : ["Month first", "Day first"];
@@ -281,13 +299,17 @@ export type ColumnCard = {
 export function columnCards(t: Csv, mapping: Mapping, kind: ImportKind, choice: Record<number, ColumnChoice>, review: { flags?: Record<number, ColumnFlag>; ok?: number[]; optOutOk?: number[] }, questionCols: number[] = []): ColumnCard[] {
   return t.headers.map((header, col) => {
     const values = columnValues(t, col, 60);
-    const sensitive = (!fieldOfColumn(mapping, col) || PROTECTED_HEADER.test(header)) && isSensitive(header, values);
+    // D102: a birthday column can be the Birthday field (month and day only) or not imported; nothing else.
+    const birthdayCol = isBirthdayHeader(header);
+    const sensitive = !birthdayCol && (!fieldOfColumn(mapping, col) || PROTECTED_HEADER.test(header)) && isSensitive(header, values);
     const target = targetOf(t, mapping, choice, col);
     const optOut = OPT_OUT_HEADER.test(header) || (OPT_OUT_FIELDS as readonly string[]).includes(target);
     const ok = review.ok?.includes(col);
     let status: ColumnStatus = "sure";
     let note: ColumnNote = null;
     if (sensitive) [status, note] = ["none", PROTECTED_HEADER.test(header) && !SENSITIVE_HEADER.test(header) ? "protected" : "private"];
+    else if (birthdayCol && target === "birthday") [status, note] = values.length ? ["sure", "birthday"] : ["none", "empty"];
+    else if (birthdayCol) [status, note] = ["none", values.length ? "skip" : "empty"];
     else if (!values.length) [status, note] = ["none", "empty"];
     else if (target === "skip") [status, note] = ["none", "skip"];
     else if (optOut && !review.optOutOk?.includes(col)) [status, note] = ["check", "optout"];
@@ -301,7 +323,7 @@ export function columnCards(t: Csv, mapping: Mapping, kind: ImportKind, choice: 
     // D95: a column kept as its own field, or the subject property (on the loan, apart from the mailing address).
     if (status === "sure" && note === null && target === "own") note = "own";
     if (status === "sure" && note === null && (SUBJECT_FIELDS as readonly string[]).includes(target)) note = "subject";
-    return { col, header, samples: samplesOf(t, col), target, status, note, sensitive, optOut, options: optionsFor(kind, header), suggest: sensitive ? null : reachSuggestion(t, mapping, choice, col) };
+    return { col, header, samples: samplesOf(t, col, birthdayCol ? { dateOrder: dateNeeds(t, mapping).order ?? undefined } : {}), target, status, note, sensitive, optOut, options: optionsFor(kind, header), suggest: sensitive ? null : reachSuggestion(t, mapping, choice, col) };
   });
 }
 
@@ -468,6 +490,11 @@ export function reasonCode(w: Pick<RowWarning, "code" | "reason">): ReasonCode {
 // ---- Skipped rows ----
 
 export type SkippedRow = RowProblem & { file: string; headers: string[] };
+
+/** D102: a value left out of an imported person (a birthday that couldn't be read), as the Skipped CSV's reason: words and the code, never the value. */
+export function skippedValueReason(code: BirthdayCode): string {
+  return `${code === "birthday_day" ? "Birthday isn't a real day" : code === "birthday_order" ? "Birthday's day and month look swapped" : "Birthday couldn't be read"}, so it wasn't saved; the person was imported (${code})`;
+}
 
 /** D74: "No phone or email we could read" and the like, for the Skipped list and its download. */
 export function skipReason(reason: string): string {

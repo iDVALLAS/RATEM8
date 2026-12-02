@@ -3,12 +3,13 @@
  * its panel (the page's top job, the four ways in, the ask box), the "point at something" tips and the platform
  * guide's how-tos. Client-safe: no data, no secrets.
  *
- * Birthdays (owner decision pending): Command Center stores no birth dates (D74 never imports them), so nothing here
- * talks about birthdays. The dated reasons it uses are home anniversaries, people gone quiet, new leads and replies.
+ * Birthdays (D102, owner decision 2026-12-02): kept as month and day only. Home leads with today's birthdays ("Draft or
+ * send N birthday notes"), and Drum up business counts this week's. The dated reasons after that are home anniversaries,
+ * people gone quiet, new leads and replies.
  */
 import { AGENTS, type AgentKey } from "@/lib/agents/team";
 
-export type BatchTopic = "anniversary" | "checkin" | "agents";
+export type BatchTopic = "anniversary" | "checkin" | "agents" | "birthday";
 
 /** Short marks for each team member's round badge (D100: and the Concierge itself, for how-to answers). */
 export const MEMBER_MARK: Record<AgentKey | "concierge", string> = { loa: "LA", chief: "CS", finder: "BF", pipeline: "PL", partner: "PA", coach: "CO", marketing: "MK", business: "BM", compliance: "CP", concierge: "M8" };
@@ -48,6 +49,8 @@ export const floatCopy = {
 
   /** The page's top job (lib/concierge/float/pages.ts picks one). */
   suggest: {
+    // D102
+    birthday: (n: number) => ({ title: `Draft or send ${s(n, "birthday note", "birthday notes")}`, note: `${s(n, "person has", "people have")} a birthday today. Approved birthday playbooks go out on their own through each person's contact rules; Marketing drafts the rest for you to send.`, label: `Draft ${s(n, "birthday note", "birthday notes")}` }),
     anniversary: (n: number) => ({ title: `${s(n, "home anniversary", "home anniversaries")} in the next two weeks`, note: "Marketing can write each one a short note, checked against each person's contact rules. They land in your drafts; you review and send.", label: `Draft ${s(n, "anniversary note", "anniversary notes")}` }),
     checkin: (n: number) => ({ title: `${s(n, "person", "people")} you haven't been in touch with in 90 days`, note: "Marketing can write each one a short check-in, checked against their contact rules. They land in your drafts; you review and send.", label: `Draft ${s(n, "check-in", "check-ins")}` }),
     replies: (n: number) => ({ title: `${s(n, "reply", "replies")} waiting for you`, note: "Your Chief of Staff puts people who wrote to you first. Open a conversation and press Draft a reply for me.", label: "Open the Inbox" }),
@@ -99,7 +102,7 @@ export const floatCopy = {
     agents: "Agents get a plain hello and an offer to help with their buyers' financing. Nothing of value (RESPA).",
     review: "Review and send",
     reviewAssistant: "They're on the Concierge desk of the loan officer you assist, for them to review and send.",
-    why: { anniversary: "Home anniversary coming up", checkin: "Not in touch in 90 days", agents: "An agent you've worked with, quiet for 90 days" } as Record<BatchTopic, string>,
+    why: { anniversary: "Home anniversary coming up", checkin: "Not in touch in 90 days", agents: "An agent you've worked with, quiet for 90 days", birthday: "Birthday today" } as Record<BatchTopic, string>,
     emailInstead: "No texting permission on file; email is allowed, so this one is drafted as an email.",
     none: "There's no one to write to for this right now.",
   },
@@ -156,8 +159,10 @@ export const floatCopy = {
       newLeads: (n: number) => ({ title: `${s(n, "new lead", "new leads")} waiting`, note: "Call them while it's fresh." }),
       permission: (n: number) => ({ title: `${s(n, "past client has", "past clients have")} no permission on file`, note: "Call and ask how they'd like to hear from you, then record it." }),
       cleanup: (n: number) => ({ title: `${s(n, "tidy-up", "tidy-ups")} in your contacts`, note: "Cleaner lists find more people." }),
+      // D102
+      birthdays: (n: number, today: number) => ({ title: `${s(n, "birthday", "birthdays")} this week`, note: `${today ? `${s(today, "is", "are")} today. ` : ""}A short note on the day from Marketing, and a call from you. Approve the birthday playbooks once and they go out on their own.` }),
     },
-    actions: { callList: "Start a call list", draft: "Draft them", open: "Open the list", refi: "Open Refi watch", record: "Record permission", cleanup: "Clean up", calls: "Call session" },
+    actions: { callList: "Start a call list", draft: "Draft them", open: "Open the list", refi: "Open Refi watch", record: "Record permission", cleanup: "Clean up", calls: "Call session", draftToday: "Draft today's", playbooks: "Birthday playbooks" },
   },
 
   ask: {
@@ -215,7 +220,7 @@ export const HOME_IDEAS = {
 export const HELP_TIPS: Record<string, { title: string; text: string }> = {
   "home.today": { title: "Today", text: "How many people the team says to reach today, your drafts, replies and loans. The call button says how many are ready to call, or what needs fixing first." },
   "home.concierge": { title: "Your Concierge", text: "Drafts it wrote overnight for people on today's list. Each one is checked against the person's contact rules again when you approve it." },
-  "home.reach": { title: "Who to reach", text: "Each person's best reason today: a reply waiting, a new lead, a home anniversary, a check-in, a loan clock. The button is the one next step." },
+  "home.reach": { title: "Who to reach", text: "Each person's best reason today: a reply waiting, a new lead, a birthday, a home anniversary, a check-in, a loan clock. The button is the one next step." },
   "home.steps": { title: "Steps you added", text: "Steps you added to Today from Lead sources or a team brainstorm. Press Done when you've done one." },
   "home.cleanup": { title: "Clean up your contacts", text: "The weekly look at your book: tags written different ways, people listed twice and more. Nothing changes until you approve it." },
   "home.tiles": { title: "Everything in Command Center", text: "Every area, with what's waiting in each. The same list is in the menus at the top." },

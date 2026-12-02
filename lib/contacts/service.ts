@@ -20,6 +20,7 @@ import { isUsState } from "@/lib/us-states";
 import { contactsImportCopy } from "@/lib/content/contacts-import";
 import type { ImportKind, ImportRecord } from "./mapping";
 import { applyImport, classify, type ReimportMode } from "./reimport";
+import { cleanBirthday } from "./birthday";
 import { MAX_TAGS, mergeTags, POSSIBLE_DUPLICATE_TAG, sameTag } from "./tags";
 import { CHANNELS, contactStore, liveEntries, PURPOSES, type Channel, type ConsentEntry, type Contact, type Evidence, type Provenance, type Purpose } from "./store";
 
@@ -126,7 +127,9 @@ export async function importBatch(actor: User, kind: ImportKind, records: Import
     } else {
       // D80: a real estate agent in a client file goes to Agents (their own kind), never a client list, and gets no client messages.
       const asAgent = kind === "agents" || r.relationship === "agent";
-      contact = { ...fields, ...(asAgent && kind !== "agents" ? { loan: null, coBorrower: null } : {}), tags: mergeTags(r.tags).slice(0, MAX_TAGS), id: id(), ownerUserId: owner, kind: asAgent ? "agent" : "contact", provenance, locked: provenance === "prior_employer", source: `import: ${file}`.slice(0, 160), createdAt: at, updatedAt: at, ...(importId ? { importId } : {}) };
+      // D102: a birthday is { month, day } and nothing else (a real date, checked again here).
+      const birthday = cleanBirthday(r.birthday);
+      contact = { ...fields, birthday: birthday ?? undefined, ...(asAgent && kind !== "agents" ? { loan: null, coBorrower: null } : {}), tags: mergeTags(r.tags).slice(0, MAX_TAGS), id: id(), ownerUserId: owner, kind: asAgent ? "agent" : "contact", provenance, locked: provenance === "prior_employer", source: `import: ${file}`.slice(0, 160), createdAt: at, updatedAt: at, ...(importId ? { importId } : {}) };
       out.created++;
     }
     await store.put(contact);

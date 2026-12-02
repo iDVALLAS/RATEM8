@@ -6,7 +6,7 @@ import { parseCsv, MAX_ROWS, type Csv } from "@/lib/contacts/csv";
 import { autoMap, buildRecords, guardOptOuts, stopsEverything, type Field, type ImportKind, type ImportRecord } from "@/lib/contacts/mapping";
 import { contactsImportCopy as ic } from "@/lib/content/contacts-import";
 import { cleanEmail, toE164 } from "@/lib/contacts/normalize";
-import { buildAnswers, columnCards, consentSummary, extraColumns, fieldOfColumn, fileQuestions, matchFlags, skippedCsv, unanswered } from "@/lib/contacts/review";
+import { buildAnswers, columnCards, consentSummary, extraColumns, fieldOfColumn, fileQuestions, matchFlags, skippedCsv, skippedValueReason, unanswered } from "@/lib/contacts/review";
 import { mergeRecords, parseVcf, relationshipFromName, smartMap, toCleanCsv, toTable } from "@/lib/contacts/smart";
 import { browserInflate, readXlsx } from "@/lib/contacts/xlsx";
 import { applyM8, confirmZip, finalSorts, isRetrFile, sortRows, type M8Read, type SortWhy } from "@/lib/contacts/guess";
@@ -207,6 +207,9 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
       });
     });
     const skipped = per.flatMap((p) => p.problems.map((x) => ({ ...x, file: p.it.name, headers: p.it.table.headers, itemId: p.it.id })));
+    // D102: birthdays that couldn't be read: the person is imported without one, and the Skipped CSV lists the row with its reason
+    // code only (no cells at all, so no part of the date is ever written down or uploaded).
+    const valueSkips = per.flatMap((p) => p.valueSkips.map((x) => ({ row: x.row, reason: skippedValueReason(x.code), name: x.name, cells: [] as string[], file: p.it.name, headers: p.it.table.headers, itemId: p.it.id })));
     // D75: the loan officer's pick for anyone like a person already in the book.
     const refs = merged.refs.slice(0, MAX_TOTAL);
     const records = merged.records.slice(0, MAX_TOTAL).map((r, i) => (matchTo[refs[i]] ? { ...r, matchTo: matchTo[refs[i]] } : r));
@@ -227,7 +230,7 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
         : [],
     );
     const placeholders = per.reduce((n, p) => n + p.placeholders, 0);
-    return { per, records, refs, pairs: merged.pairs, merged: merged.merged, looks, plans, skipped, stops, sortList, placeholders, over: merged.records.length > MAX_TOTAL ? MAX_TOTAL : null };
+    return { per, records, refs, pairs: merged.pairs, merged: merged.merged, looks, plans, skipped, valueSkips, stops, sortList, placeholders, over: merged.records.length > MAX_TOTAL ? MAX_TOTAL : null };
   }, [items, kind, importTags, decide, matchTo, sorts]);
 
   const gate: StepGate = { files: items.length, reading, pending, records: built.records.length };
@@ -419,7 +422,7 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
       for (const k of Object.keys(sum) as (keyof Sum)[]) sum[k] += res.result[k] ?? 0;
       setProgress({ done: Math.min(i + BATCH, total), total });
     }
-    const csv = built.skipped.length ? skippedCsv(built.skipped) : null;
+    const csv = built.skipped.length || built.valueSkips.length ? skippedCsv([...built.skipped, ...built.valueSkips]) : null;
     const fin = importId ? await finishImportAction(importId, { inFile: built.merged, skipped: built.skipped.length, skippedCsv: csv && csv.length <= 256 * 1024 ? csv : null }).catch(() => null) : null;
     // D80: the lists the loan officer kept at step 3, saved as live lists now that everyone is in.
     const picked = chosenLists(shownLists(listPicks, records, kind, new Date()));
@@ -640,6 +643,7 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
             slotsAt={slotsAt}
             onSlots={applySlots}
             skipped={built.skipped}
+            valueSkips={built.valueSkips}
             suggestions={suggestions}
             stops={built.stops}
             placeholders={built.placeholders}

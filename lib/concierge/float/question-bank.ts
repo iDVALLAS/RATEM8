@@ -110,6 +110,13 @@ export const QUESTION_BANK: BankRow[] = [
   ...rows("/mlo/loa", "typo", ["send escrw the fees", "check the apraisal"]),
   ...rows("/mlo", "plain", ["plan my day", "what are my top three", "take me to the dashboard", "what's my priority", "go to the home screen"]),
 
+  // ---- D102: birthdays (month and day only) ----
+  ...rows("/mlo#reach", "plain", ["who has a birthday today", "any birthdays today?", "whose birthday is it today", "birthdays this week", "show me today's birthdays"]),
+  ...rows("/mlo#reach", "typo", ["who has a birtday today", "any bithdays today"]),
+  ...rows("/mlo/agents/setup#playbooks", "plain", ["send birthday texts", "send birthday emails to my clients", "turn on birthday messages", "approve the birthday playbook", "text my clients happy birthday"]),
+  ...rows("/mlo/agents/setup#playbooks", "typo", ["send birtday texts", "aprove the birthday playbok"]),
+  ...rows("/mlo/agents/setup#playbooks", "synonym", ["send bday texts", "automatic birthday wishes"]),
+
   // ---- Loans and business ----
   ...rows("/mlo/pipeline", "plain", ["show my pipeline", "which loans are stuck", "locks expiring", "closings coming up", "the milestones on my loans"]),
   ...rows("/mlo/pipeline", "typo", ["show my pipline", "my pipeine"]),

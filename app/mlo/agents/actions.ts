@@ -60,6 +60,8 @@ export async function settingsAction(fd: FormData): Promise<void> {
     area: String(fd.get("area") ?? ""),
     dailySends: n("dailySends"),
     gifts: fd.get("gifts") === "on",
+    // D102: the setup form always carries this box, so an unticked box is a no.
+    birthdays: fd.get("birthdays") === "on",
     giftCapDollars: n("giftCap"),
     goals: { yearlyIncome: n("yearlyIncome"), incomePerLoan: n("incomePerLoan"), appToClose: n("appToClose"), talkToApp: n("talkToApp"), partnerTouchesPerWeek: n("partnerTouchesPerWeek") },
   });

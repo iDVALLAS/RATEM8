@@ -34,7 +34,8 @@ import { LOAN_PROGRAMS, LOAN_PURPOSES, OCCUPANCIES, PROPERTY_TYPES, RATE_TYPES }
 import { askForList } from "@/lib/contacts/ask";
 import { suggestListsAI } from "@/lib/contacts/suggest-ai";
 import { freezeList, saveSuggested } from "@/lib/contacts/lists";
-import { addProperty, removeProperty, updateDetails, updateLoan, updateSubject } from "@/lib/contacts/manage";
+import { addProperty, removeProperty, updateBirthday, updateDetails, updateLoan, updateSubject } from "@/lib/contacts/manage";
+import { birthdayCopy } from "@/lib/content/birthdays";
 import { contactPropertyCopy } from "@/lib/content/contact-property";
 import { accountStore } from "@/lib/accounts/store";
 import type { ListRule } from "@/lib/contacts/filter";
@@ -79,6 +80,8 @@ const Record_ = z.object({
       subject: z.object({ street: s(120).nullable(), city: s(60).nullable(), state: z.string().regex(/^[A-Z]{2}$/).nullable(), zip: z.string().regex(/^\d{5}(-\d{4})?$/).nullable() }).nullable().optional(),
     })
     .nullable(),
+  // D102: month and day only (the browser already dropped the year; nothing else may ride along).
+  birthday: z.object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) }).strict().nullable().optional(),
   // D95: the loan officer's own fields, labelled by a column's title (information only).
   details: z.array(z.object({ label: s(60).min(1), value: s(200).min(1) })).max(30).optional(),
   agent: z.object({ brokerage: s(120).nullable(), units: n, volume: n, buyerUnits: n, listingUnits: n, avgPrice: n, topLender: s(120).nullable() }).nullable(),
@@ -580,6 +583,24 @@ export async function removePropertyAction(contactId: string, propertyId: string
   const r = await removeProperty(actor, String(contactId), String(propertyId));
   const t = contactPropertyCopy;
   redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? t.other.removed : t.subject.nothing] } : { ok: false, lines: r.errors }, "#other-properties", "loan"));
+}
+
+/** D102: Details' birthday pencil (bound: `updateBirthdayAction.bind(null, contactId)`): month and day from lists, no year. */
+export async function updateBirthdayAction(contactId: string, fd: FormData): Promise<void> {
+  const actor = await currentUser();
+  if (!actor) redirect("/sign-in");
+  const r = await updateBirthday(actor, String(contactId), { month: str(fd, "month", 2), day: str(fd, "day", 2) });
+  const t = birthdayCopy.details;
+  redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? t.saved : t.nothing] } : { ok: false, lines: r.errors }, "#birthday", "details"));
+}
+
+/** D102: Clear birthday (bound: `clearBirthdayAction.bind(null, contactId)`). */
+export async function clearBirthdayAction(contactId: string): Promise<void> {
+  const actor = await currentUser();
+  if (!actor) redirect("/sign-in");
+  const r = await updateBirthday(actor, String(contactId), null);
+  const t = birthdayCopy.details;
+  redirect(contactHref(contactId, r.ok ? { ok: true, lines: [r.changed ? t.cleared : t.nothing] } : { ok: false, lines: r.errors }, "#birthday", "details"));
 }
 
 /** D95: Details' own fields (bound: `updateDetailsAction.bind(null, contactId)`): `v0…vN` in order, then a new `label` and `value`. */

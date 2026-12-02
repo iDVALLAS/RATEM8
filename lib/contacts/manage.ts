@@ -34,6 +34,8 @@ import { anyLoan, type LoanDetails } from "./loan";
 import { PROTECTED_HEADER, SENSITIVE_HEADER } from "./mapping";
 import { ADD_KINDS, cleanAddress, cleanLabel, detailIssue, MAX_DETAIL_VALUE, MAX_PROPERTIES, mergeDetails, mergeProperties, type Address, type CustomDetail, type PropertyKind } from "./property";
 import { contactPropertyCopy as pp } from "@/lib/content/contact-property";
+import { birthdayCopy } from "@/lib/content/birthdays";
+import { cleanBirthday, validBirthday, type Birthday } from "./birthday";
 import { CHANNELS, contactStore, liveEntries, PROVENANCE, PURPOSES, type Channel, type ConsentEntry, type Contact, type Provenance } from "./store";
 
 const PHONE: Channel[] = ["call", "ai_call", "text"];
@@ -173,6 +175,31 @@ export async function updateLoan(actor: User, id: string, input: LoanEditInput, 
 // ---- D95: the subject property, other properties and the loan officer's own fields ----
 
 type Saved = { ok: true; changed: boolean } | { ok: false; errors: string[] };
+
+/**
+ * D102: their birthday from the Details pencil: month and day picked from lists (no year anywhere), or cleared
+ * (`null`). A real day only (Feb 29 is fine, Apr 31 isn't). Audited without the date.
+ */
+export async function updateBirthday(actor: User, id: string, input: { month: string; day: string } | null, now = new Date()): Promise<Saved> {
+  const store = contactStore();
+  const c = await store.get(id);
+  const E = birthdayCopy.details.errors;
+  if (!c || !canSee(actor, c)) return { ok: false, errors: [E.gone] };
+  let next: Birthday | null = null;
+  if (input) {
+    const month = /^\d{1,2}$/.test(input.month) ? Number(input.month) : NaN;
+    const day = /^\d{1,2}$/.test(input.day) ? Number(input.day) : NaN;
+    if (!Number.isFinite(month) || !Number.isFinite(day)) return { ok: false, errors: [E.pick] };
+    if (!validBirthday(month, day)) return { ok: false, errors: [E.real] };
+    next = { month, day };
+  }
+  const cur = cleanBirthday(c.birthday);
+  if (JSON.stringify(cur) === JSON.stringify(next)) return { ok: true, changed: false };
+  const at = now.toISOString();
+  await store.put({ ...c, birthday: next, updatedAt: at });
+  await audit(actor, at, next ? "contact.birthday" : "contact.birthday.clear", { contactId: c.id });
+  return { ok: true, changed: true };
+}
 const addressErrors = (bad: string[]) => bad.map((b) => (b === "state" ? pp.errors.state : pp.errors.zip));
 
 /** The subject property on their loan (Loan & agent). All blank clears it. Never the mailing address. */
