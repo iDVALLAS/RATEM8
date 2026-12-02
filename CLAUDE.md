@@ -529,6 +529,19 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     pilot" + `.cc-bulkbar` "Move N to paid" (one sheet, "Hold to move all N", every id re-checked, one bad id refuses all); Put on pilot (1 s,
     optional end, fee kept). Getting started "Your details": "Pilot · ends/ended …" + "Standard · $0 while on pilot (Standard is $99/month)" / "Standard · $99/month from …" (`myTier`; assistants nothing).
     Nothing switches on its own; the owner's morning email: "N pilots ended — move them to paid:" + `/mlo/pilot#pilot-paid` (`pilotLine`).
+    D107 Agent M8 invite and sign in (working name only in `lib/content/partner-portal.ts`; `lib/partners/*`, `/partner/*`, `/mlo/partners`,
+    `/mlo/partners/invite?agent=<id>|<list rule>`, `/api/partner/*`): a second door. Middleware drops `lm8_cc_*` cookies on `/partner` and
+    `/api/partner`, `lm8_pp*` on `/mlo`, sign-in/up and `/api/cc` (`lib/partners/doors.ts`); `pp_*` tables (users, partners = one workspace per
+    agent per LO book, tokens, sessions, requests, settings, messages; memory fallback). The LO (or assistant, in `assistsUserId`'s book; owners
+    only their own) previews and holds (D104) an invite through `sendEmail` (purpose marketing, the gate and `checkDraft`), then the server adds
+    fixed lines and a signed 14-day join link after the checks (`opts.after`; the log keeps a note, never the link); Resend bumps
+    `inviteVersion`. Join: name, optional phone/license/brokerage, "Text me deal updates" (recorded on the agent contact as web_form service
+    text only when the phone matches), terms; then an emailed 6-digit code bound to `lm8_pp_pending` + link → `/partner/sign-in/link` button;
+    12 h or 30 days (hashed). One agent, many LOs: workspace switcher, each LO sees only their own. Pause/Resume/Remove (LO only, ConfirmHold),
+    contact card `data-partner-card`, Lists for your team "Invite these N agents", Your settings `#agent-m8` per-LO switch; `PP_PORTAL="false"`
+    turns it all off. Agents may suggest an agent (5/day, LO decides; no reward). `lib/partners/respa.ts` `portalCopyIssue` (nothing of value
+    tied to referrals or invites), `fairShare` (D111), `future.ts` seams D109–D113; Deals, Send a buyer and Messages say "Coming soon".
+    `/partner` is public in stealth and the C22 lock (noindex, no-store). `PP_DEV_LOGIN=1` = local `/api/partner/dev-login`.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -637,7 +650,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1584 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1601 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

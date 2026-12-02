@@ -81,6 +81,9 @@ export const QUESTION_BANK: BankRow[] = [
   ...rows(MAKE_LIST, "plain", ["make a list of my contacts by tag", "build a list of past clients with ARMs", "make me a list of clients in Bothell who closed before 2022", "I need a list of leads from Zillow who never replied", "pull a list of past clients with an ARM changing in the next 12 months", "a list of past clients who closed in 2021", "can you make a list of everyone who refinanced last year", "create a list of FHA loans closed in 2023"]),
   ...rows(TEAM_LIST, "plain", ["make me a list of agents I closed with", "build a list of agents I closed a loan with in 2024", "make a list of realtors I haven't talked to in 90 days", "create a list for my team of past clients with ARMs", "I need a list of agents for the Partner to work", "give my team a list of leads from Zillow", "get me a list of real estate agents I've worked with"]),
   ...rows(TEAM_LIST, "typo", ["make me a list of realtors I clsoed with", "build a list of agnets I closed loans with"]),
+  // D107: the partner portal (Agent M8).
+  ...rows("/mlo/partners", "plain", ["invite an agent to my partner portal", "how do I invite my realtors to Agent M8", "which agents joined my portal", "where is Agent M8"]),
+  ...rows("/mlo/partners", "typo", ["invite my realtrs to the partner portl", "agent m8 invites"]),
   ...rows("/mlo/contacts?kind=agent", "plain", ["which agents should I call", "show me my realtors", "the real estate agents I work with", "my realtor list"]),
   ...rows("/mlo/contacts?kind=agent", "typo", ["show my realters", "my realtor lsit"]),
   ...rows("/mlo/leads", "plain", ["what does each lead source cost me", "How do I plan my lead budget?", "is Zillow worth it", "add a lead vendor", "my lead scorecard", "set up a web form for leads"]),

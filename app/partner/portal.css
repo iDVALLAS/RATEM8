@@ -1,0 +1,39 @@
+/* D107: the partner portal (Agent M8). Command Center's palette and parts (cc-shell.css, mlo.css), with its own slim
+   bar and five tabs. Tokens only; 44px targets; nothing wider than the screen; reduced motion respected. */
+.pp-bar__in { gap: 12px; }
+.pp-brand { display: inline-flex; align-items: baseline; gap: 2px; min-height: 44px; align-items: center; color: var(--fg); text-decoration: none; font-weight: 600; font-size: 20px; letter-spacing: -0.02em; flex: none; }
+.pp-brand .cc-m8 { color: var(--color-m8-green); }
+:root[data-theme="paper"] .pp-brand .cc-m8 { color: var(--color-m8-pine, var(--accent)); }
+.pp-title { flex: 1; min-width: 0; margin: 0; color: var(--fg-soft); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-switch { display: inline-flex; align-items: center; gap: 6px; }
+.pp-switch select { min-height: 44px; max-width: 46vw; }
+.pp-nav { display: flex; gap: 4px; flex-wrap: wrap; max-width: 64rem; margin: 0 auto; padding: 10px 16px 0; }
+.pp-nav a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; color: var(--fg-soft); text-decoration: none; font-size: 14px; }
+.pp-nav a:hover { background: var(--cc-card-2); color: var(--fg); }
+.pp-nav a[aria-current="page"] { background: var(--cc-nav-on); color: var(--cc-nav-on-fg); font-weight: 600; }
+.pp-main { flex: 1; width: 100%; max-width: 64rem; margin: 0 auto; padding: 20px 16px 64px; box-sizing: border-box; }
+.pp-main h1 { margin: 0 0 6px; font-size: clamp(26px, 4vw, 34px); line-height: 1.1; font-weight: 600; letter-spacing: -0.025em; color: var(--fg); }
+.pp-lede { margin: 0 0 16px; color: var(--fg-soft); }
+.pp-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.pp-card { min-width: 0; padding: 18px; border-radius: 20px; background: var(--bg-elevated); border: 1px solid var(--rule); }
+.pp-card h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; color: var(--fg); }
+.pp-card p { margin: 0 0 8px; color: var(--fg-soft); overflow-wrap: anywhere; }
+.pp-lo { display: flex; gap: 14px; align-items: center; }
+.pp-lo__text { min-width: 0; display: grid; gap: 2px; }
+.pp-lo__name { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.pp-soon { display: inline-flex; align-items: center; min-height: 22px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--rule-strong); color: var(--muted); font-size: 12px; }
+.pp-form { display: grid; gap: 12px; }
+.pp-form .mlo-btn { justify-self: start; }
+.pp-note { color: var(--muted); font-size: 13.5px; }
+.pp-tabs { display: none; }
+@media (max-width: 1100px) {
+  .pp-nav { display: none; }
+  .pp-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; justify-content: space-around; gap: 0; padding: 6px max(8px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px)); background: var(--bg-elevated); border-top: 1px solid var(--rule); }
+  .pp-tabs .cc-tab { min-width: 0; }
+  .pp-main { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .pp-title { display: none; }
+}
+@media (max-width: 640px) { .pp-card { padding: 16px; } }
+@media (max-width: 1100px) { .pp-app .cc-foot { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
+.pp-app .cc-auth__links { display: inline-flex; gap: 14px; }
+.pp-app .cc-auth__links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg-soft); }

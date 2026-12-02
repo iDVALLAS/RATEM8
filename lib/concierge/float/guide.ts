@@ -38,6 +38,7 @@ const WORDS: Record<string, string> = {
   calls: "call calls calling dial session talk",
   contacts: "contacts people clients book lists filter tag tags search",
   agentlist: "agent agents realtor realtors partner partners brokerage",
+  partners: "portal invite invites invited agent agents realtor realtors shared deals",
   import: "import csv excel spreadsheet crm",
   permission: "permission consent opt-in agree agreed dnc do-not-call",
   cleanup: "clean cleanup tidy duplicates duplicate merge typos",
@@ -75,7 +76,7 @@ const OWNER: Record<string, Member> = {
   leads: "business", expenses: "business", report: "business", network: "business",
   campaigns: "marketing", cards: "marketing", videos: "marketing", voicemail: "marketing", templates: "marketing",
   scripts: "coach", academy: "coach", agents: "coach",
-  agentlist: "partner", contacts: "chief", cleanup: "chief",
+  agentlist: "partner", partners: "partner", contacts: "chief", cleanup: "chief",
   rules: "compliance", permission: "compliance", messages: "compliance",
   import: "concierge", connections: "concierge", email: "concierge", signature: "concierge", textsetup: "concierge", mysettings: "concierge",
   security: "concierge", team: "concierge", setuphelp: "concierge", export: "concierge", welcome: "concierge",
@@ -201,6 +202,8 @@ export const INTENTS: Intent[] = [
   { id: "pbpreview", key: "agents", member: "compliance", href: "/mlo/agents/setup#playbooks", signals: [[PB_PREVIEW, 16]] },
   { id: "pbedit", key: "agents", member: "marketing", href: "/mlo/agents/setup#playbooks", signals: [[PB_EDIT, 16]] },
   // D101: Ask M8 for a list (Contacts), or Lists for your team (agents, or named for the team). First, so they win ties.
+  // D107: the partner portal (Agent M8): invite an agent, or see who joined. Ahead of the list and team ones.
+  { id: "partners", key: "partners", member: "partner", signals: [[/\bagent ?m8\b|\bpartner portal\b|\b(realtor|agent) portal\b/i, 14], [/\b(agents?|realtors?)\b[^.?!]{0,30}\bportal\b/i, 12], [/\b(invite|invited|inviting|bring)\b[^.?!]{0,30}\b(agents?|realtors?)\b(?! (list|lists))/i, 9]] },
   { id: "teamlist", key: "agents", member: "partner", href: "/mlo/agents/setup#team-ask", signals: [[TEAM_LIST_ASK, 15]] },
   { id: "makelist", key: "contacts", member: "finder", href: "/mlo/contacts#ask-list", signals: [[LIST_ASK, 11]] },
   // D102: birthdays (month and day only). Sending them is the Marketing assistant's playbooks; today's are on Home's Who to reach.

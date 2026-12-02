@@ -9909,3 +9909,92 @@ Next up
 - **Site check:** `/`, `/sign-in` and `/api/health` return 200 (health: chat on). `/mlo/pilot` and `/mlo/launch` send a signed-out visitor to sign-in.
 - **Real-AI Concierge check:** not run. The eval endpoint answered 404 on that preview. The preview was most likely built before `CONCIERGE_EVAL_TOKEN` was added in Vercel, so it will be re-run on the next preview. It is not a promote gate.
 - **Not verified:** the Neon columns for pilot/paid (added with ADD COLUMN IF NOT EXISTS on first use), and the morning email's "pilots ended" line on a real day.
+
+
+## D107 — Agent M8: invite and sign in (2026-12-02)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt: LoanM8_Agent_Partner_Portal_Build_Prompt.md, patch D107 (invite and sign in). "Agent M8" is a working name: every
+mention lives in lib/content/partner-portal.ts (a test fails if it shows up in another file), so a rename is one file.
+
+Files
+- New: lib/partners/{switch,doors,store,auth,invite,join,service,respa,future}.ts, lib/partners/partners.test.ts,
+  lib/content/partner-portal.ts; app/partner/{layout,page,PortalShell,NotAvailable,LoCard,Coming,RememberBox,session}
+  + portal.css, app/partner/{sign-in,sign-in/link,join,terms,invite,more,deals,send,messages}/page.tsx;
+  app/api/partner/{verify,signout,switch,dev-login}/route.ts; app/mlo/partners/{page,actions}.tsx|ts, partners.css,
+  app/mlo/partners/invite/page.tsx.
+- Changed: middleware.ts (the two doors' cookies, noindex/no-store on portal paths), lib/public-paths.ts and
+  lib/site-lock.ts (`/partner` open in stealth and the C22 lock), lib/messaging/email.ts (`sendEmail` `opts.after`),
+  app/mlo/nav.ts (Agent M8 under People), app/mlo/contacts/[id]/page.tsx (the agent's portal card),
+  app/mlo/settings/page.tsx (`#agent-m8`), app/mlo/agents/setup/TeamListAsk.tsx ("Invite these N agents"),
+  lib/concierge/float/{guide,question-bank}.ts (the `partners` intent, 6 phrasings), lib/content/activity.ts (13 audit
+  labels), scripts/qa/buttons.mjs (`/mlo/partners`), CLAUDE.md.
+
+How it works
+1. Two doors. The agent's side is `/partner` with its own cookies (`lm8_pp`, `lm8_pp_pending`, `lm8_pp_w`). Middleware
+   removes every `lm8_cc_*` cookie from requests to `/partner` and `/api/partner`, and every `lm8_pp*` cookie from `/mlo`,
+   `/sign-in`, `/sign-up` and `/api/cc`, so neither side can read the other's session. Portal pages are noindex, no-store.
+2. Store: `pp_*` tables in Neon (one generic `(id, a, b, data jsonb)` shape with indexes on a and b), memory without a
+   database. A partner is one workspace: one agent contact in one loan officer's book. An agent who works with three
+   loan officers has three workspaces and one sign-in; each loan officer sees only their own.
+3. Invite (`/mlo/partners/invite?agent=<contact id>`): only a contact the person can see (`canSee`) in their own book (an
+   assistant: `assistsUserId`'s; the owner: their own, never the platform's). Agents only, with an email; not while
+   joined or paused. The D104 preview shows the loan officer's words (editable, Write it with M8 offers versions under the
+   agent rules) and, below, the fixed lines the server adds: what the portal is, that it's free and not tied to sending
+   business, the privacy line, and the join link. Hold to send. It goes through `sendEmail` (purpose marketing, so the gate
+   and `checkDraft` run on the typed words); the fixed lines and the link are added after the checks (`opts.after`); the
+   message log keeps a note instead of the link. The workspace is saved only when the email went out. Bulk: Lists for your
+   team's agent lists get "Invite these N agents" (one preview, up to 25, each through the same send, a line per agent).
+4. The link is HMAC-signed (workspace, version, email, 14 days). Resend or Invite again raises `inviteVersion`, so an
+   older link stops opening the join page. Pause and Remove raise it too.
+5. Join: name, optional mobile, license state and number, brokerage, "Text me deal updates" (unticked), the terms. The
+   text yes is recorded on the agent contact (text, service, web_form, the box's words as proof, actor `partner:<id>`)
+   only when the phone typed matches the contact's or the contact has none. Then a 6-digit code is emailed.
+6. Sign-in (D47's shape, separate): an emailed code bound to `lm8_pp_pending`, plus a link for another device that lands on
+   `/partner/sign-in/link` where a button signs in. Hashed tokens and sessions; 12 hours, or 30 days with "Remember this
+   device". Rate-limited per IP and email; the form answers the same whether or not the email has an account. Only an
+   agent with an active workspace gets a code.
+7. Loan officer side: `/mlo/partners` (People): agents' requests waiting, your partners (Invited / Joined / Paused,
+   last seen) with Resend, Invite again, Pause, Resume and Remove (Remove holds), and agents you could invite. Each agent
+   contact has a card with its status and the right button. Your settings `#agent-m8` turns the portal off for your
+   book. `PP_PORTAL="false"` turns it off everywhere.
+8. Agent side: Home (your loan officer's card, the privacy line), a workspace switcher, Deals, Send a buyer and Messages
+   ("Coming soon" until D108/D109), More (sign out, terms), and Suggest an agent (5 a day; the loan officer decides; no
+   reward of any kind). The terms say nothing here pays for referrals.
+9. RESPA in one file: `lib/partners/respa.ts` lists what an agent can be given and what is never tied to referrals;
+   `portalCopyIssue` catches value tied to referrals or invites, referral payments, exclusivity and ranking agents;
+   `fairShare` is D111's 50/50 split with no place for a referral count. `lib/partners/future.ts` holds the D109–D113 seams.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1601 vitest tests (+17 over D105's 1584; 84
+  skipped), build, check:bundle all pass.
+- New tests (lib/partners/partners.test.ts): the doors' cookie stripping both ways; invite tokens (forged, expired, old
+  version); invite refusals (not visible, another book, not an agent, no email, joined, paused, the LO's switch, the
+  platform switch); resend; an assistant invites in their LO's book; join with and without a matching phone (text yes
+  recorded or not); sign-in code bound to the browser, wrong code, link; a paused workspace can't sign in; one agent with
+  two loan officers; suggestions capped at 5; the batch; the RESPA detector; the working name only in the content file.
+
+QA
+Local `npm start` on 3217 with CC_DEV_LOGIN=1, PP_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false, SITE_LOCK=false; memory stores.
+- Screenshots (scratchpad d107/), 390/1280 × Night/Paper: partner sign-in, terms, join, home, deals, send, messages,
+  more, invite (suggest); /mlo/partners, /mlo/partners/invite?agent=, Your settings, the contact card. No 4xx/5xx and no
+  horizontal overflow on any of them.
+- buttons.mjs (a copy pointed at 3217, QA_ONLY /mlo/partners, /mlo/settings, contact): 16 views, PROBLEMS none.
+- A scratch 44px/cut-text check on every /partner page at 390/1280: only the shared theme toggle's dots (the same
+  component Command Center's bar uses).
+
+Not verified
+- Real email delivery (Resend) of the invite and the code; Neon storage of the `pp_*` tables (no database here).
+- text-fit.mjs and pages.mjs over the new pages (not run).
+
+Decisions the owner can change
+- The owner sees only their own partners, like every loan officer.
+- Assistants can invite in their loan officer's book but can't pause or remove.
+- A text yes from the join form is recorded only when the phone matches the contact's (or the contact has none).
+- Invites use the marketing purpose, so they need an email yes or a relationship the gate accepts.
+- `PORTAL_BASE_URL` (optional) sets the join link's site; otherwise the request's own.
+- Face ID for agents is a seam only.
+
+Next up
+- D108: shared deals, threads, closing calendar, milestone notices and the agent-facing M8.

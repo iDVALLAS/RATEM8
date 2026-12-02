@@ -55,6 +55,9 @@ import { nameOf } from "@/lib/contacts/merge";
 import { Icon } from "@/app/mlo/icons";
 import DetailSheet from "@/components/ui/DetailSheet";
 import ContactTabs from "./ContactTabs";
+import { partnerStore } from "@/lib/partners/store";
+import { portalOn } from "@/lib/partners/switch";
+import { PARTNERS_PAGE } from "@/lib/content/partner-portal";
 import CallButton from "./CallButton";
 import EditDetails from "./EditDetails";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, loanKind, OCCUPANCIES, PROPERTY_TYPES, RATE_TYPES, showRate } from "@/lib/contacts/loan";
@@ -106,6 +109,8 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const store = contactStore();
   const c = await store.get(id);
   if (!c || !canSee(me, c)) notFound();
+  // D107: the agent's partner-portal status in this book (agents only; the invite itself is on /mlo/partners/invite).
+  const portal = c.kind === "agent" && portalOn() ? { status: (await partnerStore().partnerForContact(c.ownerUserId, c.id).catch(() => null))?.status ?? null } : null;
   const log = await store.consents(c.id);
   const s = summarize(log);
   const pairs = CHANNELS.flatMap((ch) => PURPOSES.map((p) => [ch, p] as const));
@@ -974,6 +979,17 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
             )}
           </DetailSheet>
         </nav>
+
+        {/* D107: an agent can be invited to their own partner portal (Agent M8); the invite page previews it. */}
+        {portal ? (
+          <section className="cc-card" aria-label={PARTNERS_PAGE.cardTitle} data-partner-card>
+            <p className="cc-card__title">{portal.status ? PARTNERS_PAGE.cardStatus(PARTNERS_PAGE.statusLabel[portal.status] ?? portal.status) : PARTNERS_PAGE.cardTitle}</p>
+            <p className="mlo-note">{PARTNERS_PAGE.cardNote}</p>
+            <div className="mlo-actions">
+              {portal.status === "active" || portal.status === "paused" ? <Link className="mlo-btn mlo-btn--ghost" href="/mlo/partners">{PARTNERS_PAGE.title}</Link> : <Link className="mlo-btn mlo-btn--ghost" href={`/mlo/partners/invite?agent=${encodeURIComponent(c.id)}`}>{portal.status === "invited" ? PARTNERS_PAGE.resend : PARTNERS_PAGE.cardTitle}</Link>}
+            </div>
+          </section>
+        ) : null}
 
         {draft && draftView ? (
           <section className="cc-card cc-suggest cc-suggest--short" aria-label={cp.suggestion.heading} data-draft={draft.id}>

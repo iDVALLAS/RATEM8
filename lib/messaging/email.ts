@@ -93,7 +93,7 @@ export async function emailReadyFor(user: Pick<User, "id">): Promise<{ ready: bo
   return { ready: !!cfg, via: cfg ? "resend" : null, from: cfg?.from ?? null, reconnect: false };
 }
 
-export async function sendEmail(actor: User, contactId: string, rawSubject: string, rawBody: string, purpose: Purpose, now = new Date(), send: (msg: ResendMsg) => Promise<{ ok: boolean; id: string | null }> = resendSend, opts: { origin?: "human" | "concierge" | "template" | "campaign" | "agent" } = {}): Promise<SendOutcome> {
+export async function sendEmail(actor: User, contactId: string, rawSubject: string, rawBody: string, purpose: Purpose, now = new Date(), send: (msg: ResendMsg) => Promise<{ ok: boolean; id: string | null }> = resendSend, opts: { origin?: "human" | "concierge" | "template" | "campaign" | "agent"; after?: { text: string; note: string } } = {}): Promise<SendOutcome> {
   const c = await contactStore().get(contactId);
   if (!c || !canSee(actor, c)) return { ok: false, error: "No such contact." };
   if (!c.email) return { ok: false, error: "There's no email address for them." };
@@ -115,7 +115,9 @@ export async function sendEmail(actor: User, contactId: string, rawSubject: stri
   }
   // D49: their own signature, then the compliance footer (which always stays). D99: as text and HTML.
   const sig = await signatureBlock(actor).catch(() => null);
-  const { text, html } = composeEmail(d.text, sig, emailFooter(actor, clientLink(c.id, c.linkVersion ?? 0)));
+  // D107: fixed lines the server adds under the checked words (the partner portal invite: what it is and the join link). Never typed by anyone.
+  const words = opts.after?.text ? `${d.text}\n\n${opts.after.text}` : d.text;
+  const { text, html } = composeEmail(words, sig, emailFooter(actor, clientLink(c.id, c.linkVersion ?? 0)));
   const mlo = mloById(actor.mloId);
   const fromName = (mlo?.name ?? actor.name ?? "LoanM8").replace(/[<>"]/g, "");
   let r: { ok: boolean; id: string | null; error?: string; retry?: boolean };
@@ -125,7 +127,7 @@ export async function sendEmail(actor: User, contactId: string, rawSubject: stri
   } else {
     r = await send({ from: `${fromName} <${cfg!.from}>`, to: c.email, replyTo: actor.email, subject: s.text, text, html });
   }
-  await touchStore().add({ id: `t_${randomBytes(9).toString("base64url")}`, contactId: c.id, ownerUserId: c.ownerUserId, channel: "email", purpose, direction: "out", body: `${s.text}\n\n${d.text}`, status: r.ok ? "sent" : "failed", providerId: r.id, note: g.basis, at: now.toISOString(), actor: actor.email, origin: opts.origin ?? "human" });
+  await touchStore().add({ id: `t_${randomBytes(9).toString("base64url")}`, contactId: c.id, ownerUserId: c.ownerUserId, channel: "email", purpose, direction: "out", body: `${s.text}\n\n${d.text}${opts.after?.note ? `\n\n${opts.after.note}` : ""}`, status: r.ok ? "sent" : "failed", providerId: r.id, note: g.basis, at: now.toISOString(), actor: actor.email, origin: opts.origin ?? "human" });
   await accountStore().audit({ at: now.toISOString(), actor: actor.email, action: "gate.send.email", detail: { contactId, purpose, ok: r.ok } });
   if (r.ok) await recordPromises(actor, c, d.text, `email:${r.id ?? now.toISOString()}`, now).catch(() => 0);
   return r.ok ? { ok: true } : { ok: false, error: r.error ?? "Resend didn't accept the email.", ...(r.retry ? { retryAt: later(r.error?.startsWith("Reconnect") ? 6 : 1) } : {}) };

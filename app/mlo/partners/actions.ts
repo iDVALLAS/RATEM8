@@ -1,0 +1,105 @@
+"use server";
+
+/**
+ * D107: the loan officer's partner-portal actions. Value-carrying buttons are bound (`action.bind(null, …)`),
+ * never name/value. Sends and removes are tap-and-hold (D104): the `…NowAction`s return a result for the
+ * "Sending in 5s… Undo" line and run only after the wait; the plain ones are the no-JavaScript fallback.
+ */
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { currentUser } from "@/lib/accounts/auth";
+import { encodeFlash } from "@/lib/mlo/flash";
+import { sendPortalInvite, sendPortalInvites } from "@/lib/partners/invite";
+import { decideRequest, setLoPortal, setPartnerStatus, type Manage } from "@/lib/partners/service";
+import { INVITE, PARTNERS_PAGE as L } from "@/lib/content/partner-portal";
+import type { WriteResult } from "@/lib/concierge/write";
+import type { HoldResult } from "../hold/types";
+
+const SIGN_IN: HoldResult = { ok: false, error: "Sign in again, then try once more.", fix: { href: "/sign-in", label: "Sign in" } };
+const ID = /^[\w-]{1,80}$/;
+const str = (fd: FormData, k: string, max: number) => String(fd.get(k) ?? "").slice(0, max);
+const back = (lines: string[], ok: boolean, path = "/mlo/partners") => redirect(`${path}?f=${encodeFlash({ ok, lines })}`);
+
+async function origin(): Promise<string | null> {
+  const h = await headers();
+  const host = h.get("host");
+  return host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : null;
+}
+
+/** One invite, after the hold. */
+export async function inviteNowAction(contactId: string, fd: FormData): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  if (!ID.test(contactId)) return { ok: false, error: "No such agent." };
+  const r = await sendPortalInvite(u, contactId, str(fd, "subject", 78), str(fd, "body", 4000), await origin());
+  return r.ok ? { ok: true, message: r.resent ? INVITE.resent(r.first) : INVITE.sent(r.first), href: "/mlo/partners" } : { ok: false, error: r.error };
+}
+
+/** The same, without JavaScript. */
+export async function inviteAction(contactId: string, fd: FormData): Promise<void> {
+  const r = await inviteNowAction(contactId, fd);
+  back([r.ok ? r.message : r.error], r.ok);
+}
+
+/** Several agents at once (ids bound in, comma-separated), after the hold. */
+export async function inviteManyNowAction(ids: string, fd: FormData): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  const r = await sendPortalInvites(u, ids.split(","), str(fd, "subject", 78), str(fd, "body", 4000), await origin());
+  if (!r.ok) return { ok: false, error: r.error };
+  const skipped = r.lines.length - r.sent;
+  return r.sent ? { ok: true, message: INVITE.sentMany(r.sent, skipped), href: "/mlo/partners" } : { ok: false, error: r.lines[0]?.note ?? "Nothing was sent." };
+}
+
+export async function inviteManyAction(ids: string, fd: FormData): Promise<void> {
+  const r = await inviteManyNowAction(ids, fd);
+  back([r.ok ? r.message : r.error], r.ok);
+}
+
+const WriteIn = z.object({ topic: z.string().max(40).nullable().optional(), ask: z.string().max(300).optional() });
+
+/** Write it with M8 for the invite: the agent rules (D97), never the join link. */
+export async function writeInviteAction(contactId: string, input: unknown): Promise<WriteResult> {
+  const u = await currentUser();
+  if (!u) return { kind: "skip", message: "Sign in again." };
+  const p = WriteIn.safeParse(input);
+  if (!p.success || !ID.test(contactId)) return { kind: "refused", message: "Pick a topic or type a few words first." };
+  const ask = [p.data.topic === "invite" ? INVITE.writeAsk : "", p.data.ask ?? ""].filter((x) => x.trim()).join("; ").slice(0, 300);
+  const { writeForContact } = await import("@/lib/concierge/write");
+  return writeForContact(u, contactId, "email", { topic: null, ask }).catch(() => ({ kind: "skip" as const, message: "That didn't work. Try again." }));
+}
+
+/** Pause, Resume (one tap) and Remove's no-JavaScript fallback. */
+export async function managePartnerAction(partnerId: string, what: Manage): Promise<void> {
+  const u = await currentUser();
+  if (!u) redirect("/sign-in");
+  const r = await setPartnerStatus(u, partnerId, what);
+  back([r.ok ? r.message : r.error], r.ok);
+}
+
+/** Remove, after the hold. */
+export async function removePartnerNowAction(partnerId: string): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  const r = await setPartnerStatus(u, partnerId, "remove");
+  return r.ok ? { ok: true, message: r.message, href: "/mlo/partners" } : { ok: false, error: r.error };
+}
+
+/** An agent's suggestion: Approve opens the invite for the new agent; Decline drops it. */
+export async function decideRequestAction(requestId: string, approve: boolean): Promise<void> {
+  const u = await currentUser();
+  if (!u) redirect("/sign-in");
+  const r = await decideRequest(u, requestId, approve);
+  if (!r.ok) back([r.error], false);
+  else if (approve && r.contactId) redirect(`/mlo/partners/invite?agent=${encodeURIComponent(r.contactId)}`);
+  else back([r.message || L.declined], true);
+}
+
+/** Your settings: your own portal on or off. */
+export async function setLoPortalAction(on: boolean): Promise<void> {
+  const u = await currentUser();
+  if (!u) redirect("/sign-in");
+  const r = await setLoPortal(u, on);
+  redirect(`/mlo/settings?f=${encodeFlash({ ok: r.ok, lines: [r.ok ? L.saved : r.error] })}#agent-m8`);
+}

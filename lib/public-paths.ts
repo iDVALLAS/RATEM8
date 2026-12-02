@@ -34,6 +34,8 @@ export const STEALTH_PUBLIC_FILES = [
   // D45: loan officers sign themselves up (noindex).
   "/sign-up",
   "/sign-up/confirm",
+  // D107: the partner portal (agents sign in and join here; every page is noindex).
+  "/partner",
   "/robots.txt",
   "/sitemap.xml",
   "/favicon.ico",
@@ -63,6 +65,8 @@ export const STEALTH_PUBLIC_PREFIXES = [
   "/v/",
   // D99: the photo in an email signature; the recipient's mail app fetches it (an unguessable link, noindex).
   "/sig/",
+  // D107: the partner portal's pages (its own sign-in; noindex).
+  "/partner/",
 ] as const;
 
 const EXACT = new Set<string>([...STEALTH_PUBLIC_PAGES, ...STEALTH_PUBLIC_FILES]);

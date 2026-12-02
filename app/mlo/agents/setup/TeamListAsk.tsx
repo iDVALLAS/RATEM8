@@ -6,6 +6,7 @@ import { cleanRule, describeRule, isEmptyRule, ruleQuery, type ListRule, type Ru
 import { RELATIONSHIP_LABELS } from "@/lib/contacts/mapping";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import { teamListsCopy as T } from "@/lib/content/team-lists";
+import { PARTNERS_PAGE } from "@/lib/content/partner-portal";
 import { Editor, GROUP_OF, chipLabels, groupsFor, without, type Group } from "../../contacts/AskList";
 import { assignListAction, teamAskAction, teamPreviewAction, teamSaveListAction } from "../actions";
 import type { ListAgent, Preview } from "@/lib/agents/lists";
@@ -167,6 +168,8 @@ export default function TeamListAsk({ prefill = "" }: { prefill?: string }) {
                 </ul>
                 <p className="ag-listask__perm"><strong>{T.textable(preview.textable, preview.checked, preview.total)}</strong> <span className="mlo-note">{T.textableNote}</span></p>
                 <p className="mlo-note cc-ask__note"><Link href={`/mlo/contacts?${ruleQuery(rule)}`}>{T.view}</Link></p>
+                {/* D107: a list of agents can be invited to Agent M8 in one go (the invite page previews it; hold to send). */}
+                {rule.kind === "agent" && preview.total ? <p className="mlo-note cc-ask__note"><Link href={`/mlo/partners/invite?${ruleQuery(rule)}`}>{PARTNERS_PAGE.listInvite(Math.min(preview.total, 25))}</Link></p> : null}
               </>
             ) : null}
           </div>

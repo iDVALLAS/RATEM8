@@ -4,6 +4,7 @@ import { CHOICE_COOKIE, PROPERTY_COOKIE, ROUTE_HEADER, encodeRoute, resolveRoute
 import { mloRoutingOn } from "@/lib/config";
 import { isStealthPublic } from "@/lib/public-paths";
 import { TESTER_COOKIE, openWhileLocked, siteLockOn, validTesterCookie } from "@/lib/site-lock";
+import { doorCookies, isPortalPath } from "@/lib/partners/doors";
 
 /**
  * LoanM8 stealth-launch middleware — v9.1 (cookie-aware version).
@@ -44,6 +45,12 @@ import { TESTER_COOKIE, openWhileLocked, siteLockOn, validTesterCookie } from "@
 function routedHeaders(request: NextRequest): Headers {
   const h = new Headers(request.headers);
   h.delete(ROUTE_HEADER);
+  // D107: two doors. Command Center cookies never reach /partner, and the partner portal's never reach /mlo or /api/cc.
+  const cookie = doorCookies(request.nextUrl.pathname, h.get("cookie"));
+  if (cookie !== h.get("cookie")) {
+    if (cookie) h.set("cookie", cookie);
+    else h.delete("cookie");
+  }
   if (mloRoutingOn(process.env.MLO_ROUTING, process.env.VERCEL_ENV)) {
     const route = resolveRoute({
       chosenMloId: request.cookies.get(CHOICE_COOKIE)?.value ?? null,
@@ -57,7 +64,13 @@ function routedHeaders(request: NextRequest): Headers {
 }
 
 function passThrough(request: NextRequest): NextResponse {
-  return NextResponse.next({ request: { headers: routedHeaders(request) } });
+  const res = NextResponse.next({ request: { headers: routedHeaders(request) } });
+  // D107: the partner portal is never indexed or cached.
+  if (isPortalPath(request.nextUrl.pathname)) {
+    res.headers.set("x-robots-tag", "noindex, nofollow");
+    res.headers.set("cache-control", "no-store");
+  }
+  return res;
 }
 
 /** C5: one list (lib/public-paths.ts) shared with robots.txt and sitemap.xml. */

@@ -11,6 +11,9 @@ import { settingsCopy as sc } from "@/lib/content/inbox";
 import PageHead from "../PageHead";
 import { FlashBox } from "../MloChrome";
 import { saveSettingsAction } from "./actions";
+import { setLoPortalAction } from "../partners/actions";
+import { loPortalOn } from "@/lib/partners/invite";
+import { PARTNERS_PAGE } from "@/lib/content/partner-portal";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +39,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     );
   }
   const p = await prefsFor(me);
+  const ppOn = await loPortalOn(me.id);
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -90,6 +94,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <button type="submit" className="mlo-btn">{sc.save}</button>
           </div>
         </form>
+        {/* D107: your own partner portal (Agent M8) on or off. */}
+        {me.role !== "assistant" ? (
+          <section className="mlo-section mlo-grid" id="agent-m8" aria-labelledby="agent-m8-h">
+            <h2 id="agent-m8-h">{PARTNERS_PAGE.settingsHeading}: {ppOn ? PARTNERS_PAGE.settingsOn : PARTNERS_PAGE.settingsOff}</h2>
+            <p className="mlo-note">{PARTNERS_PAGE.settingsNote}</p>
+            <form action={setLoPortalAction.bind(null, !ppOn)} className="mlo-actions">
+              <button type="submit" className="mlo-btn mlo-btn--ghost" aria-pressed={ppOn}>{ppOn ? `Turn ${PARTNERS_PAGE.settingsHeading} off` : `Turn ${PARTNERS_PAGE.settingsHeading} on`}</button>
+            </form>
+          </section>
+        ) : null}
       </div>
     </PageShell>
   );
