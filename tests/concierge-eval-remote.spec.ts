@@ -13,13 +13,14 @@
  *
  * CONCIERGE_EVAL_URL is a share link for the preview (an agent session gets one from the Vercel connection,
  * get_access_to_vercel_url; the environment must allow vercel.app). CONCIERGE_EVAL_TOKEN must match the preview's own
- * CONCIERGE_EVAL_TOKEN; it is never written in code.
+ * CONCIERGE_EVAL_TOKEN (the runner also reads it as CC_EVAL_CHECK); it is never written in code.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { QUESTION_BANK, type BankRow } from "@/lib/concierge/float/question-bank";
 
 const SHARE = process.env.CONCIERGE_EVAL_URL?.trim();
-const TOKEN = process.env.CONCIERGE_EVAL_TOKEN?.trim();
+// The runner also reads CC_EVAL_CHECK: the cloud environment's settings box may refuse a name ending in TOKEN.
+const TOKEN = (process.env.CONCIERGE_EVAL_TOKEN || process.env.CC_EVAL_CHECK)?.trim();
 const PACE_MS = 1200;
 const noFocus = (href: string) => href.replace(/[?&]focus=[^&#]*/, "");
 
