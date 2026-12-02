@@ -9792,3 +9792,12 @@ Decisions the owner can change
 
 Next up
 - The remaining sends above; then owner review on a preview, and the promote once the red team passes.
+
+## Promote — D103 and D104 to production (2026-12-02)
+
+- **Owner's word:** "yes promote each one when it passes".
+- **Red team:** the remote runner passed 43/43 against the D104 preview (`ratem-8-9dkt8kmxg`, commit 029f04b, which carries D103 31c1103).
+- **Deployed:** that exact commit as dpl_Ebto3azHW34vVzaY2eHiszEveVQw. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/agents/setup` sends a signed-out visitor to sign-in.
+- **Not verified:** real text and email delivery through a hold (the walk-through used stand-ins for the carriers), the real AI's playbook rewrites and brainstorm ideas, and the Neon storage of `cc_playbooks` and `holdTipSeen`.
+
