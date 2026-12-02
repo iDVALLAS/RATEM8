@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/app/mlo/CcShell";
-import { requireAdminPage } from "@/lib/mlo/page-auth";
+import { requireOwnerPage } from "@/lib/mlo/page-auth";
 import { accountStore } from "@/lib/accounts/store";
 import { ROLE_LABELS } from "@/lib/accounts/auth";
 import { decodeFlash } from "@/lib/mlo/flash";
@@ -14,6 +14,11 @@ import { missesFor } from "@/lib/concierge/float/misses";
 import { MISSES } from "@/lib/content/concierge-float";
 import "../mlo.css";
 import PageHead from "@/app/mlo/PageHead";
+import InfoTip from "../InfoTip";
+import { AI_PLANS } from "@/lib/config";
+import { pacificDay, tierRows } from "@/lib/membership/tiers";
+import { TIERS } from "@/lib/content/membership-tiers";
+import TierTable, { type PlanOption, type TierRowView } from "./TierTable";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Pilot", robots: { index: false, follow: false } };
@@ -24,7 +29,7 @@ const ORDER: ReportStatus[] = ["open", "seen", "fixed", "wontfix"];
 /** /mlo/pilot — who's set up, who's signed in, and every problem reported (D44). */
 export default async function Pilot({ searchParams }: { searchParams: Promise<{ f?: string; all?: string }> }) {
   const { f, all } = await searchParams;
-  const v = await requireAdminPage();
+  const v = await requireOwnerPage();
   const me = v.user;
   if (!me) {
     return (
@@ -33,7 +38,10 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<{ 
       </PageShell>
     );
   }
-  const [rows, reports, users, misses] = await Promise.all([pilotOverview(me), reportsFor(me), accountStore().listUsers(), missesFor(me)]);
+  const [rows, reports, users, misses, tiers] = await Promise.all([pilotOverview(me), reportsFor(me), accountStore().listUsers(), missesFor(me), tierRows(me)]);
+  // D105: Pilot or Paid for each loan officer (information only: nothing charges a card).
+  const tierViews: TierRowView[] = tiers.map((t) => ({ userId: t.userId, name: t.name, email: t.email, roleLabel: ROLE_LABELS[t.role], recorded: t.recorded, status: t.status, pilotEnds: t.pilotEnds, endedDaysAgo: t.endedDaysAgo, plan: t.plan, planLabel: t.planLabel, feeCents: t.feeCents, suggestedFeeCents: t.suggestedFeeCents, paidFrom: t.paidFrom }));
+  const plans: PlanOption[] = (Object.keys(AI_PLANS) as (keyof typeof AI_PLANS)[]).map((id) => ({ id, label: AI_PLANS[id].label, priceCents: AI_PLANS[id].priceCents }));
   const nameOf = new Map(users.map((u) => [u.id, u.name || u.email]));
   const shown = (all ? reports : reports.filter((r) => r.status === "open" || r.status === "seen")).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.at.localeCompare(a.at));
   const inbox = reportInbox();
@@ -52,6 +60,17 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<{ 
             <Link className="mlo-btn mlo-btn--ghost" href="/mlo/team">Invite someone directly</Link>
             <Link className="mlo-btn mlo-btn--ghost" href="/mlo/welcome">See what they see</Link>
           </p>
+        </section>
+
+        <section className="mlo-section" id="pilot-paid" aria-labelledby="pilot-paid-h">
+          <div className="cc-sechead">
+            <h2 id="pilot-paid-h">{TIERS.heading}</h2>
+            <InfoTip label={TIERS.tipLabel} title={TIERS.tipTitle} size="sm">
+              {TIERS.tip.map((l) => <p key={l}>{l}</p>)}
+            </InfoTip>
+          </div>
+          <p className="mlo-note">{TIERS.intro}</p>
+          <TierTable rows={tierViews} plans={plans} today={pacificDay(new Date())} />
         </section>
 
         <section className="mlo-section" id="invite">

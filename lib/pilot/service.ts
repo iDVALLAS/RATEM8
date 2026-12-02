@@ -13,7 +13,7 @@ import type { LiveKey } from "@/lib/content/status-fixes";
 import { randomUUID } from "node:crypto";
 import type { User } from "@/lib/accounts/store";
 import { accountStore } from "@/lib/accounts/store";
-import { isAdmin } from "@/lib/accounts/auth";
+import { isOwner } from "@/lib/accounts/auth";
 import { companyOfMlo, singleCompany } from "@/lib/accounts/company";
 import { checklist, setupStore, type SetupItem } from "@/lib/setup/checklist";
 import { redactChatInput } from "@/lib/m8/redact";
@@ -141,25 +141,18 @@ export async function submitReport(user: User, input: ReportInput, now = new Dat
   return { ok: true, ref, masked, emailed };
 }
 
-/** Who may see a report: its author, the owner, and team leads in the author's company. */
-async function canTriage(actor: User, r: Report): Promise<boolean> {
-  if (!isAdmin(actor)) return false;
-  if (actor.role === "owner") return true;
-  const author = await accountStore().userById(r.userId);
-  return !!author && companyOfMlo(author.mloId) === companyOfMlo(actor.mloId);
-}
-
+/**
+ * Who sees every report and triages them: the owner. D105: the Pilot page is the owner's alone, so a team lead (like
+ * anyone else) sees only their own reports.
+ */
 export async function reportsFor(actor: User): Promise<Report[]> {
-  if (!isAdmin(actor)) return reportStore().list({ userId: actor.id, limit: 100 });
-  const all = await reportStore().list({ limit: 1000 });
-  const out: Report[] = [];
-  for (const r of all) if (await canTriage(actor, r)) out.push(r);
-  return out;
+  if (!isOwner(actor)) return reportStore().list({ userId: actor.id, limit: 100 });
+  return reportStore().list({ limit: 1000 });
 }
 
 export async function triageReport(actor: User, id: string, status: string, rawNote: string, now = new Date(), send: Mailer = resendMail): Promise<{ ok: true; emailed: boolean } | { ok: false; error: string }> {
   const r = await reportStore().get(id);
-  if (!r || !(await canTriage(actor, r))) return { ok: false, error: "No such report." };
+  if (!r || !isOwner(actor)) return { ok: false, error: "No such report." };
   if (!(Object.keys(REPORT_STATUS) as ReportStatus[]).includes(status as ReportStatus)) return { ok: false, error: "Choose a status." };
   const note = String(rawNote ?? "").trim().slice(0, 1000);
   const changed = r.status !== status || r.note !== note;
@@ -203,13 +196,13 @@ export async function setFirstDayHidden(user: User, hidden: boolean): Promise<vo
 
 export type PilotRow = { user: User; lastSignIn: string | null; firstDay: number; steps: number; open: number; total: number };
 
-/** The owner's view of the pilot: everyone active they may manage. */
+/** The owner's view of the pilot: everyone active (D105: the owner only). */
 export async function pilotOverview(actor: User): Promise<PilotRow[]> {
-  if (!isAdmin(actor)) return [];
+  if (!isOwner(actor)) return [];
   const [users, audit, reports] = await Promise.all([accountStore().listUsers(), accountStore().recentAudit(5000), reportsFor(actor)]);
   const last = new Map<string, string>();
   for (const e of audit) if (e.action === "signin.ok" && (!last.get(e.actor) || e.at > last.get(e.actor)!)) last.set(e.actor, e.at);
-  const mine = users.filter((u) => u.status === "active" && (actor.role === "owner" || companyOfMlo(u.mloId) === companyOfMlo(actor.mloId))).slice(0, 60);
+  const mine = users.filter((u) => u.status === "active").slice(0, 60);
   const rows: PilotRow[] = [];
   for (const u of mine) {
     const fd = await firstDay(u).catch(() => null);

@@ -75,6 +75,9 @@ export function canManage(actor: User, targetRole: Role): boolean {
 /** Pricing, setup, voice and training are admin areas. */
 export const isAdmin = (u: User | null) => !!u && u.status === "active" && (u.role === "owner" || u.role === "team_lead");
 
+/** D105: the Pilot page, the launch checklist and pilot/paid membership are the owner's alone (team leads keep the other admin areas). */
+export const isOwner = (u: User | null) => !!u && u.status === "active" && u.role === "owner";
+
 /** Creates the owner account from MLO_OWNER_EMAIL the first time it's needed. */
 export async function ensureOwner(now = Date.now()): Promise<void> {
   const email = process.env.MLO_OWNER_EMAIL?.trim().toLowerCase();

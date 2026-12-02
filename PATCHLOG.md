@@ -9801,3 +9801,101 @@ Next up
 - **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/agents/setup` sends a signed-out visitor to sign-in.
 - **Not verified:** real text and email delivery through a hold (the walk-through used stand-ins for the carriers), the real AI's playbook rewrites and brainstorm ideas, and the Neon storage of `cc_playbooks` and `holdTipSeen`.
 
+
+## D105 — Pilot and Launch are the owner's; Pilot or Paid for each loan officer (2026-12-02)
+
+Owner (2026-12-02), asked "Should the Pilot page and launch checklist be owner-only?": "Yes, this should be something
+that i can put people on a pilot and then eventually easily switch them to paid membership tier after". Then: "Unlimited
+is $199 a month; Standard is $99", in one place, prefilling the Move to paid fee when the tier changes (still editable per
+person), shown in the tier picker and on Getting started.
+
+Files
+- New: lib/membership/tiers.ts (the rules: `moveToPaid`, `putOnPilot`, `setPilotEnd`, `startInvitedPilot`, `tierRows`,
+  `pilotsEndedCount`, `myTier`, `pacificDay`), lib/content/membership-tiers.ts (every word), app/mlo/pilot/TierTable.tsx,
+  app/mlo/pilot/tier-actions.ts (bound, zod, owner-only; result-returning for the hold plus redirecting fallbacks);
+  tests lib/membership/d105.test.ts, lib/mlo/page-auth.test.ts.
+- Changed: lib/accounts/auth.ts (`isOwner`), lib/mlo/page-auth.ts (`Viewer.owner`, `requireOwnerPage`), app/mlo/nav.ts
+  (`owner: true` on Pilot and Launch checklist, `visibleDests` `owner`), app/mlo/{CcShell,CcTopBar,page}.tsx,
+  app/mlo/{pilot,launch}/page.tsx, app/mlo/pilot-actions.ts, lib/pilot/{service,invite}.ts,
+  lib/concierge/float/{guide,service}.ts (+ its question-bank and robust tests), lib/content/concierge-float.ts
+  (`ownerOnly`), lib/config.ts (`AI_PLANS` `priceCents`: Standard 9900, Unlimited 19900), lib/membership/{store,service}.ts
+  (status, pilotEnds, paidFrom, priorFeeCents; Neon columns added with ADD COLUMN IF NOT EXISTS), lib/registry/service.ts
+  (invited sign-ups start on pilot), lib/digest.ts (`pilotLine`), lib/content/activity.ts (three audit labels),
+  app/mlo/welcome/page.tsx (Membership row), app/mlo/cc-shell.css (`.cc-tier*`), CLAUDE.md.
+
+How it works
+1. Owner-only. `isOwner` = an active owner; the shared Basic login counts as the owner. `/mlo/pilot` and `/mlo/launch`
+   use `requireOwnerPage` (anyone else goes to `/mlo`), their nav entries carry `owner: true` (menus, phone More sheet,
+   Home tiles), and every action they post to refuses a non-owner (triage, pilot invites, the tier actions). Team leads
+   keep everything else; their own "What you've reported" on Getting started still works (they now see only their own
+   reports, like any loan officer).
+2. The floating Concierge: the owner-only pages are out of a non-owner's guide, and a question that the owner's guide
+   would send to Pilot or Launch (and the person's own guide isn't sure about) is answered "Only the owner sees the Pilot
+   page / the Launch checklist. If you need something from it, ask them with Report a problem." with no link. Launch's
+   "go live" signal was narrowed to "before/until we go live" so "when does my texting go live" stays with texting.
+3. Pilot or Paid is information only; nothing charges a card. `Member.status` "pilot" | "paid" (no record or no status
+   = paid), `pilotEnds`, `paidFrom` (YYYY-MM-DD), `priorFeeCents` (the fee before a pilot, offered again on Move to
+   paid). Pilot = $0 and the AI plan the owner picks (default Standard). A sign-up that came through a D61 pilot invite
+   starts on pilot when approved (only when there's no membership record yet).
+4. Pilot page `#pilot-paid` with an "i": one card per loan officer and team lead (not the owner, not assistants): badge,
+   end date / "No end date" / "Pilot ended N days ago" (red, listed first), AI plan and fee. Pilots: Set end date (one
+   tap; blank clears) and Move to paid; paid: Put on pilot.
+5. Move to paid: a preview with the tier ("Standard · $99/month", "Unlimited · $199/month" from `AI_PLANS.priceCents`),
+   the fee (their earlier fee when there was one, else the tier's price; picking a tier fills in its price; the owner can
+   type a different one; required), Paid from (Pacific today) and "This records their plan. Nothing charges a card;
+   collect payment the way you do now." Hold 1.5 s, 5 s to undo, then `moveToPaid`, audit `membership.paid`
+   {userId, plan, feeCents}.
+6. Batch: a box per pilot, "Select all N on pilot", the sticky `.cc-bulkbar` "Move N to paid" → one sheet (names, one
+   tier/fee/date for all) → "Hold to move all N". Every id is re-checked on the server (an active loan officer or team
+   lead other than the owner); one bad id refuses the whole batch.
+7. Put on pilot: tier and an optional end date, hold 1 s; the fee becomes $0 and the old fee is kept as `priorFeeCents`.
+8. Getting started "Your details" (loan officers and team leads; assistants see nothing new): "Pilot · ends Jan 15,
+   2027" (or "ended …") with "Standard · $0 while on pilot (Standard is $99/month)", or "Standard · $99/month from
+   Dec 1, 2026". No record = no row.
+9. The owner's morning email: "N pilots ended — move them to paid:" with the `/mlo/pilot#pilot-paid` link (counts only).
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1584 vitest tests (+19 over D104's 1565; 84 skipped),
+  build, check:bundle all pass.
+- New tests: nav for a team lead (no Pilot/Launch) vs the owner; `requireOwnerPage` sends the team lead, loan officer and
+  assistant to /mlo and admits the owner and the Basic login; triage, invites and the overview refused for a team lead;
+  the Concierge's owner-only answer over every pilot/launch question in the bank for a loan officer and a team lead, and
+  no false hit on any other bank question; `askFloat` gives the team lead the line and the owner the Launch handoff; the
+  tier rules (move, batch refusal, put on pilot keeps the fee, end dates, ended counts, Pacific day); the prices
+  ($99/$199) and the picker words; an invited sign-up approved → pilot; the Neon SQL and parameters for the new columns.
+
+QA
+Local `npm start` on 3200 with CC_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false; QA_CHROME=/opt/pw-browsers/chromium; memory stores.
+- D105 walk-through (scratch Playwright): the owner adds a team lead and three loan officers on People & roles, puts
+  three on pilot through the hold (one ending 2026-11-20, so "Pilot ended 12 days ago"), moves one to paid at $99 from
+  Dec 1 (the fee came prefilled as 99), checks that picking Unlimited re-fills 199, and holds Move to paid then presses
+  Undo (nothing changed). Getting started shows each person's own line. The team lead lands on /mlo from /mlo/pilot and
+  /mlo/launch and has no Pilot/Launch link on Home or in the Platform menu / More sheet; the owner has both. No page errors.
+- node scripts/qa/buttons.mjs (a copy pointed at 3200): 544 page views (76 pages × 390/1280 × Night/Paper): PROBLEMS none.
+- QA_PAR=2 node scripts/qa/text-fit.mjs (a copy pointed at 3200; not a fresh server: the D105 walk-through and buttons.mjs
+  ran first): 153 pages + opened states, 3166 views. Pilot, Launch, Getting started and Home: none. 4 findings, all one
+  row on /mlo/contacts at 360px (plain, folds open, ?select=all, both themes): a QA-made contact whose name is only a
+  phone number, "(206) 555-4321", cut off by `.cc-person__name`'s ellipsis with no title. Not D105 (Contacts and that
+  rule are unchanged); left for the Contacts owner. Notes: Lead sources example mode not audited (the book had a lead);
+  the coming-soon page not audited (no SITE_LOCK server).
+- Screenshots at 2x, 390/1280, Night/Paper (scratchpad d105/): 01 Pilot and paid, 02 the Move to paid sheet, 03 the batch
+  bar, 04 the batch sheet, 05 Getting started on pilot, 06 Getting started on paid, 07 a team lead's nav.
+
+Not verified
+- The Neon storage of the new `cc_members` columns (SQL and parameters are unit-tested; no database here).
+- The real morning email with the pilots line (`pilotLine` is unit-tested).
+- A real invited sign-up approved end to end on a preview (unit-tested through `approveSignUp`).
+
+Decisions the owner can change
+- Team leads lose pilot triage and invites (owner-only now) and see only their own reports.
+- "Only the owner sees …" goes to every non-owner, and only when their own pages don't answer the question.
+- The table lists loan officers and team leads, never the owner or assistants. Someone with no membership record shows
+  as Paid with "No membership recorded yet".
+- Move to paid allows a $0 fee; the fee is per person (the tier price is a starting point).
+- A paid member with no "Paid from" shows their join date.
+- Set end date is one tap (a reminder, nothing switches on its own); Put on pilot holds 1 s, Move to paid 1.5 s.
+- A pilot's area defaults to their licensed states, else "Area not set". Recording a payment for a pilot is unchanged.
+
+Next up
+- Owner review on a preview; then the promote once the red team passes.

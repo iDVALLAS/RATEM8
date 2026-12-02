@@ -1583,3 +1583,41 @@ html.cc-pointing [data-cc-help]:hover, html.cc-pointing [data-cc-help]:focus-vis
 .cc-fixline > p { margin: 0; }
 .cc-flt__miss { display: flex; justify-content: flex-start; }
 .cc-flt__miss .mlo-note { margin: 0; }
+
+/* D105: Pilot and paid (owner only, on /mlo/pilot). One card per loan officer: a 44px pick box (pilots only), who,
+   the pilot's end or paid start, the AI plan and fee, then the row's actions. Buttons follow D72 (no margin, 44px). */
+.cc-tiers { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.cc-tiers__all { min-height: 44px; box-sizing: border-box; align-items: center; cursor: pointer; }
+.cc-tiers__all input { margin-top: 0; }
+.cc-tier { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px 10px; align-items: start; padding: 10px 12px 12px 6px; border-radius: 16px; background: var(--cc-card-2); min-width: 0; }
+.cc-tier[data-picked] { box-shadow: inset 0 0 0 2px var(--accent); }
+.cc-tier[data-ended] { box-shadow: inset 4px 0 0 var(--cc-bad-text); }
+.cc-tier[data-ended][data-picked] { box-shadow: inset 0 0 0 2px var(--accent), inset 6px 0 0 var(--cc-bad-text); }
+.cc-tier__pick { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; grid-row: 1 / span 3; }
+.cc-tier__pick input { width: 20px; height: 20px; margin: 0; cursor: pointer; }
+.cc-tier__who, .cc-tier__facts, .cc-tier__acts { grid-column: 2; min-width: 0; }
+.cc-tier__who p, .cc-tier__facts p { margin: 0; }
+.cc-tier__name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 10px; font-size: 15px; color: var(--fg); overflow-wrap: anywhere; }
+.cc-tier__line { color: var(--muted); font-size: 13.5px; }
+.cc-tier__email { overflow-wrap: anywhere; }
+.cc-tier__facts { display: grid; gap: 2px; color: var(--fg-soft); font-size: 14.5px; }
+.cc-tier__acts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 4px; }
+.cc-tier__end { min-width: 0; }
+.cc-tier__end > summary { list-style: none; cursor: pointer; }
+.cc-tier__end > summary::-webkit-details-marker { display: none; }
+.cc-tier__end[open] { flex: 1 1 100%; display: grid; gap: 8px; }
+.cc-tier__endform { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--rule); border-radius: 14px; background: var(--bg-sunken); }
+.cc-tier__endform .mlo-field, .cc-tier__endform .mlo-note { margin: 0; }
+.cc-tier__endform .mlo-btn { justify-self: start; }
+.cc-tier__names { margin: 0; }
+/* The Pilot badge sits on the row's own color, so it gets an outline to read as a badge. */
+.cc-tier .cc-reach--plain { background: transparent; box-shadow: inset 0 0 0 1px var(--rule-strong); }
+@media (min-width: 900px) {
+  /* A fixed actions column, so the facts line up whether a row has one button or two. */
+  .cc-tier { grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) 300px; align-items: center; padding: 6px 12px 6px 6px; }
+  .cc-tier__pick { grid-row: auto; }
+  .cc-tier__who { grid-column: 2; }
+  .cc-tier__name { padding-top: 0; }
+  .cc-tier__facts { grid-column: 3; }
+  .cc-tier__acts { grid-column: 4; justify-content: flex-end; margin-top: 0; }
+}

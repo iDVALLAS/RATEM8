@@ -21,6 +21,8 @@ import { FIX, LIVE_FIX } from "@/lib/content/status-fixes";
 import { TechSteps } from "../NotOnYet";
 import { AskOwnerButton } from "../FixIt";
 import LinkRow from "./LinkRow";
+import { myTier } from "@/lib/membership/tiers";
+import { TIERS } from "@/lib/content/membership-tiers";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +47,8 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const own = mine.filter((r) => r.userId === me.id);
   const mlo = mloById(me.mloId);
   const links = await myLinks(me);
+  // D105: their own Pilot or Paid line (read-only; assistants and people with no membership record see nothing new).
+  const tier = await myTier(me).catch(() => null);
   const owner = me.role === "owner";
   const routing = CONFIG.pricing.mloRouting;
   const live = liveStatus(me, !!(await textSender(companyOfMlo(me.mloId), singleCompany())));
@@ -84,6 +88,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
                 <tbody>
                   <tr><th scope="row">Name</th><td>{mlo.name}</td></tr>
                   <tr><th scope="row">NMLS</th><td>{mlo.nmls}</td></tr>
+                  {tier ? <tr data-tier={tier.status}><th scope="row">{TIERS.mineLabel}</th><td>{tier.status === "pilot" ? <>{TIERS.minePilot(tier.pilotEnds, tier.ended)}<br /><span className="mlo-note">{TIERS.minePilotPlan(tier.planLabel, tier.planPriceCents)}</span></> : TIERS.minePaid(tier.planLabel, tier.feeCents, tier.from)}</td></tr> : null}
                   {mlo.licenses.map((x) => (
                     <tr key={x.state}><th scope="row">{x.state} license</th><td>{x.license} · sponsored by {x.sponsor.name} ({x.sponsor.idLabel} {x.sponsor.idNumber})</td></tr>
                   ))}

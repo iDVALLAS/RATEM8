@@ -81,7 +81,8 @@ const OWNER: Record<string, Member> = {
   security: "concierge", team: "concierge", setuphelp: "concierge", export: "concierge", welcome: "concierge",
 };
 
-export type GuideEntry = { key: string; href: string; label: string; does: string; howto: string | null; words: string[]; owner: Member; admin: boolean; account: boolean };
+/** `owner` is the team member who answers for the page; `ownerOnly` (D105) means only the platform owner may open it. */
+export type GuideEntry = { key: string; href: string; label: string; does: string; howto: string | null; words: string[]; owner: Member; admin: boolean; ownerOnly: boolean; account: boolean };
 
 const tokens = (s: string) => s.toLowerCase().replace(/[^a-z0-9.\s-]/g, " ").split(/\s+/).filter((w) => w.length > 2);
 /** Words that never decide anything: generic verbs, question words and filler (D100). */
@@ -99,13 +100,29 @@ export const GUIDE: GuideEntry[] = DESTS.filter((d) => d.key !== "rates").map((d
   words: [...new Set([...tokens(d.label), ...tokens(WORDS[d.key] ?? ""), ...tokens(d.desc)].filter((w) => !STOP.has(w)))],
   owner: OWNER[d.key] ?? "chief",
   admin: !!d.admin,
+  ownerOnly: !!d.owner,
   account: !!d.account,
 }));
 
 export const guideEntry = (key: string) => GUIDE.find((g) => g.key === key) ?? null;
 
-/** Destinations this person may open (the same rule as the menus). */
-export const visibleGuide = (o: { admin: boolean; signedIn: boolean }) => GUIDE.filter((g) => (!g.admin || o.admin) && (!g.account || o.signedIn));
+/** Destinations this person may open (the same rule as the menus; D105: owner-only pages only when `owner` is true). */
+export const visibleGuide = (o: { admin: boolean; owner?: boolean; signedIn: boolean }) => GUIDE.filter((g) => (!g.admin || o.admin) && (!g.ownerOnly || o.owner === true) && (!g.account || o.signedIn));
+
+/** D105: the pages only the owner opens (Pilot, Launch checklist), for "only the owner sees that". */
+export const OWNER_ONLY_GUIDE = GUIDE.filter((g) => g.ownerOnly);
+
+/**
+ * D105: a question that plainly asks for an owner-only page, from someone who isn't the owner: "Only the owner sees
+ * the Pilot page." instead of a link (or a guess at a different page). Null when the question is about anything else,
+ * and null whenever the person's own pages (`mine`) already answer it for sure ("when does my texting go live" stays
+ * with Texting for your company, though "go live" also points at the launch checklist).
+ */
+export function ownerOnlyAsk(question: string, ref: PageRef | null, mine: GuideEntry[], ctx: AskContext | null = null): GuideEntry | null {
+  const a = guideAnswer(question, ref, visibleGuide({ admin: true, owner: true, signedIn: true }), ctx);
+  const only = a.matched ? (OWNER_ONLY_GUIDE.find((g) => g.key === a.route.key) ?? null) : null;
+  return only && !guideAnswer(question, ref, mine, ctx).matched ? only : null;
+}
 
 function scoreGuide(question: string, entries: GuideEntry[]): { g: GuideEntry; n: number }[] {
   const q = tokens(question).filter((w) => !STOP.has(w));
@@ -240,7 +257,7 @@ export const INTENTS: Intent[] = [
   // Platform pages (owners and team leads only; an LO's guide doesn't list them, so these never match for an LO).
   { id: "signups", key: "signups", member: "concierge", signals: [[/\bsign[- ]?ups?\b|\bsigned up\b|\bapprove (new )?loan officers?\b/i, 9]] },
   { id: "pilot", key: "pilot", member: "concierge", signals: [[/\bpilot (page|reports?|triage)\b|\bwho (has )?signed in\b|\b(reported problems|problem reports)\b/i, 8]] },
-  { id: "launch", key: "launch", member: "concierge", signals: [[/\blaunch checklist\b|\bgo live\b|\bhosting settings\b/i, 8]] },
+  { id: "launch", key: "launch", member: "concierge", signals: [[/\blaunch checklist\b|\b(before|until) (we|i|you) go live\b|\bhosting settings\b/i, 8]] },
   { id: "texting", key: "texting", member: "concierge", signals: [[/\btwilio\b|\bmessaging service\b/i, 8]] },
   { id: "setup", key: "setup", member: "concierge", signals: [[/\b(lender list|lenders|rate rule|lender playbook)\b/i, 9]] },
   { id: "pricing", key: "pricing", member: "concierge", signals: [[/\bpricing snapshots?\b|\bdaily pric\w*\b|\bprice (the )?scenarios?\b/i, 8]] },

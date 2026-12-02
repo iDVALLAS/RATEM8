@@ -201,6 +201,8 @@ export const floatCopy = {
     notRight: "Not quite right",
     sentMiss: "Thanks. The owner sees the question (with names, numbers and emails masked) so the Concierge learns where it belongs.",
     setupNext: "Still to do on your setup checklist:",
+    /** D105: Pilot and the Launch checklist are the owner's; anyone else asking gets this instead of a link. */
+    ownerOnly: (label: string) => `Only the owner sees ${label === "Pilot" ? "the Pilot page" : `the ${label}`}. If you need something from it, ask them with Report a problem.`,
     todo: (label: string) => `${label.replace(/\.$/, "")}: not done yet.`,
   },
 };

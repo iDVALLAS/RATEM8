@@ -20,7 +20,7 @@ const FITS = ["full", "compact", "mixed", "icons"] as const;
 // Runs before paint in the browser; a plain effect on the server.
 const useFitEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-type Props = { admin: boolean; signedIn: boolean; pilot?: boolean; name: string; email: string; role: string; tenantId: string; badges: Record<string, number>; float?: boolean };
+type Props = { admin: boolean; owner?: boolean; signedIn: boolean; pilot?: boolean; name: string; email: string; role: string; tenantId: string; badges: Record<string, number>; float?: boolean };
 
 const initials = (name: string, email: string) => (name || email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((s) => s[0]!.toUpperCase()).join("") || "M8";
 
@@ -88,10 +88,10 @@ const MENU_ICON: Record<GroupKey, Dest["icon"]> = { day: "spark", people: "users
  * middle, and "More" for everything else. The phone sheet is rendered
  * outside the header (v20: a header's backdrop filter would trap it).
  */
-export default function CcTopBar({ admin, signedIn, pilot = false, name, email, role, tenantId, badges, float = false }: Props) {
+export default function CcTopBar({ admin, owner = false, signedIn, pilot = false, name, email, role, tenantId, badges, float = false }: Props) {
   const path = usePathname() ?? "/mlo";
   const current = activeKey(path);
-  const dests = visibleDests({ admin, signedIn });
+  const dests = visibleDests({ admin, owner, signedIn });
   const groups = (Object.keys(GROUPS) as GroupKey[]).map((g) => ({ g, items: dests.filter((d) => d.group === g && d.key !== "home") })).filter((x) => x.items.length);
   // D76: Inbox, Contacts and Pipeline are links of their own on desktop, so their menus leave them out.
   const direct = DIRECT.map((k) => dests.find((d) => d.key === k)).filter((d): d is Dest => !!d);
@@ -137,7 +137,7 @@ export default function CcTopBar({ admin, signedIn, pilot = false, name, email, 
     ro.observe(bar);
     document.fonts?.ready.then(fit).catch(() => {});
     return () => ro.disconnect();
-  }, [admin, signedIn, pilot, badges.concierge, badges.inbox]);
+  }, [admin, owner, signedIn, pilot, badges.concierge, badges.inbox]);
 
   return (
     <>

@@ -27,6 +27,7 @@ export async function digestFor(user: User, now = new Date()): Promise<Digest> {
   const nowIso = now.toISOString();
   const base = CONFIG.siteUrl.replace(/\/$/, "");
   const [today, drafts, tasks, notes, team, loa, clean] = await Promise.all([todayFor(user, now, { ownOnly: true }), conciergeStore().proposals(user.id, "pending"), conciergeStore().tasks(user.id), conciergeStore().pendingMemory(user.id, nowIso), teamLine(user, now), loaLine(user, now), cleanLine(user, `${base}/mlo/contacts/cleanup`, now)]);
+  const pilots = await pilotLine(user, `${base}/mlo/pilot#pilot-paid`, now);
   const personal = tasks.filter((t) => t.lane === "personal");
   const firstOf = async (id: string) => (await contactStore().get(id))?.firstName || "someone";
   const loanCards = today.cards.filter((c) => LOAN_KINDS.has(c.kind));
@@ -44,6 +45,7 @@ export async function digestFor(user: User, now = new Date()): Promise<Digest> {
     team ? `${team} ${base}/mlo/agents` : "",
     loa ? `${loa} ${base}/mlo/loa#needs` : "",
     clean,
+    pilots,
     "",
     `Open Command Center: ${base}/mlo`,
     `Start a call session: ${base}/mlo/calls`,
@@ -96,6 +98,15 @@ async function loaLine(user: User, now: Date): Promise<string> {
 async function cleanLine(user: User, url: string, now: Date): Promise<string> {
   const { cleanupDigestLine } = await import("@/lib/contacts/cleanup-service");
   return cleanupDigestLine(user, url, now).catch(() => "");
+}
+
+/** D105: the owner only: "N pilots ended — move them to paid:" with the link, when N > 0 (counts only). */
+export async function pilotLine(user: User, url: string, now: Date): Promise<string> {
+  if (user.status !== "active" || user.role !== "owner") return "";
+  const { pilotsEndedCount } = await import("@/lib/membership/tiers");
+  const { TIERS } = await import("@/lib/content/membership-tiers");
+  const n = await pilotsEndedCount(now).catch(() => 0);
+  return n > 0 ? `${TIERS.digest(n)} ${url}` : "";
 }
 
 /** D54.1: the Concierge team in one line, counts only. */

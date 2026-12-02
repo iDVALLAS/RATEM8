@@ -75,9 +75,9 @@ export function parseInviteLines(text: string): { people: { name: string; email:
 
 export type InviteResult = { email: string; ok: boolean; note: string };
 
-/** Emails each person their own sign-up link. Owner and team leads only. */
+/** Emails each person their own sign-up link. The owner only (D105: the pilot is the owner's). */
 export async function sendPilotInvites(actor: User, text: string, origin: string, now = Date.now(), send: Mailer = resendMail): Promise<{ ok: true; results: InviteResult[]; bad: string[] } | { ok: false; error: string }> {
-  if (actor.status !== "active" || (actor.role !== "owner" && actor.role !== "team_lead")) return { ok: false, error: "Only the owner or a team lead can invite people." };
+  if (actor.status !== "active" || actor.role !== "owner") return { ok: false, error: "Only the owner can invite people to the pilot." };
   if (!key()) return { ok: false, error: "Invites need CC_LINK_SECRET set in Vercel." };
   const { people, bad } = parseInviteLines(text);
   if (!people.length) return { ok: false, error: bad.length ? `No email addresses found in: ${bad.slice(0, 3).join("; ")}` : "Paste at least one email address." };
