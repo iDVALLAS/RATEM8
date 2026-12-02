@@ -9899,3 +9899,13 @@ Decisions the owner can change
 
 Next up
 - Owner review on a preview; then the promote once the red team passes.
+
+
+## Promote — D105 to production (2026-12-02)
+
+- **Owner's word:** "promote D105 when it passes".
+- **Red team:** the remote runner passed 43/43 against the D105 preview (`ratem-8-njw8pn5dy`, commit 5e15318).
+- **Deployed:** that exact commit as dpl_CQHE9yALoFXFx6PcYPT5K63bFNuK. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:** `/`, `/sign-in` and `/api/health` return 200 (health: chat on). `/mlo/pilot` and `/mlo/launch` send a signed-out visitor to sign-in.
+- **Real-AI Concierge check:** not run. The eval endpoint answered 404 on that preview. The preview was most likely built before `CONCIERGE_EVAL_TOKEN` was added in Vercel, so it will be re-run on the next preview. It is not a promote gate.
+- **Not verified:** the Neon columns for pilot/paid (added with ADD COLUMN IF NOT EXISTS on first use), and the morning email's "pilots ended" line on a real day.
