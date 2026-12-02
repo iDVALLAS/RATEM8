@@ -25,6 +25,8 @@ import MatchReview, { existingCounts } from "./MatchReview";
 import PermissionDialog from "./PermissionDialog";
 import { lookKey, setFix, setFixes, setTarget, type Item, type Look, type RowPlan } from "./types";
 import { reslotRow, SLOT_FIELDS, slotsOf, type SlotField, type SlotFixes } from "@/lib/contacts/reslot";
+import { ConfirmHold } from "../../hold/ActionPreview";
+import { undoImportNowAction } from "../../hold-actions";
 
 const SOURCES: [Provenance, string][] = [
   ["personal", "My own relationships (my phone, my email, people I know)"],
@@ -508,14 +510,12 @@ export default function ImportWizard({ initialKind, knownTags = [], lookupPrice 
           <div className="cc-card im-undo">
             <p className="cc-card__title">{d.undoTitle}</p>
             <p className="mlo-note">{d.undoNote}</p>
-            <details className="mlo-details">
-              <summary>{ic.history.undo}</summary>
-              <p className="mlo-note">{ic.history.undoHow}</p>
-              <form action={undoImportAction.bind(null, imp)} className="mlo-row-form">
-                <label className="mlo-field"><span>{ic.history.confirmLabel}</span><input name="confirm" required autoComplete="off" maxLength={10} /></label>
-                <button type="submit" className="mlo-btn mlo-btn--ghost">{ic.history.undo}</button>
-              </form>
-            </details>
+            <div className="mlo-actions">
+              <ConfirmHold title={ic.history.undo} label={`${ic.history.undo}: opens a preview`} trigger={<span>{ic.history.undo}</span>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`import-undo:${imp}`} action={undoImportNowAction.bind(null, imp)} fallback={undoImportAction.bind(null, imp)} holdLabel="Hold to undo the import">
+                <p>{ic.history.undoHow}</p>
+                <label className="mlo-field"><span>{ic.history.confirmLabel}</span><input name="confirm" required pattern="[Uu][Nn][Dd][Oo]" autoComplete="off" maxLength={10} /></label>
+              </ConfirmHold>
+            </div>
           </div>
         ) : null}
       </section>

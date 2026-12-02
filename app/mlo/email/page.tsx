@@ -12,6 +12,10 @@ import { FlashBox } from "../MloChrome";
 import { disconnectMailAction, testMailAction } from "./actions";
 import PageHead from "../PageHead";
 import NotOnYet, { TechSteps } from "../NotOnYet";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { HOLD_COPY } from "@/lib/content/hold";
+import { disconnectMailNowAction } from "../hold-actions";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +71,7 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
                 ) : on.includes(box.provider) ? (
                   <a className="mlo-btn" href={`/api/cc/mail/start?provider=${box.provider}`}>Reconnect {box.label}</a>
                 ) : null}
-                <form action={disconnectMailAction}><button type="submit" className="mlo-btn mlo-btn--ghost">Disconnect</button></form>
+                <ConfirmHold title="Disconnect your mailbox?" label="Disconnect your mailbox: opens a preview" trigger={<><HoldIcon name="power" size={18} /><span>Disconnect</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk="mail-off" action={disconnectMailNowAction} fallback={disconnectMailAction} holdLabel={HOLD_COPY.label.disconnect}><p>The saved connection is deleted. Email waits (campaign steps too) until you connect again; nothing is sent from another address meanwhile.</p></ConfirmHold>
               </div>
             </>
           ) : on.length ? (

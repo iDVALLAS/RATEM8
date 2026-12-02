@@ -18,6 +18,10 @@ import { deleteKeyAction } from "../pipeline/actions";
 import HashPick from "./HashPick";
 import { addHookAction, removeConnectionAction, removeHookAction, saveConnectionAction, testConnectionAction, testHookAction } from "./actions";
 import { AUTODIALER_STATES, EVENTS, hookStore, ZAP_EVENTS } from "@/lib/zapier/service";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { HOLD_COPY } from "@/lib/content/hold";
+import { deleteKeyNowAction, removeConnectionNowAction, removeHookNowAction } from "../hold-actions";
 import "../mlo.css";
 import "../loa/loa.css";
 
@@ -92,9 +96,11 @@ export default async function Connections({ searchParams }: { searchParams: Prom
                 <div className="mlo-row-form">
                   <button type="submit" className="mlo-btn">Save</button>
                   {s.key === "encompass" && c ? <button type="submit" formAction={testConnectionAction.bind(null, s.key)} className="mlo-btn mlo-btn--ghost">Test</button> : null}
-                  {c ? <button type="submit" formAction={removeConnectionAction.bind(null, s.key)} className="mlo-btn mlo-btn--ghost" formNoValidate>Remove</button> : null}
                 </div>
               </form>
+            ) : null}
+            {c && s.credentials && me ? (
+              <div className="mlo-row-form"><ConfirmHold title={`Remove your ${s.name} sign-in details?`} label={`Remove the ${s.name} sign-in details: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>Remove</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`connection-remove:${s.key}`} action={removeConnectionNowAction.bind(null, s.key)} fallback={removeConnectionAction.bind(null, s.key)} holdLabel={HOLD_COPY.label.remove}><p>The saved sign-in details are deleted. Loans already in Command Center stay; nothing new comes in until you add them again.</p></ConfirmHold></div>
             ) : null}
           </li>
           <li>
@@ -173,7 +179,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
                   <span><span className="loa-tag">{EVENTS[h.event].label}</span>{h.label} · {h.host}{h.lastAt ? ` · last ${h.lastOk ? "delivered" : "failed"} ${h.lastAt.slice(0, 16).replace("T", " ")}` : ""}</span>
                   <span className="mlo-row-form">
                     <form action={testHookAction.bind(null, h.event)}><button type="submit" className="mlo-btn mlo-btn--ghost">Send a test</button></form>
-                    <form action={removeHookAction.bind(null, h.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Remove</button></form>
+                    <ConfirmHold title={`Remove ${h.label || EVENTS[h.event].label}?`} label={`Remove the Zap ${h.label || EVENTS[h.event].label}: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>Remove</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`hook-remove:${h.id}`} action={removeHookNowAction.bind(null, h.id)} fallback={removeHookAction.bind(null, h.id)} holdLabel={HOLD_COPY.label.remove}><p>Command Center stops sending to this Zap. Your Zap itself stays in Zapier.</p></ConfirmHold>
                   </span>
                 </li>
               ))}
@@ -205,7 +211,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
               {keys.map((k) => (
                 <li key={k.hash}>
                   <span><strong>{k.label}</strong> <span className="mlo-note">· made {new Date(k.createdAt).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles" })}</span></span>
-                  <form action={deleteKeyAction}><input type="hidden" name="hash" value={k.hash} /><button type="submit" className="mlo-btn mlo-btn--ghost">Turn off</button></form>
+                  <ConfirmHold title={`Turn off “${k.label}”?`} label={`Turn off the connection address ${k.label}: opens a preview`} trigger={<><HoldIcon name="power" size={18} /><span>Turn off</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`key-off:${k.hash}`} action={deleteKeyNowAction} fallback={deleteKeyAction} holdLabel={HOLD_COPY.label.disconnect}><><input type="hidden" name="hash" value={k.hash} /><p>Anything using this address stops being able to send loans or leads in. Make a new one to connect again.</p></></ConfirmHold>
                 </li>
               ))}
             </ul>

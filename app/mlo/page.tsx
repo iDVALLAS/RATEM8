@@ -34,6 +34,9 @@ import { after } from "next/server";
 import { homeCleanup, homeScan } from "@/lib/contacts/cleanup-service";
 import { contactCleanupCopy as CLEAN } from "@/lib/content/contact-cleanup";
 import { dismissCleanupAction } from "./contacts/cleanup/actions";
+import { HomeDraftButton } from "./hold/BatchPreview";
+import HoldInfo from "./hold/HoldInfo";
+import { cardTopic } from "@/lib/hold/models";
 import "./mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -51,17 +54,21 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
   const [today, setup] = me ? await Promise.all([todayFor(me), checklist(me)]) : [null, null];
   const day1 = me && setup ? await firstDay(me, setup).catch(() => null) : null;
   const showFirst = !!day1 && !day1.hidden && day1.done < day1.steps.length;
-  const phones = today ? await Promise.all(today.cards.map((c) => (c.contactId ? contactStore().get(c.contactId).then((x) => x?.phone ?? null) : Promise.resolve(null)))) : [];
-  const [drafts, loans, contacts, progress, expDrafts, ai] = me
+  const people = today ? await Promise.all(today.cards.map((c) => (c.contactId ? contactStore().get(c.contactId).catch(() => null) : Promise.resolve(null)))) : [];
+  const phones = people.map((x) => x?.phone ?? null);
+  const [pending, loans, contacts, progress, expDrafts, ai] = me
     ? await Promise.all([
-        conciergeStore().proposals(me.id, "pending").then((x) => x.length),
+        conciergeStore().proposals(me.id, "pending").catch(() => []),
         pipelineStore().list(me.id).then((x) => x.filter((l) => !l.closed && !l.dead).length),
         contactStore().list({ ownerUserId: me.id, limit: 1 }).then((x) => x.total),
         academyStore().progress(me.id).then((x) => x.filter((p) => p.passedAt).length),
         expenseStore().list(me.id, null).then((x) => x.filter((e) => e.status === "draft").length),
         allowanceFor(me.id).catch(() => null),
       ])
-    : [0, 0, 0, 0, 0, null];
+    : [[], 0, 0, 0, 0, null];
+  const drafts = pending.length;
+  // D104: who already has a draft waiting (a dot on their button).
+  const drafted = new Set(pending.map((p) => p.contactId));
   // D76: the call button says what's true: people ready to call, or how many need one fix first.
   const [queue, replies, texting] = me && today ? await Promise.all([callQueue(me, new Date(), today.cards).catch(() => null), repliesWaiting(me).catch(() => 0), textingReadyFor(me).catch(() => false)]) : [null, 0, false];
   // D85: the steps the loan officer added from "Ask your Concierge" on Lead sources (Business Manager steps, no contact).
@@ -116,6 +123,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
   // D76: the first few people show; the rest of today's list is one tap away.
   const FIRST = 6;
   const row = (card: TodayCard, i: number) => {
+    const c = people[i];
     const tel = telHref(phones[i] ?? undefined);
     const href = card.contactId ? `/mlo/contacts/${card.contactId}` : "/mlo/pipeline";
     const go =
@@ -131,7 +139,13 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
           <Link href={href} className="cc-row__title" style={{ color: "inherit", textDecoration: "none" }}>{card.title}</Link>
           <div className="cc-row__why">{card.reason}</div>
         </span>
-        <a className={`cc-row__go ${i === 0 ? "cc-row__go--hi" : ""}`} href={go.href}>{go.label}</a>
+        <span className="cc-row__acts">
+          <a className={`cc-row__go ${i === 0 ? "cc-row__go--hi" : ""}`} href={go.href}>{go.label}</a>
+          {/* D104: a draft for them (tap to read it, hold to send). Not for loans, rates, permission asks, promises, people on hold, or assistants. */}
+          {me && me.role !== "assistant" && c && c.ownerUserId === me.id && cardTopic(card, c) ? (
+            <HomeDraftButton contactId={c.id} kind={card.kind} name={card.name || card.title} hasDraft={drafted.has(c.id)} href={`/mlo/contacts/${encodeURIComponent(c.id)}#conversation`} />
+          ) : null}
+        </span>
       </li>
     );
   };
@@ -180,7 +194,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
 
         {today ? (
           <section id="reach" data-cc-help="home.reach">
-            <div className="cc-sechead"><h2>Who to reach</h2>{today.cards.length ? <Link href="/mlo/calls">Call session</Link> : null}</div>
+            <div className="cc-sechead"><h2>Who to reach</h2><span className="cc-sechead-tools">{today.cards.length ? <HoldInfo k="reach" size="sm" /> : null}{today.cards.length ? <Link href="/mlo/calls">Call session</Link> : null}</span></div>
             {today.people === 0 ? (
               <div className="cc-panel"><p className="mlo-note">Nothing yet. <Link href="/mlo/contacts/import">Import your contacts</Link> and this list will show who to reach out to, and why.</p></div>
             ) : today.cards.length === 0 ? (

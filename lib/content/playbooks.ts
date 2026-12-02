@@ -13,6 +13,9 @@ export const PB_FIELD_LABELS: Record<string, string> = {
 };
 
 export const playbookCopy = {
+  /** D104: the one button per playbook, and the line above its hold. */
+  reviewLabel: (label: string) => `Review the ${label} playbook`,
+  approveHold: "Holding approves these exact words. Your team can then send them when it fits, through your contact rules.",
   /** Why a wording can't be saved, offered or approved. Each finishes "It can't be saved: …". */
   rules: {
     empty: "it's empty.",

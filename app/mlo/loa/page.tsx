@@ -20,6 +20,17 @@ import { addOverlayAction, approveLoaDraft, notThisTimeAction, removeOverlayActi
 import { addFormAction, removeFormAction } from "../pipeline/[id]/forms/actions";
 import { FORM_KIND_LABELS, FORM_KINDS, OFFICIAL_FORMS } from "@/lib/forms/catalog";
 import { libraryFor } from "@/lib/forms/service";
+import { loaModel } from "@/lib/hold/models";
+import { blanksIn } from "@/lib/hold/policy";
+import { loaSendNowAction, loaSkipNowAction } from "../hold-actions";
+import PreviewSheet from "../hold/PreviewSheet";
+import SendPreview from "../hold/SendPreview";
+import HoldInfo from "../hold/HoldInfo";
+import { Icon } from "../icons";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { HOLD_COPY } from "@/lib/content/hold";
+import { removeFormNowAction, removeOverlayNowAction } from "../hold-actions";
 import "../mlo.css";
 import "./loa.css";
 import PageHead from "@/app/mlo/PageHead";
@@ -85,24 +96,27 @@ export default async function LoaPage({ searchParams }: { searchParams: Promise<
             ))}
           </ul>
         ) : <p className="mlo-note">{aw.queuedEmpty}</p>}
-        <h3 className="loa-subhead">{q.draftsHeading}</h3>
+        <div className="cc-sechead"><h3 className="loa-subhead">{q.draftsHeading}</h3><HoldInfo k="loa" size="sm" /></div>
         {queue.drafts.length ? (
-          <ul className="loa-queue">
-            {queue.drafts.map(({ loanId, borrower, draft: d }) => (
-              <li key={d.id}>
-                <div className="loa-queue__what">
-                  <span><strong>{borrower}</strong>: {d.subject}</span>
-                  <span className="mlo-note">{q.to(toLabel(d.to))}{d.toEmail ? ` · ${d.toEmail}` : ` · ${q.noAddress}`}</span>
-                  {d.autoReason ? <span className="mlo-note loa-why">{aw.asksBecause}: {d.autoReason}.</span> : null}
-                  <details className="loa-queue__body"><summary className="mlo-note">{q.read}</summary><pre>{d.body}</pre></details>
-                </div>
-                <div className="loa-queue__acts">
-                  <form action={approveLoaDraft.bind(null, loanId, d.id)}><button type="submit" className="mlo-btn">{q.approve}</button></form>
-                  <Link href={`/mlo/pipeline/${encodeURIComponent(loanId)}#drafts`} className="mlo-btn mlo-btn--ghost">{q.edit}</Link>
-                  <form action={notThisTimeAction.bind(null, loanId, d.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">{q.notThisTime}</button></form>
-                </div>
-              </li>
-            ))}
+          <ul className="cc-pvlist loa-pv">
+            {queue.drafts.map(({ loanId, borrower, draft: d }) => {
+              const model = loaModel(d, { borrower, toLabel: q.to(toLabel(d.to)) });
+              const blanks = blanksIn(d.subject, d.body);
+              return (
+                <li key={d.id} className="cc-pvrow cc-pvrow--plain" data-loa={d.id}>
+                  <div>
+                    <p className="cc-pvrow__t"><strong>{borrower}</strong>: {d.subject}</p>
+                    <p className="cc-pvrow__s">{q.to(toLabel(d.to))}{d.toEmail ? ` · ${d.toEmail}` : ` · ${q.noAddress}`}{d.autoReason ? ` · ${aw.asksBecause}: ${d.autoReason}` : ""}</p>
+                  </div>
+                  <span className="cc-pvrow__acts">
+                    <PreviewSheet title={`${d.subject}`} sub={`${borrower} · ${q.to(toLabel(d.to))}`} label={`${q.previewLabel(d.subject, borrower)}${blanks.length ? `: ${q.hasBlanks}` : ""}`} trigger={<Icon name="send" size={20} />} triggerClassName={blanks.length || !d.toEmail ? "cc-ib" : "cc-ib cc-ib--go"} dataKey={`loa:${d.id}`}>
+                      <SendPreview model={model} action={loaSendNowAction.bind(null, loanId, d.id)} fallback={approveLoaDraft.bind(null, loanId, d.id)} skip={{ action: loaSkipNowAction.bind(null, loanId, d.id), fallback: notThisTimeAction.bind(null, loanId, d.id), label: q.notThisTime }} />
+                      <p className="mlo-note"><Link href={`/mlo/pipeline/${encodeURIComponent(loanId)}#drafts`}>{q.edit}</Link></p>
+                    </PreviewSheet>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         ) : <p className="mlo-note">{q.empty}</p>}
         {queue.proposals.length ? (
@@ -165,7 +179,7 @@ export default async function LoaPage({ searchParams }: { searchParams: Promise<
               <li key={o.id}>
                 <span><strong>{o.lender}</strong> · {o.title} · {o.chars.toLocaleString("en-US")} characters · {o.createdAt.slice(0, 10)}</span>
                 <details><summary className="mlo-note">See the rules</summary><pre className="loa-rules">{o.rules}</pre></details>
-                <form action={removeOverlayAction.bind(null, o.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Remove</button></form>
+                <ConfirmHold title="Remove this overlay?" label="Remove this lender overlay: opens a preview" trigger={<><HoldIcon name="trash" size={18} /><span>Remove</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`overlay-remove:${o.id}`} action={removeOverlayNowAction.bind(null, o.id)} fallback={removeOverlayAction.bind(null, o.id)} holdLabel={HOLD_COPY.label.remove}><p>Your LOA stops using it when it answers guideline questions.</p></ConfirmHold>
               </li>
             ))}
           </ul>
@@ -190,7 +204,7 @@ export default async function LoaPage({ searchParams }: { searchParams: Promise<
             {library.map((x) => (
               <li key={x.id}>
                 <span><span className="loa-tag">{FORM_KIND_LABELS[x.kind]}</span><a href={`/api/cc/forms/${encodeURIComponent(x.id)}`} target="_blank" rel="noopener">{x.name}</a> · {x.fields.length ? `${x.fields.length} fillable fields` : "not fillable"}</span>
-                <form action={removeFormAction.bind(null, null, x.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Remove</button></form>
+                <ConfirmHold title={`Remove “${x.name}”?`} label={`Remove the form ${x.name}: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>Remove</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`form-remove:${x.id}`} action={removeFormNowAction.bind(null, x.id)} fallback={removeFormAction.bind(null, null, x.id)} holdLabel={HOLD_COPY.label.remove}><p>The form comes out of your library. Copies already on loans or sent stay as they were.</p></ConfirmHold>
               </li>
             ))}
           </ul>

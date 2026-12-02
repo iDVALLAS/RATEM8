@@ -2550,6 +2550,8 @@ a:hover .cta-arrow--lead, button:hover .cta-arrow--lead { transform: translateX(
 .detail-sheet__grip { display: block; width: 40px; height: 4px; border-radius: 9999px; background: var(--rule-strong); margin: 0 auto 12px; }
 .detail-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .detail-sheet__title { font-size: 1.15rem; font-weight: 500; }
+.detail-sheet__titles { min-width: 0; }
+.detail-sheet__sub { margin: 2px 0 0; font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
 .detail-sheet__x { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--rule); color: var(--fg); font-size: 1.3rem; line-height: 1; }
 .detail-dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 0.95rem; }
 .detail-dl dt { color: var(--muted); font-weight: 300; }

@@ -10,11 +10,19 @@ import { FlashBox, MloNav } from "../MloChrome";
 import Composer from "./Composer";
 import PageHead from "../PageHead";
 import { CONCIERGE, SUBS } from "@/lib/content/cc-pages";
-import { segmentLabel } from "@/lib/messaging/segments";
-import { signature } from "@/lib/messaging/service";
-import { emailOn, emailReadyFor } from "@/lib/messaging/email";
 import { allowanceFor } from "@/lib/ai/meter";
 import { approveAction, approveAllAction, approveEmailAction, dismissAction, forgetFromDeskAction, keepAction, settingsAction, sweepAction, taskDoneAction } from "./actions";
+import { draftModel } from "@/lib/hold/models";
+import { approveDraftNowAction, forgetMemoryNowAction, skipDraftNowAction } from "../hold-actions";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { writeWithM8Action } from "../contacts/actions";
+import PreviewSheet from "../hold/PreviewSheet";
+import SendPreview from "../hold/SendPreview";
+import { BatchPreview } from "../hold/BatchPreview";
+import HoldInfo from "../hold/HoldInfo";
+import { Icon } from "../icons";
+import { initialsOf } from "@/lib/contacts/normalize";
+import { HOLD_COPY as H } from "@/lib/content/hold";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -32,10 +40,10 @@ export default async function Concierge({ searchParams }: { searchParams: Promis
   // D8.1: "reply personally" first.
   const tasks = [...openTasks.filter((t) => t.lane === "personal"), ...openTasks.filter((t) => t.lane !== "personal")];
   const people = await Promise.all([...new Set([...drafts.map((d) => d.contactId), ...tasks.map((t) => t.contactId), ...toKeep.map((m) => m.contactId)])].map((id) => contactStore().get(id)));
-  const sig = me ? signature(me) : "";
-  const emailReady = me ? (await emailReadyFor(me)).ready : emailOn();
   const ai = me ? await allowanceFor(me.id) : null;
   const sendable = drafts.filter((d) => d.gate.allowed);
+  // D104: each draft's preview (its words, text or email, and the contact rules' answer for each, asked now).
+  const models = me ? await Promise.all(drafts.map((d) => { const c = people.find((x) => x?.id === d.contactId); return c ? draftModel(me, d, c).catch(() => null) : Promise.resolve(null); })) : [];
   const nameOf = (id: string) => {
     const c = people.find((p) => p?.id === id);
     return c ? `${c.firstName} ${c.lastName}`.trim() || c.email || "Someone" : "Someone";
@@ -59,48 +67,44 @@ export default async function Concierge({ searchParams }: { searchParams: Promis
           <>
             {!s.enabled ? <SettingsFold s={s} open /> : null}
 
-            <section className="mlo-section" id="drafts">
-              <h2>Drafts for you ({drafts.length})</h2>
+            <section className="mlo-section" id="drafts" data-cc-help="concierge.drafts">
+              <div className="cc-sechead">
+                <h2>Drafts for you ({drafts.length})</h2>
+                <span className="cc-sechead-tools">
+                  <HoldInfo k="desk" size="sm" />
+                  {sendable.length > 1 ? <BatchPreview items={sendable.map((d) => ({ id: d.id, name: nameOf(d.contactId), channel: typeof d.subject === "string" ? "email" : "text", body: d.body, subject: d.subject }))} fallback={approveAllAction.bind(null, sendable.map((d) => d.id).join(","))} /> : null}
+                </span>
+              </div>
               {drafts.length === 0 ? <p className="mlo-note">Nothing waiting.</p> : (
-                <>
-                  {sendable.length > 1 ? (
-                    <details className="mlo-details cc-approveall">
-                      <summary>{CONCIERGE.approveAll(sendable.length)}</summary>
-                      <form action={approveAllAction.bind(null, sendable.map((d) => d.id).join(","))} className="mlo-grid">
-                        <p className="mlo-note">{CONCIERGE.approveAllNote(sendable.length)}</p>
-                        <button type="submit" className="mlo-btn">{CONCIERGE.approveAllGo(sendable.length)}</button>
-                      </form>
-                    </details>
-                  ) : null}
-                  <ol className="cc-today">
-                    {drafts.map((d) => (
-                      <li key={d.id} className="cc-card cc-draft">
-                        <p className="cc-card__title"><Link href={`/mlo/contacts/${d.contactId}#conversation`}>{nameOf(d.contactId)}</Link> · {d.purpose === "service" ? "about their loan" : "a check-in"}{d.source === "template" ? " · template" : d.source === "automation" ? ` · loan update` : " · drafted by AI"}</p>
-                        <p className="mlo-note">Why: {d.why} · {segmentLabel(d.purpose === "marketing" ? `${d.body}\n\n${sig}` : d.body)}{d.purpose === "marketing" ? " with your sign-off" : ""}</p>
-                        {!d.gate.allowed ? <p className="mlo-note">Not sendable right now: {d.gate.reason}</p> : null}
-                        <form action={approveAction} className="mlo-grid">
-                          <input type="hidden" name="id" value={d.id} />
-                          <blockquote className="cc-draft__body">{d.body}</blockquote>
-                          <details className="mlo-details">
-                            <summary>Edit</summary>
-                            <textarea name="body" defaultValue={d.body} rows={3} maxLength={640} className="mlo-textarea" aria-label="Draft" />
-                          </details>
-                          <div className="mlo-row-form">
-                            <button type="submit" className="mlo-btn">Approve and send</button>
-                            <button type="submit" formAction={dismissAction} formNoValidate className="mlo-btn mlo-btn--ghost">Skip</button>
-                          </div>
-                          {emailReady && people.find((x) => x?.id === d.contactId)?.email ? (
-                            <details className="mlo-details" open={!d.gate.allowed}>
-                              <summary>{d.gate.allowed ? "Send it as an email instead" : "Texting isn't allowed now: send it as an email"}</summary>
-                              <label className="mlo-field"><span>Subject</span><input name="subject" className="mlo-input" maxLength={78} defaultValue={d.subject ?? ""} placeholder={d.purpose === "service" ? "A quick update on your loan" : "Checking in"} /></label>
-                              <button type="submit" formAction={approveEmailAction} className="mlo-btn mlo-btn--ghost">Approve and email</button>
-                            </details>
+                <ol className="cc-pvlist">
+                  {drafts.map((d, i) => {
+                    const c = people.find((x) => x?.id === d.contactId) ?? null;
+                    const model = models[i];
+                    const email = typeof d.subject === "string";
+                    return (
+                      <li key={d.id} className="cc-pvrow" data-draft={d.id}>
+                        <span className="cc-initials" aria-hidden="true">{c ? initialsOf(c.firstName, c.lastName, c.email ?? "") : "?"}</span>
+                        <div>
+                          <p className="cc-pvrow__t"><Link href={`/mlo/contacts/${d.contactId}#conversation`}>{nameOf(d.contactId)}</Link> <span className="mlo-note">· {email ? "email" : "text"}{d.source === "model" ? " · M8" : ""}</span></p>
+                          <p className="cc-pvrow__s">{d.body}</p>
+                        </div>
+                        <span className="cc-pvrow__acts">
+                          {model ? (
+                            <PreviewSheet title={nameOf(d.contactId)} sub={model.sub} label={`Preview the draft to ${nameOf(d.contactId)}`} trigger={<Icon name="send" size={20} />} triggerClassName={d.gate.allowed || email ? "cc-ib cc-ib--go" : "cc-ib"} dataKey={`draft:${d.id}`}>
+                              <SendPreview
+                                model={model}
+                                action={approveDraftNowAction.bind(null, d.id)}
+                                fallback={email ? approveEmailAction : approveAction}
+                                skip={{ action: skipDraftNowAction.bind(null, d.id), fallback: dismissAction, label: H.sheet.skip }}
+                                write={{ text: writeWithM8Action.bind(null, d.contactId, "text"), email: writeWithM8Action.bind(null, d.contactId, "email") }}
+                              />
+                            </PreviewSheet>
                           ) : null}
-                        </form>
+                        </span>
                       </li>
-                    ))}
-                  </ol>
-                </>
+                    );
+                  })}
+                </ol>
               )}
             </section>
 
@@ -137,7 +141,7 @@ export default async function Concierge({ searchParams }: { searchParams: Promis
                         <th scope="row"><Link href={`/mlo/contacts/${m.contactId}#memory`}>{nameOf(m.contactId)}</Link>: {m.fact}<br /><span className="mlo-note">“{m.quote}” · {m.kind}</span></th>
                         <td className="mlo-row-form">
                           <form action={keepAction}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="contactId" value={m.contactId} /><input type="hidden" name="from" value="desk" /><button type="submit" className="mlo-btn">Keep</button></form>
-                          <form action={forgetFromDeskAction}><input type="hidden" name="id" value={m.id} /><button type="submit" className="mlo-btn mlo-btn--ghost">Forget</button></form>
+                          <ConfirmHold title="Forget this note?" label={`Forget: ${m.fact}`} trigger={<span>Forget</span>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`forget:${m.id}`} action={forgetMemoryNowAction.bind(null, m.id)} fallback={forgetFromDeskAction} holdLabel="Hold to forget"><input type="hidden" name="id" value={m.id} /><p>{m.fact}</p></ConfirmHold>
                         </td>
                       </tr>
                     ))}

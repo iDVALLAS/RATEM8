@@ -11,6 +11,10 @@ import { gaps as gapsOf, loanRows, type Purpose, type SwitchSettings } from "@/l
 import { FACT_WORDS, loaAutoWords as aw, loaLoan as w, type FactKey } from "@/lib/content/loa";
 import { LoanSwitches } from "./AutonomyGrid";
 import { checkAction, conditionAction, correctionAction, sendSoonAction, stopQueuedAction, confirmPartyAction, discardDraftAction, factAction, hoaAction, makeDraftAction, partyAction, pauseLoanAction, purposeAction, readDocAction, reviewAction, sendDraftAction, titleItemAction } from "./actions";
+import ComposeSend from "../hold/ComposeSend";
+import { loaModel } from "@/lib/hold/models";
+import { loaSendNowAction } from "../hold-actions";
+import { HOLD_COPY } from "@/lib/content/hold";
 import "./loa.css";
 
 const money = (n: number | null | undefined) => (n == null ? "—" : `$${Math.round(n).toLocaleString("en-US")}`);
@@ -212,14 +216,14 @@ export default function LoaPanel({ loan, file, journey, settings, purpose, canEd
         {payoffsOpen ? <form action={makeDraftAction.bind(null, loan.id, "payoffs")}><button type="submit" className="mlo-btn mlo-btn--ghost">Draft: payoffs to escrow</button></form> : null}
       </div>
       {drafts.map((d) => (
-        <form key={d.id} action={sendDraftAction.bind(null, loan.id, d.id)} className="loa-draft" style={{ marginTop: 10 }}>
+        <form key={d.id} action={sendDraftAction.bind(null, loan.id, d.id)} className="loa-draft" style={{ marginTop: 10 }} id={`loa-${d.id}`}>
           <span className="mlo-note">To the {toLabel(d.to)}</span>
           {d.autoReason ? <span className="mlo-note loa-why">{aw.asksBecause}: {d.autoReason}.</span> : null}
           <input name="to" type="email" className="mlo-input" defaultValue={d.toEmail} placeholder="Their email" aria-label="To" required />
           <input name="subject" className="mlo-input" defaultValue={d.subject} aria-label="Subject" required />
           <textarea name="body" rows={7} className="mlo-textarea" defaultValue={d.body} aria-label="Message" required />
           <div className="mlo-row-form">
-            <button type="submit" className="mlo-btn">Send</button>
+            <ComposeSend formId={`loa-${d.id}`} model={loaModel(d, { borrower: loan.borrowerName, toLabel: `To the ${toLabel(d.to)}` })} action={loaSendNowAction.bind(null, loan.id, d.id)} label={HOLD_COPY.compose.preview} />
             <button type="submit" formAction={discardDraftAction.bind(null, loan.id, d.id)} className="mlo-btn mlo-btn--ghost" formNoValidate>Set aside</button>
             <span className="mlo-note">Goes from your own mailbox when it&apos;s connected, with your signature.</span>
           </div>

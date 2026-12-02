@@ -17,6 +17,7 @@ import { relationshipsFor } from "@/lib/contacts/editing";
 import { contactPageCopy as cp } from "@/lib/content/contact-page";
 import { PROVENANCE } from "@/lib/contacts/store";
 import ContactsTable, { type ContactRow } from "./ContactsTable";
+import { textingReadyFor } from "@/lib/texting/ready";
 import { tagBook } from "@/lib/contacts/tagging";
 import { tagHref } from "@/lib/contacts/tags";
 import { contactTagsCopy as tc } from "@/lib/content/contact-tags";
@@ -31,6 +32,10 @@ import { campaignStore } from "@/lib/campaigns/store";
 import { US_STATES } from "@/lib/us-states";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import { deleteListAction, freezeListAction, renameListAction, saveListAction } from "./actions";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { deleteListNowAction, deleteTagNowAction } from "../hold-actions";
+import { exactPattern } from "@/lib/hold/policy";
 import "../mlo.css";
 import PageHead from "@/app/mlo/PageHead";
 import { contactCleanupCopy } from "@/lib/content/contact-cleanup";
@@ -292,10 +297,10 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                     <button type="submit" className="mlo-btn mlo-btn--ghost">{lc.freeze}</button>
                   </form>
                 ) : null}
-                <form action={deleteListAction.bind(null, current.id, kind)} className="mlo-row-form">
+                <div className="mlo-row-form">
                   <p className="mlo-note">{lc.deleteNote}</p>
-                  <button type="submit" className="mlo-btn mlo-btn--ghost">{lc.deleteList}</button>
-                </form>
+                  <ConfirmHold title={`Delete the list “${current.name}”?`} label={`${lc.deleteList}: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>{lc.deleteList}</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`list-delete:${current.id}`} action={deleteListNowAction.bind(null, current.id)} fallback={deleteListAction.bind(null, current.id, kind)}><p>{lc.deleteNote}</p></ConfirmHold>
+                </div>
               </details>
             ) : null}
             <AddPerson
@@ -347,6 +352,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                     campaigns={campaigns}
                     team={team}
                     canDelete={me.role !== "assistant"}
+                    texting={await textingReadyFor(me).catch(() => false)}
                   />
                   {page > 0 || (page + 1) * PAGE < total ? (
                     <nav className="mlo-row-form mlo-actions" aria-label="Pages">
@@ -381,10 +387,10 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                             <button type="submit" className="mlo-btn mlo-btn--ghost">{tc.merge}</button>
                           </form>
                         ) : null}
-                        <form action={deleteTagAction.bind(null, kind, t.tag)} className="mlo-row-form">
-                          <label className="mlo-field"><span>{tc.deleteConfirm(t.tag)}</span><input name="confirm" aria-label={tc.confirmLabel} maxLength={80} required autoComplete="off" /></label>
-                          <button type="submit" className="mlo-btn mlo-btn--ghost">{tc.delete}</button>
-                        </form>
+                        {/* D104: the typed name stays; the red hold unlocks once it matches (the server checks it again). */}
+                        <ConfirmHold title={`${tc.delete}: “${t.tag}”?`} label={`${tc.delete} “${t.tag}”: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>{tc.delete}</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`tag-delete:${t.tag}`} action={deleteTagNowAction.bind(null, t.tag)} fallback={deleteTagAction.bind(null, kind, t.tag)}>
+                          <label className="mlo-field"><span>{tc.deleteConfirm(t.tag)}</span><input name="confirm" aria-label={tc.confirmLabel} maxLength={80} required pattern={exactPattern(t.tag)} autoComplete="off" /></label>
+                        </ConfirmHold>
                       </details>
                     </li>
                   ))}

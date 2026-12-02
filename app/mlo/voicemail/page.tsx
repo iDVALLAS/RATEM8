@@ -14,6 +14,9 @@ import VoicemailRecorder from "./Recorder";
 import { deleteVoicemailAction, dropAction } from "./actions";
 import PageHead from "../PageHead";
 import NotOnYet from "../NotOnYet";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { deleteVoicemailNowAction } from "../hold-actions";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -81,7 +84,7 @@ export default async function VoicemailPage({ searchParams }: { searchParams: Pr
                 <strong>{x.title}</strong>
                 <audio src={ownAudio(x.id)} controls preload="none" aria-label={x.title} />
                 <details><summary className="mlo-note">What it says ({Math.round(x.seconds)} seconds)</summary><p className="mlo-note">{x.transcript}</p></details>
-                <form action={deleteVoicemailAction.bind(null, x.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Delete</button></form>
+                <ConfirmHold title={`Delete “${x.title}”?`} label={`Delete the voicemail ${x.title}: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>Delete</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`voicemail-delete:${x.id}`} action={deleteVoicemailNowAction.bind(null, x.id)} fallback={deleteVoicemailAction.bind(null, x.id)}><p>The recording is deleted, so it can&apos;t be left for anyone again. Voicemails already left stay on each person&apos;s page.</p></ConfirmHold>
               </li>
             ))}
           </ul>

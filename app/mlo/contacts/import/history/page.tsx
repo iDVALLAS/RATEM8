@@ -9,6 +9,8 @@ import { contactsImportCopy } from "@/lib/content/contacts-import";
 import { FlashBox } from "../../../MloChrome";
 import { undoImportAction } from "../../actions";
 import SkippedDownload from "./SkippedDownload";
+import { ConfirmHold } from "../../../hold/ActionPreview";
+import { undoImportNowAction } from "../../../hold-actions";
 import "../../../mlo.css";
 import PageHead from "@/app/mlo/PageHead";
 
@@ -74,10 +76,11 @@ export default async function ImportHistory({ searchParams }: { searchParams: Pr
                           <details className="mlo-details">
                             <summary>{h.undo}</summary>
                             <p className="mlo-note">{h.undoHow}</p>
-                            <form action={undoImportAction.bind(null, r.id)} className="mlo-row-form">
-                              <label className="mlo-field"><span>{h.confirmLabel}</span><input name="confirm" required autoComplete="off" maxLength={10} /></label>
-                              <button type="submit" className="mlo-btn mlo-btn--ghost">{h.undo}</button>
-                            </form>
+                            {/* D104: typing UNDO stays; then a red hold, with 5 seconds to stop it. */}
+                            <ConfirmHold title={h.undo} label={`${h.undo}: opens a preview`} trigger={<span>{h.undo}</span>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`import-undo:${r.id}`} action={undoImportNowAction.bind(null, r.id)} fallback={undoImportAction.bind(null, r.id)} holdLabel="Hold to undo the import">
+                              <p>{h.undoHow}</p>
+                              <label className="mlo-field"><span>{h.confirmLabel}</span><input name="confirm" required pattern="[Uu][Nn][Dd][Oo]" autoComplete="off" maxLength={10} /></label>
+                            </ConfirmHold>
                           </details>
                         ) : null}
                       </li>

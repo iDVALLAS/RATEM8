@@ -9,6 +9,11 @@ import { playbookAction, playbookTriggerAction, previewPlaybookAction, removePla
 import type { PlaybookView } from "@/lib/agents/playbook-book";
 import type { PreviewView } from "@/lib/agents/playbook-preview";
 import type { Version } from "@/lib/agents/playbook-ai";
+import PreviewSheet from "../../hold/PreviewSheet";
+import { ActionForm } from "../../hold/ActionPreview";
+import { playbookApproveNowAction, playbookRemoveNowAction } from "../../hold-actions";
+import { HOLD_COPY } from "@/lib/content/hold";
+import { Icon } from "../../icons";
 
 type Flash = { ok: boolean; lines: string[] } | null;
 type Mode = "edit" | "write" | "preview" | null;
@@ -38,19 +43,21 @@ export default function Playbooks({ views, lists, canEdit, flashFor, flash, toda
 }
 
 function PlaybookCard({ p, lists, canEdit, flash, today }: { p: PlaybookView; lists: { id: string; name: string }[]; canEdit: boolean; flash: Flash; today: string }) {
+  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>(null);
   const [subject, setSubject] = useState(p.subject);
   const [body, setBody] = useState(p.body);
   const [picked, setPicked] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
 
-  // The Concierge's "Take me there" (?focus=pb-edit-<id>, pb-write-…, pb-preview-…) opens this card's panel.
+  // The Concierge's "Take me there" (?focus=pb-edit-<id>, pb-write-…, pb-preview-…) opens this playbook's preview at that panel.
   useEffect(() => {
     const f = new URLSearchParams(window.location.search).get("focus") ?? "";
     const m = f.match(/^pb-(edit|write|preview)-(.+)$/);
     if (m && m[2] === p.id && canEdit) {
       setMode(m[1] as Mode);
-      window.setTimeout(() => panel.current?.scrollIntoView({ block: "center" }), 80);
+      setOpen(true);
+      window.setTimeout(() => panel.current?.scrollIntoView({ block: "center" }), 120);
     }
   }, [p.id, canEdit]);
 
@@ -64,57 +71,76 @@ function PlaybookCard({ p, lists, canEdit, flash, today }: { p: PlaybookView; li
   };
 
   return (
-    <li className="ag-pb" id={`pb-${p.id}`} data-playbook={p.id}>
-      <PlaybookHead p={p} />
-      {flash ? (
-        <div className={`mlo-flash ${flash.ok ? "mlo-flash--ok" : "mlo-flash--err"} ag-pb__flash`} role={flash.ok ? "status" : "alert"}>
-          {flash.lines.map((l) => <p key={l}>{l}</p>)}
+    <li className="ag-pb ag-pb--short" id={`pb-${p.id}`} data-playbook={p.id}>
+      <div className="ag-pb__row">
+        <div className="ag-pb__rowtext">
+          <PlaybookHead p={p} />
+          <PlaybookStatus p={p} />
         </div>
-      ) : null}
-      <pre className="ag-pb__words">{p.subject ? `Subject: ${p.subject}\n\n` : ""}{p.body}</pre>
-      <PlaybookApproval p={p} />
-      {canEdit ? (
-        <>
-          <div className="mlo-actions ag-pb__acts">
-            <button type="button" className="mlo-btn mlo-btn--ghost" aria-expanded={mode === "edit"} data-focus={`pb-edit-${p.id}`} onClick={() => toggle("edit")}>{C.edit.open}</button>
-            <button type="button" className="mlo-btn mlo-btn--ghost" aria-expanded={mode === "write"} data-focus={`pb-write-${p.id}`} onClick={() => toggle("write")}>{C.write.button}</button>
-            <button type="button" className="mlo-btn mlo-btn--ghost" aria-expanded={mode === "preview"} data-focus={`pb-preview-${p.id}`} onClick={() => toggle("preview")}>{C.preview.open}</button>
+        {/* D104: one button opens the playbook: its words, Approve (hold), Edit, Write a new version, Preview, when it runs, Remove. */}
+        <PreviewSheet open={open} onOpenChange={setOpen} title={p.label} sub={`${p.memberName} · ${p.channel} · ${p.whenText}`} label={C.reviewLabel(p.label)} trigger={<Icon name="approve" size={20} />} triggerClassName={p.approved ? "cc-ib" : "cc-ib cc-ib--go"} dataKey={`pb:${p.id}`}>
+          <div className="ag-pb__sheet">
+            {flash ? <FlashLines flash={flash} /> : null}
+            <pre className="ag-pb__words">{p.subject ? `Subject: ${p.subject}\n\n` : ""}{p.body}</pre>
+            <PlaybookApproval p={p} />
+            {canEdit ? (
+              <>
+                <div className="mlo-actions ag-pb__acts">
+                  <button type="button" className="mlo-btn mlo-btn--ghost" aria-expanded={mode === "edit"} data-focus={`pb-edit-${p.id}`} onClick={() => toggle("edit")}>{C.edit.open}</button>
+                  <button type="button" className="mlo-btn mlo-btn--ghost" aria-expanded={mode === "write"} data-focus={`pb-write-${p.id}`} onClick={() => toggle("write")}>{C.write.button}</button>
+                  <button type="button" className="mlo-btn mlo-btn--ghost" aria-expanded={mode === "preview"} data-focus={`pb-preview-${p.id}`} onClick={() => toggle("preview")}>{C.preview.open}</button>
+                </div>
+                {mode ? (
+                  <div className="ag-pb__panel" ref={panel}>
+                    <PlaybookPanel
+                      p={p}
+                      mode={mode}
+                      subject={subject}
+                      body={body}
+                      picked={picked}
+                      onWords={(s2, b) => {
+                        setSubject(s2);
+                        setBody(b);
+                      }}
+                      onPick={(v) => {
+                        setSubject(v.subject);
+                        setBody(v.body);
+                        setPicked(true);
+                        setMode("edit");
+                      }}
+                      onClose={() => setMode(null)}
+                    />
+                  </div>
+                ) : null}
+                {p.custom && p.trigger && p.trigger.kind !== "event" ? <TriggerForm p={p} lists={lists} today={today} /> : null}
+                {p.custom ? <RemovePlaybook p={p} /> : null}
+              </>
+            ) : null}
           </div>
-          {mode ? (
-            <div className="ag-pb__panel" ref={panel}>
-              <PlaybookPanel
-                p={p}
-                mode={mode}
-                subject={subject}
-                body={body}
-                picked={picked}
-                onWords={(s, b) => {
-                  setSubject(s);
-                  setBody(b);
-                }}
-                onPick={(v) => {
-                  setSubject(v.subject);
-                  setBody(v.body);
-                  setPicked(true);
-                  setMode("edit");
-                }}
-                onClose={() => setMode(null)}
-              />
-            </div>
-          ) : null}
-          {p.custom && p.trigger && p.trigger.kind !== "event" ? <TriggerForm p={p} lists={lists} today={today} /> : null}
-          {p.custom ? (
-            <details className="ag-pb__remove">
-              <summary className="mlo-btn mlo-btn--ghost">{C.remove.open}</summary>
-              <p className="mlo-note">{C.remove.note}</p>
-              <form action={removePlaybookAction.bind(null, p.id)} className="mlo-actions">
-                <button type="submit" className="mlo-btn">{C.remove.confirm}</button>
-              </form>
-            </details>
-          ) : null}
-        </>
-      ) : null}
+        </PreviewSheet>
+      </div>
+      {flash ? <FlashLines flash={flash} /> : null}
     </li>
+  );
+}
+
+function FlashLines({ flash }: { flash: NonNullable<Flash> }) {
+  return (
+    <div className={`mlo-flash ${flash.ok ? "mlo-flash--ok" : "mlo-flash--err"} ag-pb__flash`} role={flash.ok ? "status" : "alert"}>
+      {flash.lines.map((l) => <p key={l}>{l}</p>)}
+    </div>
+  );
+}
+
+/** D104: Remove (a custom playbook) asks first: a red hold, 5 seconds to undo. */
+function RemovePlaybook({ p }: { p: PlaybookView }) {
+  return (
+    <div className="ag-pb__remove">
+      <p className="mlo-note">{C.remove.note}</p>
+      <ActionForm hk={`pb-remove:${p.id}`} kind="delete" action={playbookRemoveNowAction.bind(null, p.id)} fallback={removePlaybookAction.bind(null, p.id)} label={HOLD_COPY.label.remove} plainLabel={C.remove.confirm} long danger note={`${HOLD_COPY.delayNoteDelete} ${HOLD_COPY.cantUndo}`}>
+        <span className="cc-pv__end" />
+      </ActionForm>
+    </div>
   );
 }
 
@@ -132,9 +158,14 @@ export function PlaybookHead({ p }: { p: PlaybookView }) {
   );
 }
 
-/** D54's approval controls (bound), with the D103 statuses: edited, new, stale, needs a list. */
-export function PlaybookApproval({ p }: { p: PlaybookView }) {
-  const status = p.approved
+/** Where it stands (approved, edited, new, stale), one line under the name. */
+function PlaybookStatus({ p }: { p: PlaybookView }) {
+  const status = statusOf(p);
+  return status ? <p className={`ag-pb__status${p.approved ? " is-on" : p.edited || p.custom || p.stale ? " is-wait" : ""}`}>{status}</p> : null;
+}
+
+const statusOf = (p: PlaybookView) =>
+  p.approved
     ? p.edited
       ? C.status.editedApproved
       : C.status.approved
@@ -145,6 +176,13 @@ export function PlaybookApproval({ p }: { p: PlaybookView }) {
         : p.stale
           ? C.status.stale
           : null;
+
+/**
+ * D54's approval controls, with the D103 statuses: edited, new, stale, needs a list. D104: Approve is a hold (it
+ * lets the team send these exact words on its own); Take back stays one tap (stopping never gets harder).
+ */
+export function PlaybookApproval({ p }: { p: PlaybookView }) {
+  const status = statusOf(p);
   return (
     <div className="ag-pb__approve">
       {status ? <p className={`ag-pb__status${p.approved ? " is-on" : p.edited || p.custom || p.stale ? " is-wait" : ""}`}>{status}</p> : null}
@@ -152,13 +190,16 @@ export function PlaybookApproval({ p }: { p: PlaybookView }) {
       <div className="mlo-actions">
         {p.approved ? (
           <form action={playbookAction.bind(null, p.id, false)}><button type="submit" className="mlo-btn mlo-btn--ghost">Take back</button></form>
-        ) : (
-          <form action={playbookAction.bind(null, p.id, true)}><button type="submit" className="mlo-btn">Approve</button></form>
-        )}
+        ) : null}
         <InfoTip label={C.approveTipLabel} title={C.approveTipTitle} size="sm">
           {C.approveTip.map((t) => <p key={t}>{t}</p>)}
         </InfoTip>
       </div>
+      {p.approved ? null : (
+        <ActionForm hk={`pb:${p.id}`} kind="approve" action={playbookApproveNowAction.bind(null, p.id)} fallback={playbookAction.bind(null, p.id, true)} label={HOLD_COPY.label.approve}>
+          <p className="mlo-note">{C.approveHold}</p>
+        </ActionForm>
+      )}
     </div>
   );
 }

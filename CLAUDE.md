@@ -499,6 +499,21 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     Remove-able. Preview with a real name (own book, audience-matched): signature HTML + footer or sign-off/STOP + segments, and the gate's
     answer; never sends. Assistants can't change playbooks. InfoTips beside Playbooks, Approve, Edit, Write, Preview, Brainstorm. Concierge
     intents pbedit/pbwrite/pbpreview/pbbrainstorm (`?focus=pb-<mode>-<id>`, `#pb-brainstorm`). D104: card = PlaybookHead + PlaybookApproval + PlaybookPanel.
+    D104 tap and hold (owner 2026-12-02; `lib/hold/{machine,pending,policy,models}.ts`, `app/mlo/hold/*`, `app/mlo/hold-actions.ts`, copy `lib/content/hold.ts`):
+    only what reaches a person or commits (send, approve, allow, delete) opens a preview first (`PreviewSheet` on DetailSheet's `SheetPanel`:
+    bottom sheet / dialog, Tab kept in, Esc, focus back; no JS: a `<details>` fold or a link with the old form); `SendPreview` shows the words
+    (editable unless an assistant's planned message), text or email with the gate's answer for each asked now (`channelsFor`), why, who wrote
+    it (AI disclosure), segments, the sign-off/footer line, D97 Write it with M8 + "Put back what I had", Skip; a "no" says why with Fix it and
+    greys the hold; the hold unlocks only once the words have been on screen (`useSeen`) and nothing for that key is in flight. `HoldButton`:
+    1 s (1.5 s batches, money, deletes), starts on the button, cancels on >10px/early release/pointercancel, fires once, Enter fires, Space-hold,
+    no callout/selection, transform fill, reduced motion "Hold…"; a plain "(no hold)" button shows on focus for keyboards and screen readers;
+    before hydration it's a plain submit. After the hold the browser waits 5 s ("Sending in 5s… Undo", `HoldRoot` in CcShell, one store per
+    tab): Undo cancels the timer, so nothing reaches the server; close the page and nothing is sent. Then the result-returning action runs
+    (each calls the SAME function as the old redirecting one: `approve`/`dismiss`, `sendText`/`sendEmail`, `replyFromInbox`, `deleteContact`,
+    LOA `approveLoaDraft`/`sendDraft`, team `sendDraft`, `setPlaybook`, campaign service, and each delete's own function) and the line shows the
+    outcome. One-time tip saved as `holdTipSeen` in `cc_user_prefs`. Batches: Review all N → "Hold to send all N", `approve` per id. Typed
+    DELETE/UNDO/tag names and ticks stay (`required`/`pattern`; the hold waits; the server re-checks); D96 dialog and Record permission untouched.
+    Stops, Text from my phone, call logging, drafting buttons and settings saves stay one tap. `HoldInfo` "i" tutorials (`HOLD_TIPS`).
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -607,7 +622,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1490 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1565 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

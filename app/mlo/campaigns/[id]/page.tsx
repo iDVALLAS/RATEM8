@@ -19,6 +19,12 @@ import { campaignStatusAction, deleteCampaignAction, enrollFromAction, saveCampa
 import { listsFor } from "@/lib/contacts/lists";
 import { listImports } from "@/lib/contacts/imports";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
+import PreviewSheet from "../../hold/PreviewSheet";
+import { ActionForm, ConfirmHold } from "../../hold/ActionPreview";
+import HoldInfo from "../../hold/HoldInfo";
+import { campaignAddNowAction, campaignDeleteNowAction, campaignOnNowAction } from "../../hold-actions";
+import { Icon } from "../../icons";
+import { HOLD_COPY, campaignHoldCopy as cpc } from "@/lib/content/hold";
 import "../../mlo.css";
 import "../campaigns.css";
 
@@ -46,6 +52,13 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
   // D100: a step that uses your booking link or phone while it isn't set is skipped; the fix goes right here.
   const mine = myValues(me);
+  // D104: what "Turn it on" would send first, and what holds it back.
+  const emailReady = (await emailReadyFor(me)).ready;
+  const firstStep = c.steps[0] ?? null;
+  const needs = { text: c.steps.some((st) => st.channel === "text") && !textReady, email: c.steps.some((st) => st.channel === "email") && !emailReady };
+  const canAny = c.steps.some((st) => (st.channel === "text" && textReady) || (st.channel === "email" && emailReady) || (st.channel !== "text" && st.channel !== "email"));
+  const onWarn = needs.text || needs.email;
+  const onBlock = problem ? { reason: problem, fixes: [] as { href: string; label: string }[] } : onWarn ? { reason: cpc.on.notReady(needs.text, needs.email, !canAny), fixes: [...(needs.text ? [{ href: "/mlo/text-setup", label: cpc.on.fixText }] : []), ...(needs.email ? [{ href: "/mlo/email", label: cpc.on.fixEmail }] : [])] } : null;
   const unset = (["bookingLink", "myPhone"] as const).filter((k) => !mine[k] && c.steps.some((st) => new RegExp(`[{\\[]${k}[}\\]]`).test(`${st.subject ?? ""} ${st.body}`)));
   return (
     <PageShell>
@@ -59,7 +72,22 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           <div className="mlo-row-form">
             {c.status === "active"
               ? <form action={campaignStatusAction.bind(null, c.id, "paused")}><button type="submit" className="mlo-btn mlo-btn--ghost">Pause</button></form>
-              : <form action={campaignStatusAction.bind(null, c.id, "active")}><button type="submit" className="mlo-btn" disabled={!!problem}>Turn it on</button></form>}
+              : (
+                // D104: Turn it on shows what goes out first, and holds back while a step's channel isn't set up.
+                <PreviewSheet title={cpc.on.title(c.name)} sub={cpc.on.sub(people.length, c.steps.length)} label={cpc.on.label} trigger={<><Icon name="power" size={18} /><span>{cpc.on.button}</span></>} triggerClassName="mlo-btn cc-pv-btn" dataKey={`campaign-on:${c.id}`}>
+                  <ActionForm hk={`campaign-on:${c.id}`} kind="other" action={campaignOnNowAction.bind(null, c.id)} fallback={campaignStatusAction.bind(null, c.id, "active")} label={HOLD_COPY.label.on} blocked={!!problem || !canAny}>
+                    <div className="cc-pv__info">
+                      {firstStep ? <p>{cpc.on.first(firstStep.channel, firstStep.waitDays)}</p> : null}
+                      {firstStep ? <p className="cc-pv__words">{firstStep.subject ? `${firstStep.subject}\n\n` : ""}{firstStep.body}</p> : null}
+                      <p className="mlo-note">{cpc.on.checked}</p>
+                      {onBlock ? (
+                        <p className="cc-pv__perm is-no"><span aria-hidden="true" className="cc-pv__mark">!</span><span>{onBlock.reason} {onBlock.fixes.map((f) => <Link key={f.href} href={f.href}>{f.label} </Link>)}</span></p>
+                      ) : null}
+                    </div>
+                  </ActionForm>
+                </PreviewSheet>
+              )}
+            <HoldInfo k="campaign" size="sm" />
           </div>
         </div>
         <FlashBox flash={decodeFlash(f)} />
@@ -77,8 +105,9 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           <h2>People in it</h2>
           {c.trigger === "new_lead" ? <p className="mlo-note">New leads go in automatically the moment they arrive, and steps due right away go out then. You can also add people below.</p> : null}
           {c.trigger === "tag_added" && c.triggerTag ? <p className="mlo-note">{lc.triggerTagNote} ({lc.triggerTagLabel}: “{c.triggerTag}”.)</p> : null}
-          <form action={enrollFromAction.bind(null, c.id)} className="mlo-row-form cp-addfrom">
-            <label className="mlo-field"><span>{lc.addFrom}</span>
+          <PreviewSheet title={cpc.add.title(c.name)} sub={cpc.add.sub} label={cpc.add.label} trigger={<><Icon name="plus" size={18} /><span>{lc.addThem}</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" dataKey={`campaign-add:${c.id}`}>
+            <ActionForm hk={`campaign-add:${c.id}`} kind="other" action={campaignAddNowAction.bind(null, c.id)} fallback={enrollFromAction.bind(null, c.id)} label={HOLD_COPY.label.add}>
+              <label className="mlo-field"><span>{lc.addFrom}</span>
               <select name="from" className="mlo-select" defaultValue="rel:past_client" required>
                 <optgroup label={lc.addFromLists}>
                   {lists.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name}</option>)}
@@ -98,8 +127,9 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                 </optgroup>
               </select>
             </label>
-            <button type="submit" className="mlo-btn mlo-btn--ghost">{lc.addThem}</button>
-          </form>
+              <p className="mlo-note">{cpc.add.note}</p>
+            </ActionForm>
+          </PreviewSheet>
           <p className="mlo-note">People already in this campaign aren&apos;t added twice. Only people your contact rules allow for this campaign&apos;s messages go in, and every step is checked again when it goes out; a step someone can&apos;t get is skipped, with the reason shown here.</p>
           {people.length === 0 ? <p className="mlo-note" style={{ marginTop: 10 }}>Nobody yet.</p> : (
             <div style={{ overflowX: "auto", marginTop: 10 }}>
@@ -124,13 +154,15 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           )}
         </section>
 
-        <details className="mlo-details" style={{ marginTop: 16 }}>
-          <summary>Delete this campaign</summary>
-          <form action={deleteCampaignAction.bind(null, c.id)}>
-            <p className="mlo-note">Everyone in it is taken out, and it can&apos;t be undone. Messages already sent stay on each person&apos;s page.</p>
-            <button type="submit" className="mlo-btn mlo-btn--ghost">Delete campaign</button>
-          </form>
-        </details>
+        <section className="mlo-section cc-delete-row" id="delete">
+          <div>
+            <p className="cc-pvrow__t">{cpc.del.title}</p>
+            <p className="mlo-note">{cpc.del.stays}</p>
+          </div>
+          <ConfirmHold title={cpc.del.confirm(c.name)} label={cpc.del.label(c.name)} trigger={<Icon name="trash" size={20} />} triggerClassName="cc-ib" hk={`campaign-delete:${c.id}`} action={campaignDeleteNowAction.bind(null, c.id)} fallback={deleteCampaignAction.bind(null, c.id)}>
+            <p>{cpc.del.what}</p>
+          </ConfirmHold>
+        </section>
       </div>
     </PageShell>
   );

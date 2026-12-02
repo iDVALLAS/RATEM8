@@ -220,7 +220,8 @@ export const HOME_IDEAS = {
 export const HELP_TIPS: Record<string, { title: string; text: string }> = {
   "home.today": { title: "Today", text: "How many people the team says to reach today, your drafts, replies and loans. The call button says how many are ready to call, or what needs fixing first." },
   "home.concierge": { title: "Your Concierge", text: "Drafts it wrote overnight for people on today's list. Each one is checked against the person's contact rules again when you approve it." },
-  "home.reach": { title: "Who to reach", text: "Each person's best reason today: a reply waiting, a new lead, a birthday, a home anniversary, a check-in, a loan clock. The button is the one next step." },
+  "home.reach": { title: "Who to reach", text: "Each person's best reason today: a reply waiting, a new lead, a birthday, a home anniversary, a check-in, a loan clock. The pill is the one next step; the send button beside it opens a draft to read, then hold to send." },
+  "concierge.drafts": { title: "Drafts for you", text: "Your Concierge's drafts. Tap one to read it, change it, switch to email, ask M8 for another version or skip it; hold the button to send. Review all sends them all after you've read them." },
   "home.steps": { title: "Steps you added", text: "Steps you added to Today from Lead sources or a team brainstorm. Press Done when you've done one." },
   "home.cleanup": { title: "Clean up your contacts", text: "The weekly look at your book: tags written different ways, people listed twice and more. Nothing changes until you approve it." },
   "home.tiles": { title: "Everything in Command Center", text: "Every area, with what's waiting in each. The same list is in the menus at the top." },

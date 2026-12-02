@@ -12,6 +12,12 @@ import { Practice } from "../academy/Client";
 import { GIFT_RULES } from "@/lib/agents/runner";
 import { FlashBox } from "../MloChrome";
 import { giftAction, moveDismissAction, moveDoneAction, runNowAction, sendDraftAction } from "./actions";
+import { moveModel } from "@/lib/hold/models";
+import { moveDismissNowAction, moveSendNowAction } from "../hold-actions";
+import PreviewSheet from "../hold/PreviewSheet";
+import SendPreview from "../hold/SendPreview";
+import HoldInfo from "../hold/HoldInfo";
+import type { SendModel } from "../hold/types";
 import PageHead from "../PageHead";
 import { Icon } from "../icons";
 import { AGENTS_HUB, LEADS, SUBS } from "@/lib/content/cc-pages";
@@ -28,7 +34,7 @@ export const metadata: Metadata = { title: "AI assistants", robots: { index: fal
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }) : "not yet");
 
-function MoveCard({ m, top }: { m: Move; top?: boolean }) {
+function MoveCard({ m, top, model }: { m: Move; top?: boolean; model?: SendModel | null }) {
   const a = AGENTS[m.agent];
   const link = m.loanId ? `/mlo/pipeline/${m.loanId}` : m.contactId ? `/mlo/contacts/${m.contactId}` : m.href ?? null;
   return (
@@ -39,7 +45,7 @@ function MoveCard({ m, top }: { m: Move; top?: boolean }) {
       </div>
       <p className="ag-move__title">{link ? <Link href={link}>{m.title}</Link> : m.title}</p>
       <p className="ag-move__why">{m.why}</p>
-      {m.body ? (
+      {m.body && !model ? (
         <details className="ag-msg">
           <summary>{m.channel === "email" ? "The email" : "The text"}{m.subject ? `: ${m.subject}` : ""}</summary>
           <pre>{m.body}</pre>
@@ -48,7 +54,13 @@ function MoveCard({ m, top }: { m: Move; top?: boolean }) {
       {m.note ? <p className="ag-move__note">{m.note}</p> : null}
       <div className="mlo-row-form ag-move__acts">
         {m.agent === "loa" && m.kind === "draft" && m.href ? <Link href={m.href} className="mlo-btn">Review and approve</Link> : null}
-        {(m.kind === "draft" && m.agent !== "loa") || m.kind === "send" ? <form action={sendDraftAction.bind(null, m.id)}><button type="submit" className="mlo-btn">{m.kind === "send" ? "Send now" : "Send"}</button></form> : null}
+        {((m.kind === "draft" && m.agent !== "loa") || m.kind === "send") && model ? (
+          // D104: the message opens in a preview (its words, who it goes to, the contact rules' answer); hold to send.
+          <PreviewSheet title={model.title} sub={model.sub} label={`${m.kind === "send" ? "Send now" : "Send"}: ${m.title}`} trigger={<><Icon name="send" size={18} /><span>{m.kind === "send" ? "Send now" : "Send"}</span></>} triggerClassName="mlo-btn cc-pv-btn" dataKey={`move:${m.id}`}>
+            <SendPreview model={model} action={moveSendNowAction.bind(null, m.id)} fallback={sendDraftAction.bind(null, m.id)} skip={{ action: moveDismissNowAction.bind(null, m.id), fallback: moveDismissAction.bind(null, m.id), label: "Not now" }} />
+            <p className="mlo-note"><Link href="/mlo/agents/setup#playbooks">Change the playbook&apos;s words</Link></p>
+          </PreviewSheet>
+        ) : (m.kind === "draft" && m.agent !== "loa") || m.kind === "send" ? <form action={sendDraftAction.bind(null, m.id)}><button type="submit" className="mlo-btn">{m.kind === "send" ? "Send now" : "Send"}</button></form> : null}
         {m.kind === "spend" && m.gift ? (
           <form action={giftAction.bind(null, m.id)} className="ag-gift">
             <input name="what" className="mlo-input" placeholder={m.gift === "lunch" ? "Where (e.g. lunch at a café)" : "What (e.g. a gift basket)"} aria-label="What it was" required maxLength={80} />
@@ -88,6 +100,9 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const rest = open.filter((m) => !top.includes(m));
   const byAgent = (k: string) => open.filter((m) => m.agent === k).length;
   const p = card.plan;
+  // D104: each message's preview, with the contact rules' answer for its playbook's purpose.
+  const sendable = [...top, ...rest.slice(0, 60)].filter((m) => ((m.kind === "draft" && m.agent !== "loa") || m.kind === "send") && m.body && m.contactId);
+  const models = new Map(await Promise.all(sendable.map(async (m) => [m.id, await moveModel(me, m).catch(() => null)] as const)));
   // D76: the hub: each assistant with its on or off.
   const [cs, loa] = await Promise.all([conciergeStore().settings(me.id).catch(() => null), autonomyOf(me.id).catch(() => null)]);
   const loaPaused = !!loa?.pausedUntil && Date.parse(loa.pausedUntil) > Date.now();
@@ -130,13 +145,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <section className="mlo-section" aria-labelledby="top-h">
               <h2 id="top-h" className="text-xl">Today&apos;s top three</h2>
               <p className="mlo-note">From your Chief of Staff and Coach: the three things that most move your business today.</p>
-              {top.length ? <ol className="ag-moves">{top.map((m) => <MoveCard key={m.id} m={m} top />)}</ol> : <p className="mlo-note" style={{ marginTop: 8 }}>Nothing urgent. Run the team, or add a list in Set up so it can find more business.</p>}
+              {top.length ? <ol className="ag-moves">{top.map((m) => <MoveCard key={m.id} m={m} top model={models.get(m.id)} />)}</ol> : <p className="mlo-note" style={{ marginTop: 8 }}>Nothing urgent. Run the team, or add a list in Set up so it can find more business.</p>}
             </section>
 
             {rest.length ? (
               <section className="mlo-section" aria-labelledby="wait-h">
-                <h2 id="wait-h" className="text-xl">Waiting for you <span className="mlo-note">· {rest.length}</span></h2>
-                <ul className="ag-moves">{rest.slice(0, 60).map((m) => <MoveCard key={m.id} m={m} />)}</ul>
+                <div className="cc-sechead"><h2 id="wait-h" className="text-xl">Waiting for you <span className="mlo-note">· {rest.length}</span></h2><HoldInfo k="moves" size="sm" /></div>
+                <ul className="ag-moves">{rest.slice(0, 60).map((m) => <MoveCard key={m.id} m={m} model={models.get(m.id)} />)}</ul>
                 {rest.length > 60 ? <p className="mlo-note">And {rest.length - 60} more; finish these first.</p> : null}
               </section>
             ) : null}

@@ -9,6 +9,9 @@ import { allTemplates, myValues } from "@/lib/templates/service";
 import { FlashBox, MloNav } from "../MloChrome";
 import { AnswerThis, MakeOne, UseTemplate } from "./Client";
 import { removeTemplateAction, saveTemplateAction } from "./actions";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { removeTemplateNowAction } from "../hold-actions";
 import "../mlo.css";
 import "./templates.css";
 import PageHead from "@/app/mlo/PageHead";
@@ -58,7 +61,7 @@ export default async function Templates({ searchParams }: { searchParams: Promis
                     {t.why ? <p className="mlo-note">Why it works: {t.why}</p> : null}
                     {t.rules?.length ? <ul className="tp-rules">{t.rules.map((r, i) => <li key={i}>{r}</li>)}</ul> : null}
                     <UseTemplate t={t} mine={mine} />
-                    {"mine" in t && t.mine ? <form action={removeTemplateAction.bind(null, t.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Delete</button></form> : null}
+                    {"mine" in t && t.mine ? <ConfirmHold title={`Delete “${t.title}”?`} label={`Delete the template ${t.title}: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>Delete</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`template-delete:${t.id}`} action={removeTemplateNowAction.bind(null, t.id)} fallback={removeTemplateAction.bind(null, t.id)}><p>Your template is deleted. Messages you already sent with it stay as they were.</p></ConfirmHold> : null}
                   </li>
                 ))}
               </ol>

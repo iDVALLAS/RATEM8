@@ -34,6 +34,8 @@ export type Prefs = {
   held: { contactId: string; at: string }[];
   /** D84: the target cost per loan on Lead sources' scorecard, in cents (default $1,000). */
   leadTargetCents: number;
+  /** D104: the one-time "press and hold" tip has been seen (so it shows once per person, not per browser). */
+  holdTipSeen: boolean;
   updatedAt: string | null;
 };
 
@@ -45,7 +47,7 @@ export function defaultZone(user: Pick<User, "mloId">): TimeZone {
 }
 
 export function defaultPrefs(user: Pick<User, "id" | "mloId">): Prefs {
-  return { userId: user.id, timeZone: defaultZone(user), leadAlert: "email", alertFrom: 8, alertTo: 21, alertPhone: toE164(mloById(user.mloId)?.phone), held: [], leadTargetCents: BADGE_RULES.defaultTargetCents, updatedAt: null };
+  return { userId: user.id, timeZone: defaultZone(user), leadAlert: "email", alertFrom: 8, alertTo: 21, alertPhone: toE164(mloById(user.mloId)?.phone), held: [], leadTargetCents: BADGE_RULES.defaultTargetCents, holdTipSeen: false, updatedAt: null };
 }
 
 /** A stored row read safely: anything odd falls back to the default. */
@@ -62,6 +64,7 @@ function cleanStored(user: Pick<User, "id" | "mloId">, raw: Partial<Prefs> | nul
     alertPhone: raw.alertPhone === undefined ? d.alertPhone : typeof raw.alertPhone === "string" ? toE164(raw.alertPhone) : null,
     held: Array.isArray(raw.held) ? raw.held.filter((h) => h && typeof h.contactId === "string" && typeof h.at === "string").slice(-HELD_MAX) : [],
     leadTargetCents: raw.leadTargetCents === undefined ? d.leadTargetCents : cleanTarget(raw.leadTargetCents),
+    holdTipSeen: raw.holdTipSeen === true,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
   };
 }
@@ -182,6 +185,13 @@ export async function setLeadTarget(user: Pick<User, "id" | "mloId" | "role">, d
   const cur = await prefsFor(user);
   await prefsStore().put({ ...cur, leadTargetCents: cents, updatedAt: now.toISOString() });
   return { ok: true, cents };
+}
+
+/** D104: the "press and hold" tip was seen (or used): it won't show again for this person. */
+export async function markHoldTipSeen(user: Pick<User, "id" | "mloId">): Promise<void> {
+  const cur = await prefsFor(user);
+  if (cur.holdTipSeen) return;
+  await prefsStore().put({ ...cur, holdTipSeen: true });
 }
 
 /** Adds an alert to the waiting list (newest kept). */

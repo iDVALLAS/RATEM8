@@ -28,6 +28,15 @@ import NotOnYet from "../NotOnYet";
 import { FlashBox, MloNav } from "../MloChrome";
 import PhoneText from "../contacts/[id]/PhoneText";
 import { approveDraftAction, doneAction, draftReplyAction, notDoneAction, replyEmailAction, replyTextAction, skipDraftAction, snoozeAction, unsnoozeAction } from "./actions";
+import { composeModel, draftModel } from "@/lib/hold/models";
+import { approveDraftNowAction, inboxReplyNowAction, skipDraftNowAction } from "../hold-actions";
+import { writeWithM8Action } from "../contacts/actions";
+import PreviewSheet from "../hold/PreviewSheet";
+import SendPreview from "../hold/SendPreview";
+import ComposeSend from "../hold/ComposeSend";
+import HoldInfo from "../hold/HoldInfo";
+import { Icon } from "../icons";
+import { HOLD_COPY as H } from "@/lib/content/hold";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -128,7 +137,7 @@ function ThreadRow({ t, tab, zone, now, current, picked }: { t: InboxThread; tab
 }
 
 async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: User; c: Contact; thread: InboxThread | null; tab: InboxTab; zone: string; now: Date; texting: boolean }) {
-  const [touches, log, textService, textMarketing, emailService, emailMarketing, mail, optedOut] = await Promise.all([
+  const [touches, log, textService, textMarketing, emailService, emailMarketing, , optedOut] = await Promise.all([
     touchStore().forContact(c.id, 60),
     contactStore().consents(c.id),
     gateFor(me, c, "text", "service", now),
@@ -141,6 +150,10 @@ async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: Us
   const ownBook = me.id === c.ownerUserId;
   const [settings, drafts] = ownBook ? await Promise.all([conciergeStore().settings(me.id).catch(() => null), conciergeStore().proposals(me.id, "pending").catch(() => [])]) : [null, []];
   const draft = drafts.find((d) => d.contactId === c.id) ?? null;
+  // D104: previews for the draft and the reply boxes (the contact rules' answer, asked now).
+  const [composeBase, draftView] = await Promise.all([composeModel(me, c, {}, now), draft ? draftModel(me, draft, c, now).catch(() => null) : Promise.resolve(null)]);
+  const writeFns = { text: writeWithM8Action.bind(null, c.id, "text"), email: writeWithM8Action.bind(null, c.id, "email") };
+  const reply = inboxReplyNowAction.bind(null, c.id);
   const s = summarize(log);
   const reach = { summary: s, hasPhone: !!c.phone, hasEmail: !!c.email, locked: c.locked };
   const badge = reachBadge(reach);
@@ -180,22 +193,23 @@ async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: Us
       </div>
       {state === "snoozed" && thread?.mark?.snoozeUntil ? <p className="mlo-note">{ic.snoozedUntil(`${whenIn(thread.mark.snoozeUntil, zone)} ${zoneLabel(zone)} time`)}</p> : null}
 
-      {draft ? (
-        <section className="cc-card cc-suggest" aria-label={ic.draft.heading}>
-          <p className="cc-card__title">{ic.draft.heading}</p>
-          <p className="mlo-note">{ic.draft.why(draft.why)}</p>
-          {!draft.gate.allowed ? <p className="mlo-note">{ic.draft.held(draft.gate.reason ?? "")}</p> : null}
-          <form action={approveDraftAction.bind(null, c.id, tab, draft.id)} className="mlo-grid">
-            <blockquote className="cc-draft__body">{draft.body}</blockquote>
-            <details className="mlo-details">
-              <summary>{ic.draft.edit}</summary>
-              <textarea name="body" defaultValue={draft.body} rows={3} maxLength={MAX_TEXT} className="mlo-textarea" aria-label="Draft" />
-            </details>
-            <div className="mlo-row-form">
-              <button type="submit" className="mlo-btn">{ic.draft.approve}</button>
-              <button type="submit" formAction={skipDraftAction.bind(null, c.id, tab, draft.id)} formNoValidate className="mlo-btn mlo-btn--ghost">{ic.draft.skip}</button>
+      {draft && draftView ? (
+        <section className="cc-card cc-suggest cc-suggest--short" aria-label={ic.draft.heading} data-draft={draft.id}>
+          <div className="cc-suggest__row">
+            <div>
+              <p className="cc-card__title">{ic.draft.heading}</p>
+              <p className="cc-suggest__quote">{draft.body}</p>
             </div>
-          </form>
+            <PreviewSheet title={nameOf(c)} sub={draftView.sub} label={ic.draft.preview(first)} trigger={<Icon name="send" size={20} />} triggerClassName={draft.gate.allowed || typeof draft.subject === "string" ? "cc-ib cc-ib--go" : "cc-ib"} dataKey={`draft:${draft.id}`}>
+              <SendPreview
+                model={draftView}
+                action={approveDraftNowAction.bind(null, draft.id)}
+                fallback={approveDraftAction.bind(null, c.id, tab, draft.id)}
+                skip={{ action: skipDraftNowAction.bind(null, draft.id), fallback: skipDraftAction.bind(null, c.id, tab, draft.id), label: H.sheet.skip }}
+                write={writeFns}
+              />
+            </PreviewSheet>
+          </div>
         </section>
       ) : ownBook && state === "needs" && settings?.enabled ? (
         <form action={draftReplyAction.bind(null, c.id, tab)} className="mlo-row-form cc-ibx-ask">
@@ -211,7 +225,7 @@ async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: Us
         ) : phoneStopped ? (
           <p className="mlo-note">{ic.reply.stopped}</p>
         ) : texting ? (
-          <form action={replyTextAction.bind(null, c.id, tab)} className="mlo-grid">
+          <form action={replyTextAction.bind(null, c.id, tab)} className="mlo-grid" id="ibx-text">
             <label className="mlo-field">
               <span>{ic.reply.textLabel(c.firstName)}</span>
               <textarea name="body" rows={3} maxLength={MAX_TEXT} className="mlo-textarea" required />
@@ -221,7 +235,8 @@ async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: Us
                 <option value="service">{ic.reply.purpose.service} ({ic.reply.allowed(textService.allowed)})</option>
                 <option value="marketing">{ic.reply.purpose.marketing} ({ic.reply.allowed(textMarketing.allowed)})</option>
               </select>
-              <button type="submit" className="mlo-btn">{ic.reply.send}</button>
+              <ComposeSend formId="ibx-text" model={{ ...composeBase, start: "text" }} action={reply} label={H.compose.preview} write={writeFns} />
+              <HoldInfo k="inbox" size="sm" />
             </div>
             <p className="mlo-note">{ic.reply.signoff}</p>
           </form>
@@ -231,7 +246,7 @@ async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: Us
         {c.email ? (
           <details className="mlo-details">
             <summary>{ic.reply.emailFold(c.email)}</summary>
-            <form action={replyEmailAction.bind(null, c.id, tab)} className="mlo-grid">
+            <form action={replyEmailAction.bind(null, c.id, tab)} className="mlo-grid" id="ibx-email">
               <label className="mlo-field">
                 <span>{ic.reply.subject}</span>
                 <input name="subject" className="mlo-input" maxLength={78} required />
@@ -246,7 +261,7 @@ async function Conversation({ me, c, thread, tab, zone, now, texting }: { me: Us
                   <option value="service">{ic.reply.purpose.service} ({ic.reply.allowed(emailService.allowed)})</option>
                   <option value="marketing">{ic.reply.purpose.marketing} ({ic.reply.allowed(emailMarketing.allowed)})</option>
                 </select>
-                <button type="submit" className="mlo-btn" disabled={!mail.ready}>{ic.reply.sendEmail}</button>
+                <ComposeSend formId="ibx-email" model={{ ...composeBase, start: "email" }} action={reply} label={H.compose.preview} write={writeFns} />
               </div>
             </form>
           </details>

@@ -51,6 +51,7 @@ export const inboxCopy = {
     window: (when: string, zone: string) => `Their window opens ${when} ${zone} time.`,
   },
   draft: {
+    preview: (first: string) => `Preview the Concierge's draft to ${first}`,
     heading: "Your Concierge's draft",
     why: (why: string) => `Why: ${why}`,
     held: (reason: string) => `Your contact rules would hold it right now: ${reason}`,

@@ -10,6 +10,10 @@ import { FORM_KIND_LABELS, FORM_KINDS, LETTERS } from "@/lib/forms/catalog";
 import { libraryFor, loanForms } from "@/lib/forms/service";
 import { FlashBox } from "../../../MloChrome";
 import { addFormAction, removeFormAction, sendFormsAction } from "./actions";
+import { ConfirmHold } from "../../../hold/ActionPreview";
+import { Icon as HoldIcon } from "../../../icons";
+import { HOLD_COPY } from "@/lib/content/hold";
+import { removeFormNowAction } from "../../../hold-actions";
 import "../../../mlo.css";
 import "../../../loa/loa.css";
 import PageHead from "@/app/mlo/PageHead";
@@ -47,7 +51,7 @@ export default async function LoanFormsPage({ params, searchParams }: { params: 
                   <span><span className="loa-tag">{FORM_KIND_LABELS[x.kind]}</span><a href={`/api/cc/forms/${encodeURIComponent(x.id)}`} target="_blank" rel="noopener">{x.name}</a> · {SOURCE[x.source]} · {kb(x.bytes)}</span>
                   <span className="mlo-row-form">
                     {x.fields.length ? <Link href={`${base}/fill/${encodeURIComponent(x.id)}`} className="mlo-btn mlo-btn--ghost">Fill again</Link> : null}
-                    <form action={removeFormAction.bind(null, loan.id, x.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Remove</button></form>
+                    <ConfirmHold title={`Remove “${x.name}”?`} label={`Remove the form ${x.name}: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>Remove</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`form-remove:${x.id}`} action={removeFormNowAction.bind(null, x.id)} fallback={removeFormAction.bind(null, loan.id, x.id)} holdLabel={HOLD_COPY.label.remove}><p>The file comes off this loan. Emails it was already attached to stay as they were.</p></ConfirmHold>
                   </span>
                 </li>
               ))}

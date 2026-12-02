@@ -9644,3 +9644,151 @@ Next up
 - **Deployed:** that exact commit as dpl_CnGpx8mBvLrPoXJFZ1UKEXmdqDGn. READY, aliased to loanm8.com and www.loanm8.com.
 - **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/agents/setup` sends a signed-out visitor to sign-in.
 - **Not verified:** real email/text delivery of birthday notes, the real AI's list and birthday wording, and the Neon storage of the new fields.
+
+## D104 — Tap and hold: read it in a preview, hold to send, 5 seconds to undo (2026-12-02)
+
+Owner (2026-12-02) approved the "after" style of the tap-and-hold mockup ("It's more sleek") and seven rules: only for
+send / approve / allow / delete; the button says what holding does, with a one-time tip; batches are reviewed then "Hold
+to send all N"; after the hold, "Sending in 5s… Undo"; Enter works on a computer; ticks and typed DELETE/UNDO stay;
+blocked sends show greyed with the reason; the hold works only once the words are visible. Plus: "don't lose any
+functionality" (everything a card or composer did moves into the preview) and an "i" quick tutorial where it isn't obvious.
+
+Files
+- New: lib/hold/machine.ts (the hold's rules, pure), lib/hold/pending.ts (the 5-second wait with Undo, pure),
+  lib/hold/policy.ts (when the hold may be held, LOA blanks, typed-word patterns), lib/hold/models.ts (server: what a
+  preview shows, with the gate's answer per channel and purpose asked now; Home's draft-on-tap; LOA and team-move models),
+  lib/content/hold.ts (every word, `HOLD_TIPS`, `campaignHoldCopy`), app/mlo/hold-actions.ts (result-returning actions),
+  app/mlo/hold/{HoldButton,HoldBar,HoldRoot,PreviewSheet,SendPreview,ActionPreview,BatchPreview,ComposeSend,HoldInfo}.tsx,
+  app/mlo/hold/{types.ts,hold.css}; tests lib/hold/hold.test.ts, app/mlo/hold-actions.test.ts, app/mlo/hold-places.test.ts,
+  components/ui/hold-preview.test.tsx.
+- Changed: components/ui/DetailSheet.tsx (its panel is now `SheetPanel`, shared: Tab kept inside, a pop-up opened inside
+  it keeps its own keys), app/globals.css (sheet subtitle), app/mlo/CcShell.tsx (`HoldRoot`: the wait, the line, the tip
+  pref), lib/profile/prefs.ts (`holdTipSeen`, `markHoldTipSeen`), app/mlo/{page,concierge/page,inbox/page,calls/page,
+  loa/page,loa/LoaPanel,agents/page,agents/setup/Playbooks,campaigns/[id]/page,cards/page,connections/page,email/page,
+  expenses/page,templates/page,videos/page,voicemail/page,pipeline/[id]/forms/page}.tsx, app/mlo/contacts/{page,
+  ContactsTable,[id]/page,cleanup/page,import/history/page,import/ImportWizard}.tsx, app/mlo/{nav.ts,icons.tsx} (trash,
+  plus, power, chevron, approve), lib/content/{contact-page,inbox,loa,playbooks,concierge-float}.ts, CLAUDE.md.
+
+How it works
+1. Tap: the button opens a preview (bottom sheet on phones, a dialog on a computer; focus moves in and stays in, Esc or
+   × closes, focus comes back). It shows exactly what goes: the words (editable, except an assistant's planned message,
+   which links to its playbook), Text / Email with the contact rules' answer for each (asked of the gate when the page is
+   drawn, not remembered from drafting), why this person, who wrote it (M8's AI disclosure), the segment count, the
+   sign-off/STOP or signature/footer line, Write it with M8 for another version (D97, fills the box, "Put back what I
+   had"), and Skip / Not this time / Not now.
+2. Blocked: the reason in amber with its fix (D100 style: the permission tab, Set up texting, Connect email, or for LOA
+   letters "It still has blanks: …"), and the hold greyed with "Can't send this one".
+3. Read first: the hold unlocks only once the words have been on screen in the sheet (an IntersectionObserver on the
+   box, or the end of a batch/info list), so an unseen AI draft is never held-sent.
+4. Hold: 1 s (1.5 s for batches, money and deletes). It must start on the button; moving more than 10px, letting go
+   early or a cancelled touch stops it ("Press and hold for a second…"); it fires once; no long-press menu or text
+   selection; the fill is a transform; reduced motion: no fill, "Hold…", same timing. Enter fires on a computer;
+   holding Space works too. A plain "Send it (no hold)" button appears when it has keyboard focus (and is read by screen
+   readers). Without JavaScript the hold button is a plain submit and the old redirecting action runs.
+5. The 5 seconds (decision: in the browser). The hold schedules the real server action 5 seconds later; Undo clears the
+   timer, so nothing reaches the server. Why: no new queue, route or runner on the server, no race between a cancel and a
+   release, and no surprise send after the page is gone. If the page is closed (or crashes, or the network drops) inside
+   the 5 seconds, nothing is sent; every preview says so ("Close this page in those 5 seconds and nothing is sent").
+   The wait lives in one store for the tab (`HoldRoot` in CcShell), so moving to another Command Center page keeps it.
+   One item per key: a typed message can't be sent twice while it waits or sends.
+6. Then the result-returning action runs and the line says what happened ("Sent to Maya.", the gate's reason, "Their
+   window opens …"), and the page refreshes (a delete goes back to its list). Each action calls the same function as
+   the old one: `approve`/`dismiss` (desk lock and re-check), `sendText`/`sendEmail`, `replyFromInbox`, `deleteContact`,
+   `approveLoaDraft`/`sendDraft`, the team's `sendDraft`, `setPlaybook`/`removePlaybook`, `setCampaignStatus`/
+   `enrollFrom`/`deleteCampaign`, `sendCards`, `undoImport`, `undoRun`, and each delete's own function. No new send path.
+7. One-time tip ("First time? Press and hold…", Got it) per person, saved as `holdTipSeen` in `cc_user_prefs`.
+8. Batches: Concierge "Review all N" lists every draft's words, then "Hold to send all N"; the server approves each id on
+   its own (`approve`, so each person is re-checked), bound to the reviewed ids.
+9. Typed words and ticks stay: the tag name, DELETE (bulk), UNDO (import, clean-up) are `required` with a `pattern`;
+   the hold says "Finish the steps above first" until they match; the server checks them again. The D96 permission
+   pop-up, Record permission and the D74 opt-in confirm are untouched.
+10. Stays one tap: Stop, They asked to stop, Pause, Take out, Take back, Text from my phone, call logging, Write it with
+    M8 / Draft a reply / Draft N notes (they never send), Done/Snooze, Keep, Save on settings, Don't send.
+11. Tutorials ("i", `HoldInfo`): Who to reach, Drafts for you, Writing to them, Replying, Call session, Waiting for your
+    OK (LOA), Your assistants' messages, Turning a campaign on; the floating Concierge's Point at something knows
+    "concierge.drafts".
+
+Places changed
+| Place | Pattern | Now |
+| --- | --- | --- |
+| Home · Who to reach | A | A send button beside each person's pill (a dot when a draft is waiting); tap = that draft, or one written now (`writeForContact`, text else email; replies `draftReply`) and saved pending on the desk. Not for loans, rate looks, permission asks, promises, held people, another LO's book or assistants. |
+| Concierge · Drafts for you | A + batch | One row per draft (name, channel, words) and one send button; Edit, email instead, Skip, M8 versions in the preview; Review all N → Hold to send all N. |
+| Contact · Concierge suggestion | A | Words plus one button; the preview as on the desk. |
+| Contact · Write to them (text, email) | A | "Preview and send" replaces Send text / Send email (Write it with M8 above unchanged; the box clears once sent). |
+| Contact · Delete | C | Trash button → "Delete Maya?" (what goes, what stays, Merge instead) → red hold (it was one tap). |
+| Inbox · draft and replies | A | The draft as a short card + button; text and email replies through "Preview and send" (`replyFromInbox`). |
+| Call session · Next up | A (new) | "Text instead" beside Call (blank preview, M8 can write it). |
+| Contacts list · Text | A | Opens the preview right there when texting is on (else their page, as before). |
+| LOA · Waiting for your OK | A | One row and button per email; preview with To, Subject, words, blanks check, Not this time, Edit on the loan. |
+| Loan page · Emails to escrow and title | A | "Preview and send" replaces Send (Set aside unchanged). |
+| AI assistants · Send / Send now | A | Preview with the planned words (read-only), the gate's answer, Not now. |
+| Playbooks | B | Compact rows; the check button opens the playbook: words, Hold to approve (Take back one tap), Edit / Write a new version / Preview with a real name (D103's panels), when it runs, Remove (red hold); `?focus=pb-…` opens it. |
+| Campaign · Turn it on / Add them / Delete | B, B, C | Previews: what goes first (blocked only when no step's channel is set up), the "from" picker, red hold. |
+| Cards · Send N for $X | B (money) | 1.5 s hold. |
+| Bulk delete (Contacts) | C | DELETE typed, then a red 1.5 s hold, 5 s to undo. |
+| Saved list, tag (typed name), video, voicemail, template, expense lines (2), loan forms, LOA library forms, overlays, connection sign-in, Zap hooks, connection addresses (Turn off), Thanks.io and mailbox Disconnect, other properties, Concierge notes Forget (desk and contact), import undo (UNDO, history and wizard), clean-up undo (UNDO) | C | `ConfirmHold`: what goes and what stays, any typed word kept, red 1.5 s hold, 5 s undo, "can't be undone" after that where true. |
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1565 vitest tests (+75 over D103's 1490), build,
+  check:bundle all pass.
+- New tests: the hold's timing (1 s / 1.5 s), move-cancel at 10px, early release and pointercancel, fires once, never
+  when disabled, Enter; the wait: nothing runs when undone, exactly once when not, Undo too late once running, one at a
+  time per key, a server error reads as failed; the hold policy (blocked, unseen, empty, needs, busy); LOA blanks; the tip
+  pref (`cc_user_prefs`); every hold action calls the existing function with the same arguments (approve, dismiss,
+  sendText, sendEmail, replyFromInbox, deleteContact, LOA, team, playbook, campaign) and nothing else; a batch approves
+  person by person; signed out runs nothing; the preview drawn on the server keeps every old part and blocks a gated
+  send with its fix, an unseen draft, an LOA letter with blanks; the hold button is never disabled before JavaScript; a
+  delete keeps its typed word; per-place "no functionality lost" checks; every delete is a ConfirmHold with the old
+  action as its fallback; stops stay one-tap forms; motion and 44px rules in hold.css.
+
+QA
+Local `npm start` on 3100 with CC_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false; QA_CHROME=/opt/pw-browsers/chromium; memory stores.
+- QA_PAR=2 node scripts/qa/text-fit.mjs, fresh server: 151 pages + opened states, 3146 views: FINDINGS none (a first run
+  found 14 overlaps from the no-JS folds forced open inside rows; the no-JS content is now a CSS-only sheet, and once
+  JavaScript runs it isn't in the page at all). Re-run of "import steps" after the wizard's undo moved: none. The
+  coming-soon page needs a SITE_LOCK server on 3101 (not run).
+- node scripts/qa/buttons.mjs: 544 page views (76 pages × 390/1280 × Night/Paper): PROBLEMS none.
+- node scripts/qa/hydration.mjs, QA_LOADS=120: 120 slow-stream + 120 busy-server loads: React #418 0.
+- node scripts/qa/pages.mjs: 129 pages, 460 loads, 137 #anchor links. Command Center: one problem, Home's "Open the
+  journey" pill lands on the loan's #clocks (unchanged by D104: same link and label as before). The public calculator,
+  state and legal pages timed out on "load" in this sandbox while a second server was busy (each answers 200 in a few
+  ms); none were touched.
+- Hold walk-through (scratch Playwright, a second server on 3200 with a stand-in for the Twilio and Resend HTTP APIs and
+  the clock moved into the daytime; every carrier call logged): on each place, open the preview, scroll it, hold, see
+  "… in 5s… Undo", Undo, check the carrier log didn't move, then hold again and let it go. 1280 (mouse) and 390 (real
+  touch events on a hasTouch phone): Home draft (Sent to Ben), Concierge draft (Grace), contact suggestion (Maya),
+  contact composer (Maya), Inbox reply (Grace), call session Text instead (Ben), Contacts list Text (Grace), LOA escrow
+  fee email (sent from Command Center), AI assistants Send (390, "Sent."), playbook Approve, campaign Add them / Turn it
+  on / Delete, contact Delete: every Undo sent nothing (0 carrier calls) and every second hold went out exactly once.
+  Also: a 350 ms tap shows "Press and hold for a second…" and sends nothing; a hold that slides 30px sends nothing; a
+  blocked text (Reassigned Numbers check due) shows the reason and Fix it with the hold disabled; Enter on the hold
+  button on a computer shows "Sending in 5s…"; Tab reaches "Send it (no hold)"; Esc returns focus to the opener; the
+  tip shows once per person (saved). No page errors.
+- No JavaScript: the contact Delete fold opens as a sheet and its button submits the old action ("Deleted, with its
+  consent history.").
+- Screenshots (390/1280, Night/Paper, each place and its open preview): scratchpad d104/*.png, plus
+  phone-short-tap-hint.png, phone-blocked.png, 09b-move-preview-390-night.png, nojs-delete-390.png.
+
+Known issues
+- The 5-second wait lives in the page: a send that was waiting when the tab closed is simply not sent (by design, said
+  in the copy). Navigating within Command Center keeps it.
+- Carriers in local QA were stand-ins (a preload that answers the Twilio and Resend HTTP calls); no real text or email
+  went out. The gate, approvals, desk lock and logging ran for real.
+- Not changed yet (next up): video "Send video" and voicemail "Leave a voicemail" (contact page and their pages), the
+  contact page's "Add to a campaign", the bulk bar's campaign add, the D96 Allow (kept as its own confirm).
+- The open previews were checked by the hold walk-through and screenshots; text-fit and buttons audit the pages as they
+  load (sheets closed).
+- Home's "Open the journey" lands on #clocks (pages.mjs flags it; it predates D104).
+
+Decisions the owner can change
+- The 5-second wait is in the browser (rule 4 choice above), not a server queue.
+- Fires when the fill completes while still held (as in the approved mockup), not on release.
+- Campaign Turn it on is held back only when no step can go out; with some channels missing it warns and lets you on.
+- Concierge "Forget" a note is treated as a delete (red hold); "Forget my remembered devices" stays one tap (security).
+- Connection "Turn off" (an inbound address) is a hold (it cuts an integration); campaign Pause and LOA Stop stay one tap.
+- The Contacts list Text button opens the preview only when Command Center texting is on; otherwise it still opens their
+  page (Text from my phone stays one tap).
+
+Next up
+- The remaining sends above; then owner review on a preview, and the promote once the red team passes.

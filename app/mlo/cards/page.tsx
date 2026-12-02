@@ -15,6 +15,13 @@ import Builder, { type PickPerson } from "./Builder";
 import { discardCardsAction, disconnectThanksAction, neighborhoodAction, prepareCardsAction, sendCardsAction } from "./actions";
 import PageHead from "../PageHead";
 import NotOnYet from "../NotOnYet";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { HOLD_COPY } from "@/lib/content/hold";
+import { disconnectThanksNowAction } from "../hold-actions";
+import PreviewSheet from "../hold/PreviewSheet";
+import { ActionForm } from "../hold/ActionPreview";
+import { sendCardsNowAction } from "../hold-actions";
 import "../mlo.css";
 import "./cards.css";
 
@@ -74,6 +81,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
     if (o && o.ownerUserId === me.id && o.status === "draft") {
       const names = await Promise.all(o.contactIds.slice(0, 60).map(async (id) => { const c = await contactStore().get(id); return c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : ""; }));
       const short = o.balanceCents !== null && o.coveredByBalance === false;
+      const cardCount = o.radius ? o.radius.found : o.contactIds.length;
       return shell(
         <>
           <section className="mlo-section cd-review" aria-labelledby="rv-h">
@@ -87,7 +95,12 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
             </div>
             <p className="mlo-note" style={{ marginTop: 10 }}>{o.radius ? <>To: the {o.radius.found} homes nearest {o.radius.address} ({AUDIENCES[o.radius.audience as Audience] ?? "every home"}). Thanks.io buys this list when you send (included in the price).</> : <>To: {names.filter(Boolean).join(", ")}{o.contactIds.length > 60 ? ` and ${o.contactIds.length - 60} more` : ""}.</>} From: your name, at your company&apos;s address.</p>
             <div className="mlo-row-form" style={{ marginTop: 12 }}>
-              <form action={sendCardsAction.bind(null, o.id)}><button type="submit" className="mlo-btn">Send {o.radius ? o.radius.found : o.contactIds.length} card{(o.radius ? o.radius.found : o.contactIds.length) === 1 ? "" : "s"} for {money(o.estimateCents)}</button></form>
+              {/* D104: it spends money, so a 1.5-second hold, then 5 seconds to undo. Don't send stays one tap. */}
+              <PreviewSheet title={`Send ${cardCount} card${cardCount === 1 ? "" : "s"} for ${money(o.estimateCents)}?`} label={`Send ${cardCount} card${cardCount === 1 ? "" : "s"} for ${money(o.estimateCents)}: opens a preview`} trigger={<span>Send {cardCount} card{cardCount === 1 ? "" : "s"} for {money(o.estimateCents)}</span>} triggerClassName="mlo-btn cc-pv-btn" dataKey={`cards-send:${o.id}`}>
+                <ActionForm hk={`cards-send:${o.id}`} kind="send" action={sendCardsNowAction.bind(null, o.id)} fallback={sendCardsAction.bind(null, o.id)} label={`Hold to send ${cardCount} for ${money(o.estimateCents)}`} long>
+                  <div className="cc-pv__info"><p>Thanks.io charges {money(o.estimateCents)} from your account and mails them. Every card carries your NMLS sign-off and your company&apos;s return address.</p></div>
+                </ActionForm>
+              </PreviewSheet>
               <form action={discardCardsAction.bind(null, o.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Don&apos;t send</button></form>
             </div>
           </section>
@@ -191,7 +204,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
             </table>
           </div>
         ) : <p className="mlo-note">Nothing yet. Delivery status is in your Thanks.io dashboard.</p>}
-        <form action={disconnectThanksAction} style={{ marginTop: 12 }}><button type="submit" className="mlo-btn mlo-btn--ghost">Disconnect Thanks.io</button></form>
+        <div className="mlo-actions"><ConfirmHold title="Disconnect Thanks.io?" label="Disconnect Thanks.io: opens a preview" trigger={<><HoldIcon name="power" size={18} /><span>Disconnect Thanks.io</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk="thanks-off" action={disconnectThanksNowAction} fallback={disconnectThanksAction} holdLabel={HOLD_COPY.label.disconnect}><p>Command Center can&apos;t price or send cards until you connect again. Cards already sent aren&apos;t affected. To remove its access completely, also remove it in Thanks.io under API Access.</p></ConfirmHold></div>
       </section>
     </>,
   );

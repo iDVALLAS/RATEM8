@@ -43,6 +43,18 @@ export const contactPageCopy = {
     more: (n: number) => `${plural(n, "more draft", "more drafts")} for them on your Concierge desk.`,
     sent: "Sent.",
     skipped: "Skipped.",
+    /** D104: the one button that opens the draft's preview. */
+    preview: (first: string) => `Preview the Concierge's draft to ${first}`,
+  },
+  /** D104: delete with a red hold (it used to go on one tap). */
+  del: {
+    title: (first: string) => `Delete ${first}`,
+    stays: "Loan files in your loan system stay.",
+    label: (name: string) => `Delete ${name}: opens a preview`,
+    confirm: (name: string) => `Delete ${name}?`,
+    what: "This removes them and their permission history from Command Center. It doesn't touch loan files in your loan system.",
+    merge: "A duplicate? Merge them instead: nothing is lost.",
+    mergeLink: "Merge with…",
   },
   remind: {
     heading: "Remind me",

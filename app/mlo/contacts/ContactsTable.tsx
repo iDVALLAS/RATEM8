@@ -10,6 +10,10 @@ import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import { ruleQuery, type ListRule } from "@/lib/contacts/filter";
 import { Icon } from "@/app/mlo/icons";
 import { bulkContactsAction, dialAction } from "./actions";
+import { TextButton } from "../hold/BatchPreview";
+import HoldButton from "../hold/HoldButton";
+import { useHold } from "../hold/HoldRoot";
+import { HOLD_COPY } from "@/lib/content/hold";
 
 export type ContactRow = {
   id: string;
@@ -46,7 +50,7 @@ function downloadCsv(text: string, name: string) {
  * The server checks every person is in the viewer's book (`bulkContactsAction`);
  * "all matching" sends the list's rule, which the server runs again.
  */
-export default function ContactsTable({ rows, total, rule, knownTags, selectAll, campaigns, team, canDelete, initialAction }: { rows: ContactRow[]; total: number; rule: ListRule; knownTags: string[]; selectAll: boolean; campaigns: { id: string; name: string; status: string }[]; team: { id: string; name: string }[]; canDelete: boolean; initialAction?: "campaign" | "download" }) {
+export default function ContactsTable({ rows, total, rule, knownTags, selectAll, campaigns, team, canDelete, initialAction, texting = false }: { rows: ContactRow[]; total: number; rule: ListRule; knownTags: string[]; selectAll: boolean; campaigns: { id: string; name: string; status: string }[]; team: { id: string; name: string }[]; canDelete: boolean; initialAction?: "campaign" | "download"; /** D104: texting is on, so Text opens a preview here (else their page's Text from my phone). */ texting?: boolean }) {
   const kind = rule.kind ?? "contact";
   const id = useId();
   const router = useRouter();
@@ -61,6 +65,7 @@ export default function ContactsTable({ rows, total, rule, knownTags, selectAll,
   const [campaignId, setCampaignId] = useState(campaigns[0]?.id ?? "");
   const [member, setMember] = useState(team[0]?.id ?? "");
   const [confirm, setConfirm] = useState("");
+  const hold = useHold();
 
   const count = matching ? total : picked.size;
   const pageAll = rows.length > 0 && pageIds.every((x) => picked.has(x));
@@ -143,7 +148,9 @@ export default function ContactsTable({ rows, total, rule, knownTags, selectAll,
               ) : (
                 <button type="button" className="cc-iconbtn" disabled aria-label={`${cp.actions.call} ${r.name}`}><Icon name="phone" /></button>
               )}
-              {r.hasPhone ? (
+              {r.hasPhone && texting ? (
+                <TextButton contactId={r.id} name={r.name} mode="list" href={`/mlo/contacts/${r.id}?tab=conversation#compose-text`} />
+              ) : r.hasPhone ? (
                 <Link className="cc-iconbtn" href={`/mlo/contacts/${r.id}?tab=conversation#compose-text`} aria-label={`${cp.actions.text} ${r.name}`}><Icon name="message" /></Link>
               ) : (
                 <button type="button" className="cc-iconbtn" disabled aria-label={`${cp.actions.text} ${r.name}`}><Icon name="message" /></button>
@@ -217,9 +224,30 @@ export default function ContactsTable({ rows, total, rule, knownTags, selectAll,
             <>
               <div className="cc-bulkbar__row">
                 <input className="mlo-input" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={lc.deleteWord} aria-label={lc.deleteConfirm} maxLength={20} autoComplete="off" disabled={pending} />
-                <button type="button" className="mlo-btn mlo-btn--ghost" disabled={pending || confirm.trim() !== lc.deleteWord} onClick={() => send({ op: "delete", confirm: confirm.trim() }, () => setConfirm(""))}>{pending ? tc.bulkWorking : lc.deleteButton(count)}</button>
               </div>
-              <p className="mlo-note cc-bulkbar__note">{lc.deleteNoteBulk}</p>
+              {/* D104: typing DELETE stays; then a red 1.5-second hold, and 5 seconds to undo before anything is deleted. */}
+              <div className="cc-bulkbar__row cc-bulkbar__hold">
+                <HoldButton
+                  label={confirm.trim() !== lc.deleteWord ? HOLD_COPY.ticksFirst : `${HOLD_COPY.label.delete} ${count}`}
+                  long
+                  danger
+                  disabled={pending || confirm.trim() !== lc.deleteWord || hold.busy("bulk-delete")}
+                  onFire={() => {
+                    const t = target();
+                    const word = confirm.trim();
+                    hold.schedule("bulk-delete", "delete", async () => {
+                      const r = await bulkContactsAction(t, { op: "delete", confirm: word }).catch(() => ({ ok: false as const, error: tc.failed }));
+                      if (r.ok) {
+                        setConfirm("");
+                        clear();
+                        return { ok: true, message: r.message };
+                      }
+                      return { ok: false, error: r.error };
+                    });
+                  }}
+                />
+              </div>
+              <p className="mlo-note cc-bulkbar__note">{lc.deleteNoteBulk} {HOLD_COPY.delayNoteDelete} {HOLD_COPY.cantUndo}</p>
             </>
           )}
           {knownTags.length ? <datalist id={`${id}-tags`}>{knownTags.slice(0, 200).map((t) => <option key={t} value={t} />)}</datalist> : null}

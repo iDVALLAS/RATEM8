@@ -127,6 +127,9 @@ export const loaLoan = {
 } as const;
 
 export const loaQueueWords = {
+  /** D104: the one button per email (it opens the preview). */
+  previewLabel: (subject: string, borrower: string) => `Preview "${subject}" for ${borrower}`,
+  hasBlanks: "it still has blanks to fill",
   heading: "Needs you",
   draftsHeading: "Waiting for your OK",
   approve: "Approve & send",

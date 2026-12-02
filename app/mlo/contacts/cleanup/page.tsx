@@ -14,6 +14,8 @@ import { RELATIONSHIP_LABELS } from "@/lib/contacts/mapping";
 import { tagHref } from "@/lib/contacts/tags";
 import type { Contact } from "@/lib/contacts/store";
 import { approveCleanupAction, approvePickedAction, groupLabelsAction, keepSeparateAction, mergePairAction, rescanCleanupAction, skipCleanupAction, undoCleanupAction } from "./actions";
+import { ConfirmHold } from "../../hold/ActionPreview";
+import { undoCleanupNowAction } from "../../hold-actions";
 import "../../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -199,10 +201,10 @@ export default async function Cleanup({ searchParams }: { searchParams: Promise<
                           <details className="mlo-details">
                             <summary>{cc.undo}</summary>
                             <p className="mlo-note">{cc.undoHow}</p>
-                            <form action={undoCleanupAction.bind(null, r.id)} className="mlo-row-form">
-                              <label className="mlo-field"><span>{cc.undoLabel}</span><input name="confirm" required autoComplete="off" maxLength={10} /></label>
-                              <button type="submit" className="mlo-btn mlo-btn--ghost">{cc.undo}</button>
-                            </form>
+                            <ConfirmHold title={cc.undo} label={`${cc.undo}: opens a preview`} trigger={<span>{cc.undo}</span>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`cleanup-undo:${r.id}`} action={undoCleanupNowAction.bind(null, r.id)} fallback={undoCleanupAction.bind(null, r.id)} holdLabel="Hold to undo the clean-up">
+                              <p>{cc.undoHow}</p>
+                              <label className="mlo-field"><span>{cc.undoLabel}</span><input name="confirm" required pattern="[Uu][Nn][Dd][Oo]" autoComplete="off" maxLength={10} /></label>
+                            </ConfirmHold>
                           </details>
                         ) : null}
                       </li>

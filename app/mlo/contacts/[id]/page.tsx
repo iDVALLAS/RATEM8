@@ -71,6 +71,14 @@ import { TechSteps } from "@/app/mlo/NotOnYet";
 import { NOT_ON_YET } from "@/lib/content/cc-pages";
 import { NOT_ON_WHAT, STATUS_FIX } from "@/lib/content/status-fixes";
 import { AskOwnerButton } from "../../FixIt";
+import { composeModel, draftModel } from "@/lib/hold/models";
+import { approveDraftNowAction, deleteContactNowAction, forgetMemoryNowAction, removePropertyNowAction, sendNowAction, skipDraftNowAction } from "../../hold-actions";
+import PreviewSheet from "../../hold/PreviewSheet";
+import SendPreview from "../../hold/SendPreview";
+import ComposeSend from "../../hold/ComposeSend";
+import { ConfirmHold } from "../../hold/ActionPreview";
+import HoldInfo from "../../hold/HoldInfo";
+import { HOLD_COPY as H } from "@/lib/content/hold";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -160,6 +168,11 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const draft = drafts[0] ?? null;
   // D97: "Write it with M8" in the composers: the quick picks for who they are, and what the gate says right now.
   const writeTopics = topicsFor(c).map((t) => ({ id: t, label: TOPIC_LABELS[t] }));
+  // D104: the previews (a draft, or the composer's words), each with the contact rules' answer asked now.
+  const [composeBase, draftView] = await Promise.all([composeModel(me, c), draft ? draftModel(me, draft, c).catch(() => null) : Promise.resolve(null)]);
+  const composeText = { ...composeBase, start: "text" as const };
+  const composeEmail = { ...composeBase, start: "email" as const };
+  const writeFns = { text: writeWithM8Action.bind(null, c.id, "text"), email: writeWithM8Action.bind(null, c.id, "email") };
   const permFor = (ch: "email" | "text") => PURPOSES.map((p) => wcp.permissionLine(wcp.purposeLabel[p], gate[ch][p].allowed, gate[ch][p].reasons[0] ?? null));
 
   const conversation = (
@@ -182,7 +195,8 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                 <option value="service">About their loan or account ({gate.text.service.allowed ? "allowed now" : "not now"})</option>
                 <option value="marketing">An offer or check-in ({gate.text.marketing.allowed ? "allowed now" : "not now"})</option>
               </select>
-              <button type="submit" className="mlo-btn">Send text</button>
+              <ComposeSend formId="compose-text" model={composeText} action={sendNowAction} label={H.compose.preview} write={writeFns} />
+              <HoldInfo k="compose" size="sm" />
             </div>
             <p className="mlo-note">Your first text, and every offer, ends with who it&apos;s from and “Reply STOP to opt out.”</p>
           </form>
@@ -213,7 +227,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                   <option value="service">About their loan or account ({gate.email.service.allowed ? "allowed now" : "not now"})</option>
                   <option value="marketing">An offer or check-in ({gate.email.marketing.allowed ? "allowed now" : "not now"})</option>
                 </select>
-                <button type="submit" className="mlo-btn" disabled={!mail.ready}>Send email</button>
+                <ComposeSend formId="compose-email" model={composeEmail} action={sendNowAction} label={H.compose.preview} write={writeFns} />
               </div>
               <p className="mlo-note">
                 {mail.reconnect ? <><Link href="/mlo/email">Reconnect your email</Link> to send. Nothing goes from another address meanwhile.</> : mail.via === "mailbox" ? `Sent from ${mail.from}; it lands in your Sent folder and replies come to you.` : mail.ready ? <>Sent in your name; replies come to your own inbox. <Link href="/mlo/email">Connect your own mailbox</Link> to send from your address.</> : <><Link href="/mlo/email">Connect your email</Link> to send.</>}{" "}
@@ -564,7 +578,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                   <th scope="row">{m.status === "pending" ? <span className="mlo-pill">Waiting for you</span> : null} {m.fact}<br /><span className="mlo-note">“{m.quote}” · {m.kind} · {new Date(m.createdAt).toLocaleDateString("en-US")}{m.expiresAt ? ` · forgets ${m.expiresAt.slice(0, 10)}` : ""}</span></th>
                   <td className="mlo-row-form">
                     {m.status === "pending" ? <form action={keepAction}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="contactId" value={c.id} /><button type="submit" className="mlo-btn">Keep</button></form> : null}
-                    <form action={forgetAction}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="contactId" value={c.id} /><button type="submit" className="mlo-btn mlo-btn--ghost">Forget</button></form>
+                    <ConfirmHold title="Forget this note?" label={`Forget: ${m.fact}`} trigger={<span>Forget</span>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`forget:${m.id}`} action={forgetMemoryNowAction.bind(null, m.id)} fallback={forgetAction} holdLabel="Hold to forget"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="contactId" value={c.id} /><p>{m.fact}</p></ConfirmHold>
                   </td>
                 </tr>
               ))}
@@ -680,9 +694,9 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
               <li key={x.id} className="cc-props__row">
                 <span className="cc-props__what"><strong>{pc.kinds[x.kind]}</strong> <span>{addressLine(x)}</span></span>
                 {editable ? (
-                  <form action={removePropertyAction.bind(null, c.id, x.id)}>
-                    <button type="submit" className="mlo-btn mlo-btn--ghost" aria-label={pc.other.removeLabel(`${pc.kinds[x.kind]}: ${addressLine(x)}`)}>{pc.other.remove}</button>
-                  </form>
+                  <ConfirmHold title={`${pc.other.remove}: ${pc.kinds[x.kind]}?`} label={pc.other.removeLabel(`${pc.kinds[x.kind]}: ${addressLine(x)}`)} trigger={<><Icon name="trash" size={18} /><span>{pc.other.remove}</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`property-remove:${x.id}`} action={removePropertyNowAction.bind(null, c.id, x.id)} fallback={removePropertyAction.bind(null, c.id, x.id)} holdLabel={H.label.remove}>
+                    <p>{addressLine(x)}</p>
+                  </ConfirmHold>
                 ) : null}
               </li>
             ))}
@@ -880,11 +894,25 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
       </section>
 
       {me.role !== "assistant" ? (
-        <form action={deleteContactAction} className="mlo-section" id="delete">
-          <input type="hidden" name="contactId" value={c.id} />
-          <p className="mlo-note">Deleting removes this person and their permission history from Command Center. It doesn&apos;t touch loan files in your loan system. If they&apos;re a duplicate, merge them instead (Details → Merge with…): nothing is lost.</p>
-          <button type="submit" className="mlo-btn mlo-btn--ghost">Delete contact</button>
-        </form>
+        <section className="mlo-section cc-delete-row" id="delete">
+          <div>
+            <p className="cc-pvrow__t">{cp.del.title(c.firstName || name)}</p>
+            <p className="mlo-note">{cp.del.stays}</p>
+          </div>
+          <ConfirmHold
+            title={cp.del.confirm(name)}
+            label={cp.del.label(name)}
+            trigger={<Icon name="trash" size={20} />}
+            triggerClassName="cc-ib"
+            hk={`delete-contact:${c.id}`}
+            action={deleteContactNowAction.bind(null, c.id)}
+            fallback={deleteContactAction}
+          >
+            <input type="hidden" name="contactId" value={c.id} />
+            <p>{cp.del.what}</p>
+            <p>{cp.del.merge} <Link href={`/mlo/contacts/${encodeURIComponent(c.id)}?tab=details#merge`}>{cp.del.mergeLink}</Link></p>
+          </ConfirmHold>
+        </section>
       ) : null}
     </>
   );
@@ -947,23 +975,23 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           </DetailSheet>
         </nav>
 
-        {draft ? (
-          <section className="cc-card cc-suggest" aria-label={cp.suggestion.heading}>
-            <p className="cc-card__title">{cp.suggestion.heading} · {draft.purpose === "service" ? "about their loan" : "a check-in"}</p>
-            <p className="mlo-note">{cp.suggestion.why(draft.why)}</p>
-            {!draft.gate.allowed ? <p className="mlo-note">{cp.suggestion.held(draft.gate.reason ?? "")}</p> : null}
-            <form action={approveHereAction.bind(null, c.id)} className="mlo-grid">
-              <input type="hidden" name="id" value={draft.id} />
-              <blockquote className="cc-draft__body">{draft.body}</blockquote>
-              <details className="mlo-details">
-                <summary>{cp.suggestion.edit}</summary>
-                <textarea name="body" defaultValue={draft.body} rows={3} maxLength={640} className="mlo-textarea" aria-label="Draft" />
-              </details>
-              <div className="mlo-row-form">
-                <button type="submit" className="mlo-btn">{cp.suggestion.approve}</button>
-                <button type="submit" formAction={skipHereAction.bind(null, c.id)} formNoValidate className="mlo-btn mlo-btn--ghost">{cp.suggestion.skip}</button>
+        {draft && draftView ? (
+          <section className="cc-card cc-suggest cc-suggest--short" aria-label={cp.suggestion.heading} data-draft={draft.id}>
+            <div className="cc-suggest__row">
+              <div>
+                <p className="cc-card__title">{cp.suggestion.heading} · {draft.purpose === "service" ? "about their loan" : "a check-in"}</p>
+                <p className="cc-suggest__quote">{draft.body}</p>
               </div>
-            </form>
+              <PreviewSheet title={name} sub={draftView.sub} label={cp.suggestion.preview(c.firstName || name)} trigger={<Icon name="send" size={20} />} triggerClassName={draft.gate.allowed || typeof draft.subject === "string" ? "cc-ib cc-ib--go" : "cc-ib"} dataKey={`draft:${draft.id}`}>
+                <SendPreview
+                  model={draftView}
+                  action={approveDraftNowAction.bind(null, draft.id)}
+                  fallback={approveHereAction.bind(null, c.id)}
+                  skip={{ action: skipDraftNowAction.bind(null, draft.id), fallback: skipHereAction.bind(null, c.id), label: H.sheet.skip }}
+                  write={writeFns}
+                />
+              </PreviewSheet>
+            </div>
             {drafts.length > 1 ? <p className="mlo-note">{cp.suggestion.more(drafts.length - 1)} <Link href="/mlo/concierge#drafts">Open your desk</Link></p> : null}
           </section>
         ) : null}

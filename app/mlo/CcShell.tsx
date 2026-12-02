@@ -11,7 +11,10 @@ import { pilotOn } from "@/lib/pilot/service";
 import { repliesWaiting } from "@/lib/messaging/replies";
 import { floatOn } from "@/lib/concierge/float/switch";
 import ConciergeFloat from "./ConciergeFloat";
+import HoldRoot from "./hold/HoldRoot";
+import { prefsFor } from "@/lib/profile/prefs";
 import "./cc-shell.css";
+import "./hold/hold.css";
 
 /**
  * D43: the Command Center frame. Every /mlo page renders inside it in place
@@ -41,10 +44,14 @@ export default async function CcShell({ children }: { children: React.ReactNode;
   }
   // D98: the floating Concierge, for anyone signed in with their own account (the sign-in pages use CcAuthShell, not this).
   const float = !!user && user.status === "active" && floatOn();
+  // D104: whether this person has seen the one-time "press and hold" tip (their settings, not the browser).
+  const tipSeen = user ? (await prefsFor(user).catch(() => null))?.holdTipSeen ?? false : true;
   return (
     <div className="cc-app">
       <CcTopBar admin={admin} signedIn={!!user} pilot={pilotOn()} name={user?.name ?? (basic ? "Shared admin login" : "")} email={user?.email ?? ""} role={user ? ROLE_LABELS[user.role] : ""} tenantId={listTenants()[0]?.id ?? ""} badges={{ concierge: drafts, inbox: replies }} float={float} />
-      <main id="main" className="cc-main">{children}</main>
+      <HoldRoot tipSeen={tipSeen}>
+        <main id="main" className="cc-main">{children}</main>
+      </HoldRoot>
       {float ? <ConciergeFloat /> : null}
       <Folds />
       {/* D100: ?focus= and #anchors land in the right box on every page. */}

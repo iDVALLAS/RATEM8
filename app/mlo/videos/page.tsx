@@ -13,6 +13,9 @@ import Recorder, { CheckAgain } from "./Recorder";
 import { deleteVideoAction, renameVideoAction, sendVideoAction } from "./actions";
 import PageHead from "../PageHead";
 import NotOnYet, { TechSteps } from "../NotOnYet";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { deleteVideoNowAction } from "../hold-actions";
 import "../mlo.css";
 import "./videos.css";
 
@@ -131,7 +134,7 @@ export default async function VideosPage({ searchParams }: { searchParams: Promi
                         </ul>
                       </details>
                     ) : null}
-                    <form action={deleteVideoAction.bind(null, x.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Delete</button></form>
+                    <ConfirmHold title={`Delete “${x.title}”?`} label={`Delete the video ${x.title}: opens a preview`} trigger={<><HoldIcon name="trash" size={18} /><span>Delete</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`video-delete:${x.id}`} action={deleteVideoNowAction.bind(null, x.id)} fallback={deleteVideoAction.bind(null, x.id)}><p>The video and its captions are deleted. Anyone who opens a link to it sees that it&apos;s no longer available. Who it was sent to stays on each person&apos;s page.</p></ConfirmHold>
                   </div>
                 </li>
               );

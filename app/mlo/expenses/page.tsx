@@ -18,6 +18,9 @@ import { sourceOptionsFor, type SourceOption } from "@/lib/leads/sources";
 import { sourceLabel } from "@/lib/leads/source-key";
 import { LEAD_SPEND } from "@/lib/content/cc-pages";
 import { profileAction, removeEntryAction, saveEntryAction } from "./actions";
+import { ConfirmHold } from "../hold/ActionPreview";
+import { Icon as HoldIcon } from "../icons";
+import { removeEntryNowAction } from "../hold-actions";
 import "../mlo.css";
 import "./expenses.css";
 import PageHead from "@/app/mlo/PageHead";
@@ -110,9 +113,9 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                         <EntryFields e={d} today={today} options={options} />
                         <div className="mlo-row-form">
                           <button type="submit" className="mlo-btn">Confirm</button>
-                          <button type="submit" formAction={removeEntryAction.bind(null, d.id)} formNoValidate className="mlo-btn mlo-btn--ghost">Delete</button>
                         </div>
                       </form>
+                      <div className="mlo-row-form"><ConfirmHold title="Delete this draft?" label="Delete this expense draft: opens a preview" trigger={<><HoldIcon name="trash" size={18} /><span>Delete</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`expense-delete:${d.id}`} action={removeEntryNowAction.bind(null, d.id)} fallback={removeEntryAction.bind(null, d.id)}><p>This draft line is deleted. Nothing was posted from it yet.</p></ConfirmHold></div>
                     </li>
                   ))}
                 </ol>
@@ -147,7 +150,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                         <td>{e.date}</td>
                         <td>{e.kind === "income" ? "Income" : e.kind === "charity" ? "Charity miles" : CATEGORIES[e.category].label}{e.vendor ? ` · ${e.vendor}` : ""}{e.leadSource ? ` · ${LEAD_SPEND.label}: ${sourceLabel(e.leadSource)}` : ""}<br /><span className="mlo-note">{e.purpose}{e.miles !== null ? ` · ${e.miles} mi` : ""}{e.businessPct < 100 ? ` · ${e.businessPct}% business` : ""}{e.receiptId ? " · receipt" : ""}</span></td>
                         <td>{$(e.amountCents)}</td>
-                        <td><form action={removeEntryAction.bind(null, e.id)}><button type="submit" className="mlo-btn mlo-btn--ghost" aria-label={`Delete ${e.date} ${e.vendor}`}>Delete</button></form></td>
+                        <td><ConfirmHold title={`Delete ${e.date} ${e.vendor}?`} label={`Delete ${e.date} ${e.vendor}`} trigger={<><HoldIcon name="trash" size={18} /><span>Delete</span></>} triggerClassName="mlo-btn mlo-btn--ghost cc-pv-btn" hk={`expense-delete:${e.id}`} action={removeEntryNowAction.bind(null, e.id)} fallback={removeEntryAction.bind(null, e.id)}><p>This line comes off your books for the year, with its receipt link.</p></ConfirmHold></td>
                       </tr>
                     ))}
                   </tbody>

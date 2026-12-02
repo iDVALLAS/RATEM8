@@ -20,6 +20,8 @@ import { CALL_FIX, SUBS } from "@/lib/content/cc-pages";
 import { US_STATES } from "@/lib/us-states";
 import PageHead from "../PageHead";
 import { hookStore } from "@/lib/zapier/service";
+import { TextButton } from "../hold/BatchPreview";
+import HoldInfo from "../hold/HoldInfo";
 import "../mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -80,11 +82,13 @@ export default async function Calls({ searchParams }: { searchParams: Promise<Re
 
             {next ? (
               <section className="mlo-section" id="next" style={{ borderColor: "var(--accent)" }}>
-                <p className="eyebrow">Next up</p>
+                <div className="cc-sechead"><p className="eyebrow">Next up</p><HoldInfo k="calls" size="sm" /></div>
                 <h2><Link href={`/mlo/contacts/${next.contact.id}`}>{name(next.contact)}</Link></h2>
                 <p className="mlo-note">{next.card.title}. {next.card.reason}</p>
                 <div className="mlo-row-form">
                   <a className="mlo-btn" href={`tel:${next.contact.phone}`}>Call {formatPhone(next.contact.phone)}</a>
+                  {/* D104: no answer? A text instead: tap to preview (write it or let M8), hold to send. */}
+                  <TextButton contactId={next.contact.id} name={name(next.contact)} mode="calltext" href={`/mlo/contacts/${next.contact.id}?tab=conversation#compose-text`} className="cc-ib" />
                   {next.scriptId ? (
                     <Link className="mlo-btn mlo-btn--ghost" href={`/mlo/scripts?id=${next.scriptId}#script`}>Open their script</Link>
                   ) : (
