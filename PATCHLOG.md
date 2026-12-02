@@ -9636,3 +9636,11 @@ Decisions the owner can change
 
 Next up
 - D104: tap-and-hold preview sheet hosting PlaybookHead / PlaybookApproval / PlaybookPanel.
+
+## Promote — D101 and D102 to production (2026-12-02)
+
+- **Owner's word:** "yes promote each one when it passes".
+- **Red team:** the remote runner passed 43/43 against the D102 preview (`ratem-8-e2h9h991r`, commit c063f7b, which carries D101 94fee51).
+- **Deployed:** that exact commit as dpl_CnGpx8mBvLrPoXJFZ1UKEXmdqDGn. READY, aliased to loanm8.com and www.loanm8.com.
+- **Site check:** `/`, `/sign-in` and `/api/health` return 200; `/mlo/agents/setup` sends a signed-out visitor to sign-in.
+- **Not verified:** real email/text delivery of birthday notes, the real AI's list and birthday wording, and the Neon storage of the new fields.
