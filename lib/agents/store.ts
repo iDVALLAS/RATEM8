@@ -29,7 +29,12 @@ export type TeamSettings = {
   giftCapCents: number;
   lastRunAt: string | null;
   updatedAt: string;
+  /** D101: saved lists (D78) given to a team member, worked each sweep (live: the rule runs again every time). */
+  lists?: TeamList[];
 };
+
+/** D101: one saved list given to one team member. */
+export type TeamList = { listId: string; agent: "partner" | "finder" | "marketing" | "pipeline" | "coach"; at: string; by: string };
 
 export type MoveKind = "task" | "draft" | "send" | "spend" | "plan";
 export type GiftKind = "closing" | "holiday" | "lunch";

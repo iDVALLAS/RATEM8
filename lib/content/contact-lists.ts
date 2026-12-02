@@ -51,6 +51,10 @@ export const contactListsCopy = {
     quiet: (d: number) => `Not contacted in ${d} days`,
     never: "Never contacted",
     noReply: "Never replied",
+    // D101
+    city: (c: string) => `City: ${c}`,
+    leadSource: (label: string) => `Lead source: ${label}`,
+    worked: (from: string | null, to: string | null) => (from && to ? `Closed a loan with you ${from} to ${to}` : from ? `Closed a loan with you on or after ${from}` : to ? `Closed a loan with you on or before ${to}` : "Closed a loan with you"),
     // D80
     loan: {
       tagAll: (t: string) => `Also tagged: ${t}`,
@@ -203,6 +207,13 @@ export const contactListsCopy = {
     noAi: "M8's AI isn't on, so this was read by simple word matching. Check the rules, or change them by hand.",
     unread: "M8 couldn't turn that into rules. Try words like “ARM loans”, “FHA and VA”, “closed in 2025”, “rate 7 to 9”, or set the filters by hand.",
     refused: "Lists can't be built on age, family status or other protected traits.",
+    // D101: lists the team won't build at all (checked before M8 sees anything).
+    policy: {
+      trigger: "M8 won't build lists from trigger leads or credit-inquiry data. Ask for a list from your own contacts instead.",
+      bought: "M8 won't build lists from bought or scraped data. Lists come from your own contacts and loan history.",
+      contact: "M8 won't build a list for reaching people without their permission. A list can include anyone; your contact rules decide who can be reached when a message goes out.",
+      referral: "M8 won't build a list tied to anything of value for referrals (RESPA).",
+    } as Record<"trigger" | "bought" | "contact" | "referral", string>,
     tooLong: "Keep it under 300 characters.",
     empty: "Type what list you want first.",
     tryLine: "Try: “ARM loans that adjust in the next 12 months” · “VA loans in WA” · “agents I haven't talked to in 90 days”. M8 turns your words into these rules; it never sees the people.",
@@ -217,7 +228,7 @@ export const contactListsCopy = {
     yes: "Yes",
     no: "No",
     withinDays: "Within",
-    fields: { rate: "Note rate", closed: "Closed between", program: "Loan type", rateType: "Fixed or ARM", arm: "ARM first change", purpose: "Purpose", lender: "Lender", amount: "Loan amount", hasClosed: "Has a closed date", relationship: "Relationship", state: "State", tag: "Tag" } as Record<string, string>,
+    fields: { rate: "Note rate", closed: "Closed between", program: "Loan type", rateType: "Fixed or ARM", arm: "ARM first change", purpose: "Purpose", lender: "Lender", amount: "Loan amount", hasClosed: "Has a closed date", relationship: "Relationship", state: "State", tag: "Tag", city: "City", source: "Lead source", worked: "Closed a loan with you between" } as Record<string, string>,
     rateNote: "Rates shown are the rate each client closed at, from your own records, for your eyes only. Messages to this list still go through permission checks.",
     saveAs: "Save as a list",
     addToCampaign: "Add to campaign",

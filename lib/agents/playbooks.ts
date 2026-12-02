@@ -80,6 +80,29 @@ export const PLAYBOOKS: Playbook[] = [
     subject: "A thought on your listing, {first}",
     body: "Hi {first},\n\nI'm {myName}, a loan officer with {company}. I work with agents in {area} on financing for buyers, including programs that can widen the pool for a home that's been on the market a while.\n\nIf you relist, I'd be glad to walk your buyers through their financing options. Would a short call this week work?\n\n{myFirst}",
   },
+  // D101: lists given to a team member on /mlo/agents/setup.
+  {
+    id: "list-agent-check-in",
+    agent: "partner",
+    label: "Agent on your list: check-in",
+    when: "An agent on a list you gave the Partner, not in touch for 30 days.",
+    channel: "email",
+    to: "agent",
+    purpose: "marketing",
+    subject: "Checking in, {first}",
+    body: "Hi {first},\n\nIt's {myFirst} with {company}. It's been a little while, so I wanted to check in and see how things are going for you in {area}.\n\nIf any of your buyers have questions about financing, I'm glad to walk them through their options. Would a short call this month work?\n\n{myFirst}",
+  },
+  {
+    id: "list-lead-follow-up",
+    agent: "finder",
+    label: "Lead on your list: follow-up",
+    when: "A lead on a list you gave the Business Finder, not in touch for 30 days.",
+    channel: "email",
+    to: "client",
+    purpose: "marketing",
+    subject: "Following up, {first}",
+    body: "Hi {first},\n\nIt's {myFirst} with {company}. You reached out a while back about a home loan, and I wanted to follow up.\n\nIf you're still thinking about it, I'm glad to answer questions or walk you through the next steps whenever it suits you.\n\n{myFirst}",
+  },
 ];
 
 export const playbookById = (id: string) => PLAYBOOKS.find((p) => p.id === id) ?? null;

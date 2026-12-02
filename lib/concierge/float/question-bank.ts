@@ -16,6 +16,9 @@ const BOOK = "/mlo/welcome#booking-link";
 const APP = "/mlo/welcome#application-link";
 const PHONE = "/mlo/welcome#phone";
 const DETAILS = "/mlo/welcome#details";
+/** D101 */
+const MAKE_LIST = "/mlo/contacts#ask-list";
+const TEAM_LIST = "/mlo/agents/setup#team-ask";
 
 const rows = (dest: string, kind: BankKind, qs: string[], admin = false): BankRow[] => qs.map((q) => ({ q, dest, kind, ...(admin ? { admin } : {}) }));
 
@@ -72,7 +75,12 @@ export const QUESTION_BANK: BankRow[] = [
   ...rows("/mlo/contacts/permission", "typo", ["record permision", "record consnt for my clients"]),
   ...rows("/mlo/contacts/cleanup", "plain", ["clean up duplicates", "merge duplicate contacts", "tidy my contacts", "dedupe my book"]),
   ...rows("/mlo/contacts/cleanup", "typo", ["clean up duplicats", "find dupicates"]),
-  ...rows("/mlo/contacts", "plain", ["make a list of my contacts by tag", "filter my contacts", "search my contacts", "show my saved lists", "tag some people"]),
+  ...rows("/mlo/contacts", "plain", ["filter my contacts", "search my contacts", "show my saved lists", "tag some people"]),
+
+  // ---- D101: Ask M8 for a list (Contacts), or a list for the team (Set up your team › Lists for your team) ----
+  ...rows(MAKE_LIST, "plain", ["make a list of my contacts by tag", "build a list of past clients with ARMs", "make me a list of clients in Bothell who closed before 2022", "I need a list of leads from Zillow who never replied", "pull a list of past clients with an ARM changing in the next 12 months", "a list of past clients who closed in 2021", "can you make a list of everyone who refinanced last year", "create a list of FHA loans closed in 2023"]),
+  ...rows(TEAM_LIST, "plain", ["make me a list of agents I closed with", "build a list of agents I closed a loan with in 2024", "make a list of realtors I haven't talked to in 90 days", "create a list for my team of past clients with ARMs", "I need a list of agents for the Partner to work", "give my team a list of leads from Zillow", "get me a list of real estate agents I've worked with"]),
+  ...rows(TEAM_LIST, "typo", ["make me a list of realtors I clsoed with", "build a list of agnets I closed loans with"]),
   ...rows("/mlo/contacts?kind=agent", "plain", ["which agents should I call", "show me my realtors", "the real estate agents I work with", "my realtor list"]),
   ...rows("/mlo/contacts?kind=agent", "typo", ["show my realters", "my realtor lsit"]),
   ...rows("/mlo/leads", "plain", ["what does each lead source cost me", "How do I plan my lead budget?", "is Zillow worth it", "add a lead vendor", "my lead scorecard", "set up a web form for leads"]),

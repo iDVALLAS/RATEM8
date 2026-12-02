@@ -141,7 +141,22 @@ export const buttonText = (r: Pick<Route, "label" | "place" | "cta">) => r.cta ?
  * in a follow-up ("and my application link?"), where a bare word is enough because the earlier question set the topic.
  */
 export type Intent = { id: string; key: string; member: Member; href?: string; signals: [RegExp, number][]; follow?: RegExp };
+
+/**
+ * D101: "make me a list of …": a list-making verb and the word list, or "a list of <people>". Not an upload (that's
+ * Import), and not the do-not-call list or a hot sheet.
+ */
+const LIST_VERB = String.raw`\b(make|build|create|pull|put together|give|get|find|generate|draw up|need|want|run|start|whip up)\b[^.?!]{0,30}\blists?\b`;
+const LIST_OF = String.raw`(^|\b(a|me a|new)\s)lists? (of|for) (my |all |the |every )?(agents?|realtors?|real estate agents?|past clients?|clients?|leads?|people|borrowers|homeowners|everyone|folks|sphere|contacts)\b`;
+const NOT_LIST = String.raw`\b(upload|import|csv|spreadsheet|excel|do[- ]not[- ]call|dnc|hot ?sheet|lender list|saved lists|my lists)\b`;
+export const LIST_ASK = new RegExp(`^(?![\\s\\S]*${NOT_LIST})[\\s\\S]*(${LIST_VERB}|${LIST_OF})`, "i");
+/** D101: a list for the team: about agents, or naming the team or a team member. */
+export const TEAM_LIST_ASK = new RegExp(`^(?=[\\s\\S]*(${LIST_VERB}|${LIST_OF}))(?![\\s\\S]*${NOT_LIST})[\\s\\S]*\\b(agents?|realtors?|brokers?|my team|the team|team members?|partner|business finder|marketing|pipeline|coach|give it to|hand it to|for (my |the )?team)\\b`, "i");
+
 export const INTENTS: Intent[] = [
+  // D101: Ask M8 for a list (Contacts), or Lists for your team (agents, or named for the team). First, so they win ties.
+  { id: "teamlist", key: "agents", member: "partner", href: "/mlo/agents/setup#team-ask", signals: [[TEAM_LIST_ASK, 15]] },
+  { id: "makelist", key: "contacts", member: "finder", href: "/mlo/contacts#ask-list", signals: [[LIST_ASK, 11]] },
   // Your own details (Getting started → Your details): the booking link, the application link, the phone.
   { id: "booking", key: "welcome", member: "concierge", href: "/mlo/welcome?focus=booking-link#booking-link", follow: /\b(booking|calendly|calendar|scheduling|schedule)\b/i, signals: [[/\bbooking\b/i, 6], [/\bcalendly\b|\bcal\.com\b|\bacuity\b|\bhubspot meetings?\b|\bscheduler\b/i, 7], [/\b(calendar|cal|scheduling|schedule|appointment|meeting)s? (link|page|url)\b/i, 7], [/\bbook (a )?(call|time|meeting|appointment)s?\b/i, 6]] },
   { id: "application", key: "welcome", member: "concierge", href: "/mlo/welcome?focus=application-link#application-link", follow: /\b(application|apply|portal|upload|app|1003|pos)\b/i, signals: [[/\b(application|apply|app|1003|loan app|portal|upload|document upload|doc upload|pos)( link| url| page)\b/i, 8], [/\b(borrower|arive|secure) portal\b/i, 6], [/\bportal\b/i, 3], [/\b1003\b|\bpos\b/i, 4]] },
@@ -307,6 +322,17 @@ const routeOf = (i: Intent, entries: GuideEntry[]): Route => {
   return { member: i.member, key: g.key, href: i.href ?? g.href, label: c?.label ?? g.label, place: c?.place ?? g.label };
 };
 
+/** D101: a list intent's route, with the person's own words in the address so they land in the box (?ask=…, never asked by itself). */
+export const MAX_LIST_ASK = 300;
+function listRoute(i: Intent, entries: GuideEntry[], words: string): Route {
+  const r = routeOf(i, entries);
+  const [path, hash] = r.href.split("#");
+  const ask = String(words ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_LIST_ASK);
+  // Agents are the Partner's; a list of people is the Business Finder's.
+  const member: Member = /\b(agents?|realtors?|brokers?)\b/i.test(ask) ? "partner" : "finder";
+  return { ...r, member, href: `${path}${ask ? `?ask=${encodeURIComponent(ask)}` : ""}${hash ? `#${hash}` : ""}` };
+}
+
 /** Whether a request asks for something written (on a contact's page that's Write it with M8). */
 export const WRITE_WORDS = /\b(write|draft|text|email|note|message|send|reach out|check in|thank)\b/i;
 
@@ -324,7 +350,9 @@ export function routeFor(question: string, ref: PageRef | null = null, entries: 
   const scored = scoreIntents(raw, entries, followUp);
   const top = scored[0];
   const rival = scored.find((x) => x.intent.key !== top?.intent.key || (x.intent.href ?? "") !== (top?.intent.href ?? ""));
-  if (top && top.n >= CONFIDENT_AT && (!rival || top.n - rival.n >= MARGIN)) return sure(routeOf(top.intent, entries), top.intent.id);
+  // D101: a list ask on Set up your team fills that page's box in place; anywhere else, the ask rides along (?ask=).
+  if (LIST_ASK.test(q) && ref?.page === "teamsetup") return sure(listRoute(INTENTS.find((i) => i.id === "teamlist")!, entries, raw), "teamlist");
+  if (top && top.n >= CONFIDENT_AT && (!rival || top.n - rival.n >= MARGIN)) return sure(top.intent.id === "teamlist" || top.intent.id === "makelist" ? listRoute(top.intent, entries, raw) : routeOf(top.intent, entries), top.intent.id);
   // "What can I do on this page?": the page's own owner.
   if (/\bthis (page|screen)\b/i.test(q) && ref?.navKey && entries.some((e) => e.key === ref.navKey)) {
     const g = entries.find((e) => e.key === ref.navKey)!;

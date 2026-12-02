@@ -43,6 +43,7 @@ export const floatCopy = {
     concierge: "Concierge desk",
     cleanup: "Clean up",
     calls: "Call session",
+    teamsetup: "Set up your team",
   },
 
   /** The page's top job (lib/concierge/float/pages.ts picks one). */
@@ -65,6 +66,8 @@ export const floatCopy = {
     import: { title: "Bring in your contacts", note: "Excel, CSV or phone contacts. I'll go through the four steps with you.", label: "Show me the steps" },
     leads: { title: "Ask about your lead sources", note: "Your Business Manager answers from your own scorecard: what each source costs and what to do next.", label: "Ask your Concierge" },
     other: (label: string, desc: string) => ({ title: label, note: desc, label: "Help me here" }),
+    // D101
+    teamList: { title: "Make a list for your team", note: "Ask M8 for a list in plain words, like \"agents I closed a loan with in 2024\". Save it and give it to a team member to work.", label: "Ask M8 for a list" },
   },
 
   tiles: {
@@ -219,6 +222,7 @@ export const HELP_TIPS: Record<string, { title: string; text: string }> = {
   "contacts.kinds": { title: "Clients and agents", text: "Your clients and the real estate agents you work with are kept apart, so messages and rules fit each." },
   "contacts.lists": { title: "Lists", text: "Ready-made lists and the ones you saved. They're live: anyone who fits shows up on their own." },
   "contacts.ask": { title: "Ask M8 for a list", text: "Say who you want in plain words. M8 turns it into filters you can see and change. It never builds a list by who people are." },
+  "team.lists": { title: "Lists for your team", text: "Ask M8 for a list from your own contacts, check the rules, save it, then give it to a team member. They work it each morning; nothing goes out unless its playbook is approved and your contact rules allow it." },
   "contacts.table": { title: "Your people", text: "Each person with what you may do for them. Tick people to tag them, add them to a campaign, check do-not-call or record permission." },
   "contact.actions": { title: "Call, text, email, note", text: "Every call and message goes through your contact rules first: quiet hours, permission and stops." },
   "contact.conversation": { title: "Conversation", text: "Everything with this person, newest first. Write it with M8 drafts a message into the box; you press Send." },
@@ -259,6 +263,9 @@ export const INTENT_COPY: Record<string, { label: string; place?: string; how: s
   application: { label: "Your application link", place: "Your details", how: "On Getting started, under Your details, press Edit beside Application link. Paste your secure borrower portal or document upload link (https://) and press Save. Application texts and document requests point there." },
   phone: { label: "Your phone", place: "Your details", how: "On Getting started, under Your details, press Edit beside Phone, type your direct number and press Save. It's where clients can call you, like the Call button in M8 chat." },
   details: { label: "Your details", place: "Your details", how: "Your booking link, application link and phone are yours to change there with Edit. Your name, NMLS ID, licenses and sponsor come from your NMLS record: if one is wrong, use Report a problem and the owner fixes it." },
+  // D101: a list from your own contacts, by asking for it.
+  makelist: { label: "Ask M8 for a list", place: "Ask M8 for a list", how: "Open it and your words are waiting in the box at the top of Contacts. Press Ask: M8 turns them into rules you can change (it never sees your contacts), then save the list." },
+  teamlist: { label: "Lists for your team", place: "Lists for your team", how: "Open it and your words are waiting in the box. Press Ask M8, check the rules, save the list, then give it to a team member to work each morning: drafts for you, or approved playbooks through your contact rules." },
 };
 
 /**

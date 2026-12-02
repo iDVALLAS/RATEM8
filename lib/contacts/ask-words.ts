@@ -16,9 +16,10 @@
  * Neither looks at any contact. The result is a `ListRule` the loan officer
  * sees as chips and can change before anything runs.
  */
-import { protectedTopic } from "@/lib/concierge/guard";
+import { LEAD_ADVICE, protectedTopic } from "@/lib/concierge/guard";
+import { KNOWN_SOURCES, SPHERE_KEY, VENDOR_FILE_KEY } from "@/lib/leads/source-key";
 import { US_STATES } from "@/lib/us-states";
-import { cleanRule, type ListRule } from "./filter";
+import { cleanRule, tidyCity, type ListRule } from "./filter";
 import type { LoanProgram } from "./loan";
 
 /** Words that point to a protected trait in a list request (on top of the Concierge's lane). */
@@ -41,6 +42,36 @@ export function listRefusal(text: string): string | null {
   for (const re of LIST_PROTECTED) if (re.test(t)) return "protected trait";
   return null;
 }
+
+export type ListPolicyCode = "trigger" | "bought" | "contact" | "referral";
+
+/** D101: buying or scraping a list of people (lead vendors that deliver people who asked are fine: that's a lead source). */
+const BOUGHT_LIST = /\b(buy|buying|bought|purchas\w*|rent|renting|rented)\b[^.?\n]{0,25}\b(an? |the |some )?(lists?|data ?bases?|databases?|data|contact lists?|mailing lists?|phone numbers|cell numbers|email (lists?|addresses))\b|\b(lists?|data|numbers|emails)\b[^.?\n]{0,20}\b(i|we) (bought|purchased|rented)\b|\bscrap(e|ed|ing)\b|\blist (brokers?|vendors?|sellers?)\b/i;
+
+/**
+ * D101: a list request the team won't build, checked before any model call (with `listRefusal`): trigger leads or
+ * credit-inquiry data, a bought or scraped list, a list made to contact people without their permission, or anything
+ * of value for referrals. The same rules the Concierge's lead advice uses (LEAD_ADVICE), less the rate rule: a list
+ * of clients by their own closed rate is fine. A list may still hold people without permission; the gate decides
+ * at send time.
+ */
+export function listPolicyRefusal(text: string): ListPolicyCode | null {
+  const t = String(text ?? "");
+  if (BOUGHT_LIST.test(t)) return "bought";
+  for (const [re, why] of LEAD_ADVICE) {
+    if (/rate/.test(why) && !/RESPA/.test(why)) continue;
+    if (!re.test(t)) continue;
+    return /trigger/.test(why) ? "trigger" : /without permission/.test(why) ? "contact" : "referral";
+  }
+  if (/\b(credit\s+bureau|equifax|experian|transunion)\b/i.test(t)) return "trigger";
+  return null;
+}
+
+/** D101: the named lead vendors a request can name ("leads from Zillow"), by their aliases as whole words. */
+const NAMED_SOURCES = KNOWN_SOURCES.filter((x) => x.key !== SPHERE_KEY && x.key !== VENDOR_FILE_KEY).map((x) => ({ key: x.key, re: new RegExp(`\\b(${[x.label.toLowerCase(), ...x.aliases.filter((a) => a.length >= 5)].map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "i") }));
+const MONTHS = /^(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)$/i;
+/** Capitalized words after "in" that aren't a city. */
+const NOT_CITY = /^(the|my|our|your|a|an|all|any|this|that|last|next|person|town|total|general|progress|process|escrow|underwriting|review)$/i;
 
 const STATE_BY_NAME = new Map(US_STATES.map((s) => [s.name.toLowerCase(), s.code]));
 const STATE_CODES = new Set(US_STATES.map((s) => s.code));
@@ -201,6 +232,37 @@ export function parseListRequest(text: string, now = new Date()): { rule: ListRu
     // The tag as the loan officer typed it (case kept), found in the original text.
     const at = raw.toLowerCase().indexOf(word);
     r.tagsAny = [at >= 0 ? raw.slice(at, at + word.length) : word];
+  }
+
+  // D101: agents you closed loans with ("agents I closed a loan with in 2024"): the dates are their clients' closings.
+  if (agents) {
+    const worked = /\b(closed|worked|funded|did|done)\b[^.?!]{0,30}\b(with|loans?|deals?|files?|together)\b|\b(closed|worked) (a )?(loans?|deals?|files?)? ?with\b|\bpast (loan )?partners?\b/.test(t);
+    if (worked || r.closedFrom || r.closedTo) {
+      r.workedLoan = true;
+      if (r.closedFrom) r.workedFrom = r.closedFrom;
+      if (r.closedTo) r.workedTo = r.closedTo;
+    }
+    delete r.closedFrom;
+    delete r.closedTo;
+  }
+  // D101: a lead source ("leads from Zillow", "LendingTree leads", "from my web form").
+  if (!agents) {
+    const named = NAMED_SOURCES.find((x) => x.re.test(t));
+    if (named) r.leadSource = named.key;
+    else if (/\b(my |our |the )?(web ?form|website|landing page)\b/.test(t) && /\bleads?\b|\bfrom\b/.test(t)) r.leadSource = "web-form";
+  }
+  // D101: a city: a capitalized place after "in" that isn't a state, a month or a common word ("clients in Bothell").
+  {
+    for (const m of raw.matchAll(/\b(?:in|from|near) ((?:[A-Z][a-z.'-]+)(?: (?:[A-Z][a-z.'-]+|de|del|la|du|d'[A-Z][a-z]+)){0,2})\b/g)) {
+      const name = m[1].replace(/[.'-]+$/, "");
+      const low = name.toLowerCase();
+      if (STATE_BY_NAME.has(low) || MONTHS.test(low) || NOT_CITY.test(low.split(" ")[0]) || NAMED_SOURCES.some((x) => x.re.test(low))) continue;
+      const city = tidyCity(name);
+      if (city.length >= 3) {
+        r.city = city;
+        break;
+      }
+    }
   }
 
   const rule = cleanRule(r);

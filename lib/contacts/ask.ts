@@ -24,10 +24,14 @@ import { aiCall, type Meter } from "@/lib/ai/meter";
 import { cleanData, dataRule, newNonce } from "@/lib/concierge/data";
 import { cleanRule, isEmptyRule, ListRuleSchema, PERMISSIONS, RELATIONSHIPS, type ListRule } from "./filter";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, RATE_TYPES } from "./loan";
-import { listRefusal, parseListRequest } from "./ask-words";
+import { listPolicyRefusal, listRefusal, parseListRequest, type ListPolicyCode } from "./ask-words";
+import { KNOWN_SOURCES, SPHERE_KEY, sourceKey, VENDOR_FILE_KEY } from "@/lib/leads/source-key";
 import { US_STATES } from "@/lib/us-states";
 
 export const MAX_ASK = 300;
+
+/** D101: the named lead sources the model is told about (names only). */
+const LEAD_SOURCE_NAMES = KNOWN_SOURCES.filter((x) => x.key !== SPHERE_KEY && x.key !== VENDOR_FILE_KEY).map((x) => x.label).join(", ");
 
 /** The fields a rule can use, as the model is told them (types and allowed values only). */
 export const RULE_FIELD_GUIDE = [
@@ -48,6 +52,10 @@ export const RULE_FIELD_GUIDE = [
   `quietDays: nothing sent to them in at least N days, or 0. neverContacted: true when nothing was ever sent.`,
   `neverReplied: true when they have never written back.`,
   `permission: ${["any", ...PERMISSIONS].join(", ")} (on_file = permission with proof; your_word = the loan officer's word only; relationship = no permission yet).`,
+  `city: the city they live in, only as the request writes it ("Spokane"), or "".`,
+  `leadSource: where a lead came from, as the request names it (${LEAD_SOURCE_NAMES}, or another name in the request), or "".`,
+  `workedLoan: agents only: true for agents who worked one of the loan officer's own clients' closed loans ("agents I closed a loan with").`,
+  `workedFrom, workedTo: agents only: that client's loan closed in this range, as YYYY-MM-DD, or "". "Agents I closed with in 2024" is workedLoan true, 2024-01-01 to 2024-12-31.`,
 ].join("\n");
 
 export const ASK_SYSTEM = `You turn a mortgage loan officer's request for a list of their own contacts into filter rules for their CRM. You never see any contact, only the request. Fill the make_list tool with the rules the request asks for and leave everything else at its "none" value ("", 0, [], "any", false). Never invent a value the request doesn't give.
@@ -89,8 +97,13 @@ const TOOL: Anthropic.Messages.Tool = {
       neverContacted: { type: "boolean" },
       neverReplied: { type: "boolean" },
       permission: { type: "string", enum: ["any", ...PERMISSIONS] },
+      city: { type: "string" },
+      leadSource: { type: "string" },
+      workedLoan: { type: "boolean" },
+      workedFrom: { type: "string" },
+      workedTo: { type: "string" },
     },
-    required: ["protectedTrait", "kind", "relationship", "tags", "state", "closedFrom", "closedTo", "hasClosedDate", "rateMin", "rateMax", "amountMin", "amountMax", "programs", "rateType", "armChangeWithinDays", "purpose", "lender", "addedWithinDays", "quietDays", "neverContacted", "neverReplied", "permission"],
+    required: ["protectedTrait", "kind", "relationship", "tags", "state", "closedFrom", "closedTo", "hasClosedDate", "rateMin", "rateMax", "amountMin", "amountMax", "programs", "rateType", "armChangeWithinDays", "purpose", "lender", "addedWithinDays", "quietDays", "neverContacted", "neverReplied", "permission", "city", "leadSource", "workedLoan", "workedFrom", "workedTo"],
   },
 };
 
@@ -119,9 +132,27 @@ export const AskOut = z
     neverContacted: z.boolean(),
     neverReplied: z.boolean(),
     permission: z.enum(["any", ...PERMISSIONS]),
+    // D101 (optional here, so an answer from before them still reads; the tool asks for all of them).
+    city: z.string().max(60).optional(),
+    leadSource: z.string().max(60).optional(),
+    workedLoan: z.boolean().optional(),
+    workedFrom: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).optional(),
+    workedTo: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).optional(),
   })
   .strict();
 export type AskAnswer = z.infer<typeof AskOut>;
+
+/** D101: the model's lead source, kept only when the request has its name (or one of its aliases) in it. */
+function leadSourceFrom(raw: string | undefined, lowerRequest: string): string | undefined {
+  const name = raw?.trim();
+  if (!name) return undefined;
+  const key = sourceKey(name);
+  if (!key || key === SPHERE_KEY || key === VENDOR_FILE_KEY) return undefined;
+  const known = KNOWN_SOURCES.find((x) => x.key === key);
+  const squashed = lowerRequest.replace(/[^a-z0-9]/g, "");
+  const named = lowerRequest.includes(name.toLowerCase()) || (known ? known.aliases.some((x) => x.length >= 4 && squashed.includes(x)) || squashed.includes(known.label.toLowerCase().replace(/[^a-z0-9]/g, "")) : false);
+  return named ? key : undefined;
+}
 
 /** The tool's answer as a rule. Tags only when the request itself has the word (M8 can't invent a tag). */
 export function ruleFromAnswer(a: AskAnswer, request: string): ListRule | null {
@@ -150,6 +181,12 @@ export function ruleFromAnswer(a: AskAnswer, request: string): ListRule | null {
     neverContacted: a.neverContacted || undefined,
     neverReplied: a.neverReplied || undefined,
     permission: a.permission === "any" ? undefined : a.permission,
+    // D101: a city or a lead source only when the request itself names it (M8 can't invent either).
+    city: a.city?.trim() && lower.includes(a.city.trim().toLowerCase()) ? a.city.trim() : undefined,
+    leadSource: leadSourceFrom(a.leadSource, lower),
+    workedLoan: a.kind === "agents" && (a.workedLoan || !!a.workedFrom || !!a.workedTo) ? true : undefined,
+    workedFrom: a.kind === "agents" ? a.workedFrom || undefined : undefined,
+    workedTo: a.kind === "agents" ? a.workedTo || undefined : undefined,
   };
   for (const k of Object.keys(r) as (keyof ListRule)[]) if (r[k] === undefined || (Array.isArray(r[k]) && !(r[k] as unknown[]).length)) delete r[k];
   // The rule as stored must pass the same schema a saved list does (an unknown state, a bad date: dropped).
@@ -182,7 +219,9 @@ export const askMessage = (request: string, nonce: string) => `${dataRule(nonce)
 
 export type AskResult =
   | { ok: true; rule: ListRule; by: "m8" | "words" }
-  | { ok: false; reason: "refused" | "empty" | "too_long" | "unread" };
+  | { ok: false; reason: "refused" | "empty" | "too_long" | "unread" }
+  /** D101: trigger leads, a bought list, contacting people without permission, or value for referrals. */
+  | { ok: false; reason: "policy"; code: ListPolicyCode };
 
 export async function askForList(user: Pick<User, "id"> | null, request: string, opts: { now?: Date; call?: AskCall | null; nonce?: string } = {}): Promise<AskResult> {
   const now = opts.now ?? new Date();
@@ -191,6 +230,9 @@ export async function askForList(user: Pick<User, "id"> | null, request: string,
   if (ask.length > MAX_ASK) return { ok: false, reason: "too_long" };
   // Fair lending first: no model call for a protected-trait request.
   if (listRefusal(ask)) return { ok: false, reason: "refused" };
+  // D101: and the lists the team won't build, also before any model call.
+  const policy = listPolicyRefusal(ask);
+  if (policy) return { ok: false, reason: "policy", code: policy };
   const call = opts.call !== undefined ? opts.call : await aiCall(user, "import", apiCall, now);
   if (call) {
     try {

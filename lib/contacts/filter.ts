@@ -27,6 +27,7 @@
 import { z } from "zod";
 import type { ConsentEntry } from "./store";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, RATE_TYPES, showRate, type LoanProgram, type LoanPurpose, type RateType } from "./loan";
+import { sourceLabel } from "@/lib/leads/source-key";
 
 export const PERMISSIONS = ["on_file", "your_word", "relationship", "do_not_contact", "on_hold"] as const;
 export type PermissionClass = (typeof PERMISSIONS)[number];
@@ -75,6 +76,22 @@ export type ListRule = {
   purpose?: LoanPurpose;
   /** Words in the lender's name. */
   lender?: string;
+  // ---- D101: where they live, where a lead came from, agents you've closed loans with ----
+  /** The city they live in (the whole name, any case: "Bothell"). */
+  city?: string;
+  /**
+   * A lead source key (lib/leads/source-key.ts `sourceKey`, "zillow"): the `lead:<key>` tag a delivered
+   * lead carries, or an import's Lead source or the record's source naming it. People only.
+   */
+  leadSource?: string;
+  /**
+   * Agents only: a real estate agent linked to one of your own clients' closed loans (the client's
+   * partner link, D10). From your own book only; never RETR or anyone's production numbers.
+   */
+  workedLoan?: boolean;
+  /** With workedLoan: that client's loan closed on or after / on or before (YYYY-MM-DD). */
+  workedFrom?: string;
+  workedTo?: string;
 };
 
 const IMP = /^imp_[A-Za-z0-9_-]{6,40}$/;
@@ -112,7 +129,18 @@ export const ListRuleSchema = z.object({
   armChangeWithinDays: z.number().int().min(1).max(3650).optional(),
   purpose: z.enum(LOAN_PURPOSES).optional(),
   lender: z.string().trim().max(60).optional(),
+  city: z.string().trim().min(1).max(60).optional(),
+  leadSource: z.string().regex(/^[a-z0-9][a-z0-9-]{0,29}$/).optional(),
+  workedLoan: z.boolean().optional(),
+  workedFrom: z.string().regex(ISO_DAY).optional(),
+  workedTo: z.string().regex(ISO_DAY).optional(),
 });
+
+/** D101: a city as a rule keeps letters, spaces and . ' - only ("St. Louis", "Coeur d'Alene"). */
+export const tidyCity = (s: string | undefined | null) => String(s ?? "").replace(/[^\p{L} .'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+const LEAD_KEY = /^[a-z0-9][a-z0-9-]{0,29}$/;
+/** D101: the words a lead-source rule looks for in a Lead source or source ("google-ads" → "google ads"). */
+export const sourceNeedle = (key: string) => sourceLabel(key).toLowerCase().replace(/-/g, " ").replace(/\s+/g, " ").trim();
 
 /** Drops empty parts and puts the rest in one order, so two rules can be compared. */
 export function cleanRule(r: ListRule): ListRule {
@@ -161,6 +189,18 @@ export function cleanRule(r: ListRule): ListRule {
   if (r.purpose && (LOAN_PURPOSES as readonly string[]).includes(r.purpose)) out.purpose = r.purpose;
   const lender = r.lender?.replace(/\s+/g, " ").trim().slice(0, 60);
   if (lender) out.lender = lender;
+  // D101: city for anyone; a lead source for people; a worked-loan link for agents only.
+  const city = tidyCity(r.city);
+  if (city) out.city = city;
+  if (out.kind !== "agent" && r.leadSource && LEAD_KEY.test(r.leadSource)) out.leadSource = r.leadSource;
+  if (out.kind === "agent") {
+    let wf = isDay(r.workedFrom) ? r.workedFrom : undefined;
+    let wt = isDay(r.workedTo) ? r.workedTo : undefined;
+    if (wf && wt && wf > wt) [wf, wt] = [wt, wf];
+    if (r.workedLoan || wf || wt) out.workedLoan = true;
+    if (wf) out.workedFrom = wf;
+    if (wt) out.workedTo = wt;
+  }
   return out;
 }
 
@@ -177,6 +217,8 @@ export const isEmptyRule = (r: ListRule) => Object.keys(cleanRule(r)).filter((k)
 /** Facts outside the contact's own record that a rule needs (consent log, messages). */
 export const needsConsents = (r: ListRule) => !!r.permission;
 export const needsTouches = (r: ListRule) => !!(r.contactedWithinDays || r.quietDays || r.neverContacted || r.neverReplied);
+/** D101: the closed dates of the loan officer's clients linked to this agent. */
+export const needsAgentLoans = (r: ListRule) => !!cleanRule(r).workedLoan;
 
 // ---- The page address ----
 
@@ -241,6 +283,14 @@ export function ruleFromParams(p: Params): ListRule {
   if ((LOAN_PURPOSES as readonly string[]).includes(pu)) r.purpose = pu as LoanPurpose;
   const lender = read(p, "lender").slice(0, 120);
   if (lender.trim()) r.lender = lender;
+  // D101
+  const city = read(p, "city").slice(0, 120);
+  if (city.trim()) r.city = city;
+  const src = read(p, "src").trim().toLowerCase();
+  if (src) r.leadSource = src;
+  if (read(p, "worked") === "1") r.workedLoan = true;
+  r.workedFrom = read(p, "wfrom") || undefined;
+  r.workedTo = read(p, "wto") || undefined;
   return cleanRule(r);
 }
 
@@ -274,6 +324,11 @@ export function ruleToParams(rule: ListRule): Record<string, string> {
   if (r.armChangeWithinDays) o.armdays = String(r.armChangeWithinDays);
   if (r.purpose) o.purpose = r.purpose;
   if (r.lender) o.lender = r.lender;
+  if (r.city) o.city = r.city;
+  if (r.leadSource) o.src = r.leadSource;
+  if (r.workedLoan) o.worked = "1";
+  if (r.workedFrom) o.wfrom = r.workedFrom;
+  if (r.workedTo) o.wto = r.workedTo;
   return o;
 }
 export const ruleQuery = (rule: ListRule) => new URLSearchParams(ruleToParams(rule)).toString();
@@ -310,6 +365,10 @@ export function describeRule(rule: ListRule, labels: {
     kindAgent: string; search: (q: string) => string; relationship: (l: string) => string; tag: (t: string) => string; state: (s: string) => string; permission: (l: string) => string;
     added: (d: number) => string; importOne: string; contactedWithin: (d: number) => string; quiet: (d: number) => string; never: string; noReply: string;
     loan?: LoanChipLabels;
+    /** D101 */
+    city?: (c: string) => string;
+    leadSource?: (label: string) => string;
+    worked?: (from: string | null, to: string | null) => string;
   };
 }): RuleChip[] {
   const r = cleanRule(rule);
@@ -340,6 +399,9 @@ export function describeRule(rule: ListRule, labels: {
     if (r.purpose) out.push({ key: "purpose", label: l.purpose(l.purposes[r.purpose]) });
     if (r.lender) out.push({ key: "lender", label: l.lender(r.lender) });
   }
+  if (r.city && c.city) out.push({ key: "city", label: c.city(r.city) });
+  if (r.leadSource && c.leadSource) out.push({ key: "src", label: c.leadSource(sourceLabel(r.leadSource)) });
+  if (r.workedLoan && c.worked) out.push({ key: "worked", label: c.worked(r.workedFrom ? spellDay(r.workedFrom) : null, r.workedTo ? spellDay(r.workedTo) : null) });
   return out;
 }
 
@@ -376,11 +438,13 @@ export function permissionClass(entries: ConsentEntry[], locked: boolean): Permi
 export type RuleContact = {
   ownerUserId: string; kind: "contact" | "agent"; relationship: string; state: string | null; tags: string[]; createdAt: string; locked: boolean; importId?: string | null; imports?: { id: string }[];
   firstName: string; lastName: string; email: string | null; phone: string | null; city: string | null; agent?: { brokerage: string | null } | null;
+  /** D101 */
+  leadSource?: string | null; source?: string | null;
   /** D80 */
   loan?: { closedOn: string | null; amount: number | null; noteRate: number | null; program?: string | null; rateType?: string | null; armFirstChange?: string | null; purpose?: string | null; lender?: string | null } | null;
 };
 /** The facts the memory store gathers when a rule needs them. */
-export type RuleFacts = { consents?: ConsentEntry[]; lastOut?: string | null; anyIn?: boolean };
+export type RuleFacts = { consents?: ConsentEntry[]; lastOut?: string | null; anyIn?: boolean; agentClosings?: string[] };
 /** Outbound touches that count as "contacted" (a refused or failed send doesn't). */
 export const NOT_CONTACT_STATUSES = ["failed", "blocked", "undelivered"] as const;
 
@@ -429,6 +493,13 @@ export function matches(c: RuleContact, rule: ListRule, facts: RuleFacts, now: D
   }
   if (r.purpose && loan?.purpose !== r.purpose) return false;
   if (r.lender && !(loan?.lender ?? "").toLowerCase().includes(r.lender.toLowerCase())) return false;
+  // D101
+  if (r.city && (c.city ?? "").trim().toLowerCase() !== r.city.toLowerCase()) return false;
+  if (r.leadSource) {
+    const n = sourceNeedle(r.leadSource);
+    if (!((c.tags ?? []).includes(`lead:${r.leadSource}`) || (c.leadSource ?? "").toLowerCase().includes(n) || (c.source ?? "").toLowerCase().includes(n))) return false;
+  }
+  if (r.workedLoan && !(facts.agentClosings ?? []).some((d) => !!d && (!r.workedFrom || d >= r.workedFrom) && (!r.workedTo || d <= r.workedTo))) return false;
   return true;
 }
 
@@ -490,6 +561,17 @@ export function ruleSql(rule: ListRule, now: Date, params: unknown[]): string[] 
   if (r.armChangeWithinDays) where.push(`${loanText("armFirstChange")} BETWEEN ${bind(now.toISOString().slice(0, 10))} AND ${bind(dayAhead(now, r.armChangeWithinDays))}`);
   if (r.purpose) where.push(`${loanText("purpose")} = ${bind(r.purpose)}`);
   if (r.lender) where.push(`lower(${loanText("lender")}) LIKE ${bind(`%${r.lender.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`)} ESCAPE '\\'`);
+  // D101: city, lead source, and agents linked to a client's closed loan in the same book.
+  if (r.city) where.push(`lower(trim(coalesce(body->>'city', ''))) = ${bind(r.city.toLowerCase())}`);
+  if (r.leadSource) {
+    const t = bind(`lead:${r.leadSource}`);
+    const n = bind(`%${sourceNeedle(r.leadSource).replace(/[\\%_]/g, "\\$&")}%`);
+    where.push(`(body->'tags' ? ${t} OR lower(coalesce(body->>'leadSource', '')) LIKE ${n} ESCAPE '\\' OR lower(coalesce(body->>'source', '')) LIKE ${n} ESCAPE '\\')`);
+  }
+  if (r.workedLoan) {
+    const range = [r.workedFrom ? ` AND cl.body->'loan'->>'closedOn' >= ${bind(r.workedFrom)}` : "", r.workedTo ? ` AND cl.body->'loan'->>'closedOn' <= ${bind(r.workedTo)}` : ""].join("");
+    where.push(`EXISTS (SELECT 1 FROM cc_contacts cl WHERE cl.owner_user_id = cc_contacts.owner_user_id AND cl.kind = 'contact' AND cl.body->'partnerUpdates'->>'agentContactId' = cc_contacts.id AND coalesce(cl.body->'loan'->>'closedOn', '') <> ''${range})`);
+  }
   return where;
 }
 

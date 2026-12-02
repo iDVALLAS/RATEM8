@@ -453,6 +453,22 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     `CONCIERGE_EVAL_TOKEN`, `NODE_USE_ENV_PROXY=1`; 60 bank questions must hit their place or not-sure).
     Every not-set/not-on status has its fix beside it: a link with the #anchor, an inline edit, or the owner's TechSteps (+ Copy the steps) and "Ask the
     owner to turn this on" (Report a problem prefilled, `openReport({kind, message})`); `app/mlo/status-fixes.test.ts` scans every page.
+    D101 Lists for your team (`/mlo/agents/setup#team-ask`, `app/mlo/agents/setup/TeamListAsk.tsx`, `lib/agents/lists.ts`, copy `lib/content/team-lists.ts`):
+    "Ask M8 for a list" above the CSV uploads, the same D80 `askForList` (refusals, the request alone in a nonce block + field list, strict tool
+    answer zod-checked, word matching without the AI); D80's `listRefusal` plus `listPolicyRefusal` (trigger/credit data, bought or scraped
+    lists, contacting without permission, value for referrals) before any model call, on Contacts too. `ListRule` gains `city`, `leadSource`
+    (a `sourceKey`: `lead:<key>` tag, Lead source or source) and, for agents, `workedLoan` + `workedFrom`/`workedTo` (a client in the same book
+    whose closed loan links them, D10 `partnerUpdates`); same matcher, bound SQL, chips. Chips edit as on Contacts (`Editor`, `without` exported
+    from AskList); live count, first five, "N of these can be texted today" (the gate on the first 50); Save as a list = a D78 list; "Give this
+    list to" by what's in it (`membersFor`: agents → Partner; people → Business Finder, Marketing; Pipeline when loans are in progress; Coach when a
+    practice call fits), bound `assignListAction`/`stopListAction`, owner/LO only (assistants ask and save in `assistsUserId`'s book), max 10, in
+    `TeamSettings.lists`. The sweep (`fromTeamLists` in `lib/agents/runner.ts`) reads each list live in the LO's own book: Partner the
+    `list-agent-check-in` playbook, Finder `check-in-email`/`list-lead-follow-up`, Pipeline loan-update tasks, Marketing one monthly plan,
+    Coach one weekly practice; 30 days quiet, 25 a list a run, someone already in the plan or waiting skipped (a list check-in replaces the
+    generic Partner touch-base); RETR-file agents or ones with production numbers never, unless your own loan links them; drafts unless approved,
+    the gate and daily cap as D54. Floating Concierge: `teamlist`/`makelist` intents (`LIST_ASK`, `TEAM_LIST_ASK`) hand the words over as `?ask=`
+    (agents or the team → Lists for your team; else Contacts' AskList, `prefill`); on `/mlo/agents/setup` (FloatPage `teamsetup`) every list ask
+    fills its box in place.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -561,7 +577,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1425 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1441 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

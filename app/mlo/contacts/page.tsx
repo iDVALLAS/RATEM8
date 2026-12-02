@@ -152,7 +152,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                 ))}
               </nav>
             ) : null}
-            <AskList key={`${ruleQs}|${asked ?? ""}`} rule={rule} asked={asked} />
+            <AskList key={`${ruleQs}|${asked ?? ""}`} rule={rule} asked={asked} prefill={(sp.ask ?? "").slice(0, 300)} />
             <form className="mlo-row-form" action="/mlo/contacts" method="get">
               {Object.entries(params).filter(([k]) => k !== "q").map(([k, val]) => <input key={k} type="hidden" name={k} value={val} />)}
               <input name="q" defaultValue={rule.q ?? ""} placeholder="Search name, phone, email, city, tag" className="mlo-input" aria-label="Search" style={{ flex: "1 1 240px" }} />

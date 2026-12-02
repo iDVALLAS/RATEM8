@@ -9,7 +9,8 @@ import { floatPageOf } from "./pages";
  */
 const LO = visibleGuide({ admin: false, signedIn: true });
 const OWNER = visibleGuide({ admin: true, signedIn: true });
-const noQuery = (href: string) => href.replace(/[?&]focus=[^&#]*/, "");
+/** The place without the parts that ride along: ?focus= (D100) and ?ask= (D101, the person's own words for the box). */
+const noQuery = (href: string) => href.replace(/[?&](focus|ask)=[^&#]*/g, "").replace(/^([^?#]*)&/, "$1?");
 
 export function bankRoute(q: string, admin = false, after?: string): string {
   const entries = admin ? OWNER : LO;

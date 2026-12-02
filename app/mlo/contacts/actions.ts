@@ -487,6 +487,12 @@ export async function freezeListAction(id: string): Promise<void> {
   redirect(listsPage(r.ok ? ruleQuery(r.list.rule) : "", r.ok ? { ok: true, lines: [contactListsCopy.frozen(r.list.name, r.count, r.skipped)] } : { ok: false, lines: [r.error] }));
 }
 
+/** The words for an ask that didn't become a rule (D80; D101 adds the lists the team won't build). */
+const askError = (r: Exclude<Awaited<ReturnType<typeof askForList>>, { ok: true }>) => {
+  const a = contactListsCopy.ask;
+  return r.reason === "policy" ? a.policy[r.code] : r.reason === "refused" ? a.refused : r.reason === "empty" ? a.empty : r.reason === "too_long" ? a.tooLong : a.unread;
+};
+
 /**
  * D80 "Ask M8 for a list". Only the request goes to M8 (never a contact);
  * the answer is a rule, shown as chips, run on the page in the viewer's own
@@ -495,10 +501,9 @@ export async function freezeListAction(id: string): Promise<void> {
 export async function askListAction(request: string): Promise<{ ok: true; query: string; by: "m8" | "words" } | { ok: false; error: string }> {
   const actor = await currentUser();
   if (!actor || actor.status !== "active") return { ok: false, error: "Sign in again." };
-  const a = contactListsCopy.ask;
   const r = await askForList(actor, String(request ?? "").slice(0, 2000));
-  await accountStore().audit({ at: new Date().toISOString(), actor: actor.email, action: "contacts.ask", detail: r.ok ? { by: r.by } : { refused: r.reason } }).catch(() => undefined);
-  if (!r.ok) return { ok: false, error: r.reason === "refused" ? a.refused : r.reason === "empty" ? a.empty : r.reason === "too_long" ? a.tooLong : a.unread };
+  await accountStore().audit({ at: new Date().toISOString(), actor: actor.email, action: "contacts.ask", detail: r.ok ? { by: r.by } : { refused: r.reason === "policy" ? `policy:${r.code}` : r.reason } }).catch(() => undefined);
+  if (!r.ok) return { ok: false, error: askError(r) };
   return { ok: true, query: ruleQuery(r.rule), by: r.by };
 }
 
@@ -506,9 +511,8 @@ export async function askListAction(request: string): Promise<{ ok: true; query:
 export async function askRuleAction(request: string): Promise<{ ok: true; rule: ListRule; by: "m8" | "words" } | { ok: false; error: string }> {
   const actor = await currentUser();
   if (!actor || actor.status !== "active") return { ok: false, error: "Sign in again." };
-  const a = contactListsCopy.ask;
   const r = await askForList(actor, String(request ?? "").slice(0, 2000));
-  if (!r.ok) return { ok: false, error: r.reason === "refused" ? a.refused : r.reason === "empty" ? a.empty : r.reason === "too_long" ? a.tooLong : a.unread };
+  if (!r.ok) return { ok: false, error: askError(r) };
   return { ok: true, rule: r.rule, by: r.by };
 }
 

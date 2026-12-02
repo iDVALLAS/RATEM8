@@ -5,6 +5,13 @@ import { currentUser } from "@/lib/accounts/auth";
 import { encodeFlash } from "@/lib/mlo/flash";
 import { runTeam, sendDueMoves } from "@/lib/agents/runner";
 import { approveGift, closeMove, importListings, importNewAgents, saveTeamSettings, sendDraft, setPlaybook } from "@/lib/agents/service";
+import { accountStore } from "@/lib/accounts/store";
+import { askForList } from "@/lib/contacts/ask";
+import { ListRuleSchema, cleanRule, type ListRule } from "@/lib/contacts/filter";
+import { listById, saveList } from "@/lib/contacts/lists";
+import { contactListsCopy } from "@/lib/content/contact-lists";
+import { teamListsCopy as TL } from "@/lib/content/team-lists";
+import { assignList, fitFor, isListAgent, previewRule, unassignList, type ListAgent, type Preview } from "@/lib/agents/lists";
 
 const go = (target: string, ok: boolean, lines: string[]): never => {
   const [path, hash] = target.split("#");
@@ -85,4 +92,60 @@ export async function newAgentsAction(fd: FormData): Promise<void> {
   if (!t) go("/mlo/agents/setup#lists", false, [t === "" ? "That file is over 4 MB." : "Pick a CSV file (save the spreadsheet as CSV)."]);
   const r = await importNewAgents(u, t!);
   go("/mlo/agents/setup#lists", r.ok, [r.ok ? `Added ${r.added} new agent${r.added === 1 ? "" : "s"}${r.skipped ? ` (${r.skipped} skipped: already in your book, or no email or phone)` : ""}. Your Partner will welcome them.` : r.error]);
+}
+
+// ---- D101: Lists for your team ----
+
+type AskOk = { ok: true; rule: ListRule; by: "m8" | "words"; preview: Preview };
+type Fail = { ok: false; error: string };
+
+/**
+ * D101 "Ask M8 for a list" on Set up your team: the D80 ask (refusals first, then the request alone in a nonce
+ * block with the field list, a zod-checked strict tool answer, else word matching), then the live count, the
+ * first few people and how many can be texted today, in the viewer's own book. Nothing is saved or sent.
+ */
+export async function teamAskAction(request: string): Promise<AskOk | Fail> {
+  const actor = await currentUser();
+  if (!actor || actor.status !== "active") return { ok: false, error: TL.errors.signIn };
+  const a = contactListsCopy.ask;
+  const r = await askForList(actor, String(request ?? "").slice(0, 2000));
+  await accountStore().audit({ at: new Date().toISOString(), actor: actor.email, action: "team.list.ask", detail: r.ok ? { by: r.by } : { refused: r.reason === "policy" ? `policy:${r.code}` : r.reason } }).catch(() => undefined);
+  if (!r.ok) return { ok: false, error: r.reason === "policy" ? a.policy[r.code] : r.reason === "refused" ? a.refused : r.reason === "empty" ? a.empty : r.reason === "too_long" ? a.tooLong : a.unread };
+  return { ok: true, rule: r.rule, by: r.by, preview: await previewRule(actor, r.rule) };
+}
+
+/** D101: a changed chip: the same count and preview for the edited rule (checked again here). */
+export async function teamPreviewAction(raw: unknown): Promise<{ ok: true; rule: ListRule; preview: Preview } | Fail> {
+  const actor = await currentUser();
+  if (!actor || actor.status !== "active") return { ok: false, error: TL.errors.signIn };
+  const p = ListRuleSchema.safeParse(raw);
+  if (!p.success) return { ok: false, error: TL.errors.failed };
+  const rule = cleanRule(p.data);
+  return { ok: true, rule, preview: await previewRule(actor, rule) };
+}
+
+/** D101 "Save as a list": a D78 saved list (it's on Contacts too), and who may take it by what's in it. */
+export async function teamSaveListAction(name: string, raw: unknown): Promise<{ ok: true; id: string; name: string; members: ListAgent[]; canGive: boolean } | Fail> {
+  const actor = await currentUser();
+  if (!actor || actor.status !== "active") return { ok: false, error: TL.errors.signIn };
+  const r = await saveList(actor, String(name ?? ""), raw);
+  if (!r.ok) return { ok: false, error: r.error };
+  const fit = await fitFor(actor, r.list);
+  await accountStore().audit({ at: new Date().toISOString(), actor: actor.email, action: "team.list.save", detail: { list: r.list.id } }).catch(() => undefined);
+  return { ok: true, id: r.list.id, name: r.list.name, members: fit.members, canGive: actor.role !== "assistant" };
+}
+
+/** D101 "Give it to …" (bound: the list and the member ride in the action, never in a form value). */
+export async function assignListAction(listId: string, agent: string): Promise<void> {
+  const u = await me();
+  const r = await assignList(u, String(listId), String(agent));
+  const name = isListAgent(agent) ? TL.member[agent] : "";
+  const list = r.ok ? ((await listById(u, String(listId)))?.name ?? "") : "";
+  go("/mlo/agents/setup#team-lists", r.ok, [r.ok ? TL.given(list, name) : r.error]);
+}
+
+/** D101 "Stop" (bound). */
+export async function stopListAction(listId: string): Promise<void> {
+  const r = await unassignList(await me(), String(listId));
+  go("/mlo/agents/setup#team-lists", r.ok, [r.ok ? TL.stopped : r.error]);
 }

@@ -9252,3 +9252,130 @@ Next up
   - The real-AI Concierge check. Setting `CONCIERGE_EVAL_TOKEN` on previews through the Vercel API was refused (403: the connected account may not create project variables), and no Vercel CLI is available here.
   - Next step: the owner adds the variable in the Vercel dashboard (Preview only), and this session receives the same value through the secure credential form for the preview branch host. Then the check runs before each promote.
 - **Live on loanm8.com:** saved booking/application links show on the public site only while `MLO_ROUTING=true` in production.
+
+## D101 — Ask M8 for a list in Set up your team, and give it to a team member (2026-12-02)
+
+Owner, on /mlo/agents/setup › Lists for your team (two CSV uploads and the RETR note): "When I'm in the agent setup, I
+should definitely be able to have the concierge AI make any list for me from my contacts."
+
+Files
+- New: lib/agents/lists.ts (makeupOf, membersFor, coachScenarioFor, previewRule, fitFor, assignList, unassignList,
+  teamListRows, retrAgent, openLoansFor), app/mlo/agents/setup/TeamListAsk.tsx, lib/content/team-lists.ts,
+  lib/agents/team-lists.test.ts.
+- Changed: lib/contacts/filter.ts (ListRule city, leadSource, workedLoan/workedFrom/workedTo: schema, cleanRule, address
+  keys city/src/worked/wfrom/wto, chips, matches, ruleSql; needsAgentLoans), lib/contacts/store.ts (memory facts:
+  agentClosings), lib/contacts/ask.ts (tool and zod fields, field guide, M8 can't invent a city or a lead source, the
+  policy refusal), lib/contacts/ask-words.ts (listPolicyRefusal; city, lead source and worked-with readings),
+  app/mlo/contacts/AskList.tsx (exports Editor, GROUP_OF, groupsFor, chipLabels; city, lead source and worked-with chips;
+  prefill from ?ask=), app/mlo/contacts/{page,actions}.tsx (prefill; askError), app/mlo/agents/{actions.ts,agents.css},
+  app/mlo/agents/setup/page.tsx, lib/agents/{store,runner,playbooks}.ts, lib/concierge/float/{guide,pages,question-bank,
+  question-bank.test}.ts, lib/content/{contact-lists,concierge-float,activity}.ts, CLAUDE.md.
+
+What changed
+1. Ask M8 for a list, in Lists for your team (#team-ask, above the CSV uploads, which now sit under "Or add a list from a
+   file"). The AI disclosure, the box ("Tell M8 who should be on the list"), and three suggested asks as buttons: "Agents I
+   closed a loan with in 2024", "Past clients with an ARM changing in the next 12 months", "Leads from Zillow who never
+   replied". It is D80's askForList, not a second one: refusals first, then the request alone in a nonce block with the
+   field list, a strict tool answer checked with zod and ListRuleSchema, else simple word matching. The rule shows as the
+   same chips as Contacts (tap to change with the same editor, × to drop, + Add a rule), then the live count, the first five
+   people (links to their pages) and "N of these can be texted today" (the gate, gateFor text/marketing, on the first 50,
+   ten at a time; quiet hours count as today). Nothing is saved or sent until Save.
+2. New rule fields (one ListRule, so Contacts, saved lists, campaigns and the call session get them too): city (whole name,
+   any case), leadSource (a sourceKey: the delivered lead's `lead:<key>` tag, or the Lead source or source naming it) and,
+   for agents, workedLoan with an optional closed-date range: an agent linked (D10 partnerUpdates) to a client in the same
+   book whose loan has a closed date in the range. Memory and Neon read them the same way (an EXISTS on cc_contacts in the
+   same owner, every value bound). Old lists load unchanged.
+3. Refusals before any model call, on Contacts' Ask too: D80's protected traits (listRefusal), plus listPolicyRefusal:
+   trigger leads or credit-inquiry data, bought or scraped lists, a list made to contact people without permission, and
+   anything of value for referrals (the Concierge's LEAD_ADVICE rules, less the rate rule: a list by a client's own closed
+   rate is fine). Each has its own plain sentence. "Past clients with no permission yet", "leads I bought from Zillow" (a
+   lead vendor) and "past clients who bought a home in 2020" are lists, not refusals; the gate decides at send time.
+4. Save as a list makes a D78 saved list (it's a tab on Contacts too). Then "Give this list to", chosen by what's in it
+   (read on the server from up to 500 people and the book's open loans): agents → Partner only; people → Business Finder
+   and Marketing; Pipeline when someone has a loan in progress (first when at least half do); the Coach only when a practice
+   call fits (leads: the new-lead call; past clients: the past-client call; agent lists: none). Each choice says what that
+   member does with it. Bound actions only (assignListAction.bind(null, listId, agent), stopListAction.bind(null, listId));
+   the member is checked against the list's contents again on the server. At most 10 lists, stored in
+   TeamSettings.lists. "Lists your team is working" shows each with its live count, See them on Contacts, Stop and Change
+   (the other fitting members); "Your other saved lists" offers each of the loan officer's saved lists to its members.
+5. The sweep (runner.ts fromTeamLists) reads each given list live, in the loan officer's own book (up to 300 people, 25
+   moves per list per run, never-touched first): Partner → the new list-agent-check-in email playbook for agents not in
+   touch for 30 days; Business Finder → check-in-email for past clients and sphere, the new list-lead-follow-up email for
+   leads; Pipeline → a loan-update task on the open loan; Marketing → one plan a month for the whole list (a campaign or
+   cards; nothing spent or sent); Coach → one practice call a week. Drafts until the playbook is approved; an approved one is
+   a send that goes out with sendDueMoves (Compliance's RESPA and message checks, the gate, quiet hours, the daily cap).
+   Someone already in today's plan or with a move waiting isn't added again from a list; a list's check-in replaces the
+   Partner's generic "Touch base" task for the same agent; a gift or lunch idea doesn't hold a check-in back. Keys are
+   list:<list>:<member>:<contact>, so changing the member starts fresh.
+6. RETR: agents are matched only from the loan officer's own contacts and loan links. An agent whose record came from a
+   RETR-looking file (isRetrFile on its source) or holds production numbers is never worked from a list unless one of the
+   loan officer's own clients' loans links them; production numbers are never read. Agent lists never go to the AI (only the
+   words of the ask ever do).
+7. Assistants ask, preview and save lists in their loan officer's book (assistsUserId), but can't give lists to the team
+   (D54 gives them no team of their own); the page says so. Nobody can give another person's list.
+8. Floating Concierge: two intents (teamlist, makelist) read list-making asks ("make me a list of…", "build a list of…",
+   "a list of past clients…"; never an upload, the do-not-call list or a hot sheet). Asks about agents or the team go to
+   Lists for your team (Partner for agents, Business Finder for people); others to Contacts' Ask M8 for a list. The words
+   ride along as ?ask= and land in the box, never asked by themselves. On /mlo/agents/setup (new float page "teamsetup",
+   whose top job is "Make a list for your team") every list ask fills that page's box in place. 17 phrasings added to the
+   question bank (15 plain, 2 typos; "make a list of my contacts by tag" now lands on the Ask box).
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1441 vitest tests (+16 over D100's 1425), build,
+  check:bundle all pass.
+- New tests (lib/agents/team-lists.test.ts): the owner's four examples by words; the rules find the right people (and an
+  agent linked only by another book's client never counts); address round trip, bound SQL values; M8 gets the request and
+  field list only and can't invent a city or a lead source; protected and policy refusals with zero model calls; assignment
+  by list type; the preview's count, first few and textable number; Partner drafts for exactly the listed agents, nothing
+  sent, the loan officer's own Send through the senders, a new agent who fits picked up next sweep; an approved playbook
+  sends within the daily cap; RETR agents and another book's agents never worked; Finder, Pipeline, Marketing and Coach
+  each their own way; Stop; assistants scoped; a list check-in replaces the generic touch-base and isn't held back by a
+  gift idea; float routing from any page and in place on Set up your team; the bank has 10+ list phrasings.
+
+QA (local `npm start` on 3100 with CC_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false; QA_CHROME=/opt/pw-browsers/chromium; memory stores)
+- QA_PAR=2 node scripts/qa/text-fit.mjs, fresh server: 151 pages + opened states, 3136 views at 360/390/768/1024/1280 in
+  Night and Paper: FINDINGS none (the coming-soon page needs a SITE_LOCK server on 3101; not run).
+- node scripts/qa/buttons.mjs: 544 page views (76 pages × 390/1280 × Night/Paper): PROBLEMS none.
+- node scripts/qa/hydration.mjs with QA_LOADS=120: 120 slow-stream + 120 busy-server loads: React #418 0.
+- Walk-through (Playwright scratch script, fresh server on the final build): imported four clients (D74 steps), added
+  three agents with the new-agents CSV, linked Ann (closed Mar 2024), Bo (Aug 2024) and Cy (May 2021) to their agents on
+  the contact pages, turned the team on (new-agent welcome off: these agents already work with him). "Agents I closed a
+  loan with in 2024" → chips Agents · "Closed a loan with you Jan 1, 2024 to Dec 31, 2024", 2 people (Ben, Ava), "0 of
+  these can be texted today"; changed the chip's From to 2021 → 3 people; saved "Agents I closed with since 2021"; Give
+  this list to showed Partner only; gave it; Lists your team is working: Partner, 3 people right now. Run now on AI
+  assistants: three Partner drafts "Check in with Ava Stone / Ben Cole / Cal Diaz" (Needs your OK), "0 sent this week".
+  The floating Concierge on Home: "make me a list of agents I closed with" → Handed to your Partner, "Open Lists for your
+  team" → the box filled. On a phone (the raised Concierge tab) on Set up your team: "build a list of past clients with
+  ARMs" → the box filled in place, Ask M8 read Relationship: Past client · ARM loans; "trigger leads from last week" was
+  refused with its sentence; from Contacts the same ask landed in Contacts' box. No page errors.
+- Screenshots: /tmp/claude-0/-home-user/b68cecef-0a78-5e4b-b60b-61f6f6025b5e/scratchpad/d101/ (the box, the chips with
+  count and preview, Give this list to, the assigned list: 390 and 1280 in Night and Paper; the Concierge routing the
+  ask at 390 and 1280 in Night and Paper; the box after the hand-off; the drafts on AI assistants).
+
+Known issues
+- Not run against a real Neon database: the new ruleSql clauses (city, lead source, the worked-loan EXISTS) are checked
+  for bound values, and the memory matcher is tested, but no query ran on Postgres.
+- The AI path was tested with stand-in answers only (no key here); the real model's reading of the new fields is unverified.
+- "Agents I closed a loan with" needs the client's agent link (D10, recorded on the contact page or by the loan sync);
+  agents with no link to a client aren't found by it.
+- City matching is the whole city name as stored ("Bothell"); a misspelled city on file isn't found.
+- The no-AI reading takes a city only when it's capitalized after "in", "from" or "near".
+- Drafts land on AI assistants (the team's page, "Today's top three" / "Waiting for you"), as every D54 team move does, not
+  on the Concierge desk's drafts list.
+- The textable count checks the first 50 people; a bigger list says "of the first 50".
+
+Decisions (the owner can change these)
+- Agent lists go to the Partner only; Business Finder and Marketing take people; Pipeline only when someone has a loan in
+  progress; the Coach only when a practice call fits (none for agent lists).
+- Marketing works a list as one monthly plan for the whole list (campaign or cards), not one message per person.
+- A list's check-in waits 30 days since anything went out to that person; 25 moves per list per run; 10 lists at most.
+- Two new playbooks (agent check-in, lead follow-up) start unapproved, like every playbook: drafts until approved.
+- A list's check-in replaces the Partner's generic touch-base for the same agent; gifts and lunches don't hold it back.
+- Assistants can't give lists to the team. Built-in lists (Past clients, Agents) can't be given; save your own.
+- From the floating Concierge, agent and team lists open Lists for your team; other lists open Contacts' Ask box.
+- RETR-looking agents are left out unless your own loan links them.
+
+Next up
+- The owner's review of the new fields and the two playbooks' wording; a run on a Neon preview; the real-AI check of the ask
+  with the new fields.

@@ -8,7 +8,10 @@ import { goalPlan, playbookStatus } from "@/lib/agents/service";
 import { AGENTS } from "@/lib/agents/team";
 import { GIFT_RULES } from "@/lib/agents/runner";
 import { FlashBox } from "../../MloChrome";
-import { listingsAction, newAgentsAction, playbookAction, settingsAction } from "../actions";
+import { assignListAction, listingsAction, newAgentsAction, playbookAction, settingsAction, stopListAction } from "../actions";
+import { teamListRows } from "@/lib/agents/lists";
+import { teamListsCopy as TL } from "@/lib/content/team-lists";
+import TeamListAsk from "./TeamListAsk";
 import "../../mlo.css";
 import "../agents.css";
 
@@ -26,8 +29,8 @@ const SOURCE_LABELS: Record<Source, string> = {
 };
 
 /** /mlo/agents/setup — turn the team on, choose where it looks, goals, gifts, playbooks and lists (D54). */
-export default async function TeamSetup({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
-  const { f } = await searchParams;
+export default async function TeamSetup({ searchParams }: { searchParams: Promise<{ f?: string; ask?: string }> }) {
+  const { f, ask } = await searchParams;
   const v = await requireViewer();
   const me = v.user;
   if (!me) {
@@ -41,6 +44,9 @@ export default async function TeamSetup({ searchParams }: { searchParams: Promis
   const pbs = playbookStatus(s);
   const g = s.goals;
   const plan = goalPlan(g);
+  // D101: lists given to the team, and the loan officer's other saved lists.
+  const rows = await teamListRows(me).catch(() => ({ given: [], others: [] }));
+  const canGive = me.role !== "assistant";
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -140,6 +146,65 @@ export default async function TeamSetup({ searchParams }: { searchParams: Promis
 
         <section className="mlo-section" id="lists" aria-labelledby="lists-h">
           <h2 id="lists-h" className="text-xl">Lists for your team</h2>
+          <p className="mlo-note">{TL.intro}</p>
+          <TeamListAsk key={ask ?? ""} prefill={(ask ?? "").slice(0, 300)} />
+
+          <div id="team-lists" className="ag-given">
+            <h3 className="ag-sub">{TL.givenHead}</h3>
+            {rows.given.length ? (
+              <ul className="ag-given__list">
+                {rows.given.map((r) => (
+                  <li key={r.listId} className="ag-given__row" data-agent={r.agent}>
+                    <div className="ag-given__head">
+                      <strong>{r.name}</strong>
+                      <span className={`ag-badge ag-badge--${r.agent}`}>{TL.member[r.agent]}</span>
+                    </div>
+                    <p className="mlo-note ag-given__note">{r.gone ? TL.goneNote : `${TL.givenRow(r.total)} · ${TL.does[r.agent]}`}</p>
+                    {canGive ? (
+                      <div className="mlo-actions">
+                        {!r.gone ? <Link href={`/mlo/contacts${r.query ? `?${r.query}` : ""}`} className="mlo-btn mlo-btn--ghost">{TL.view}</Link> : null}
+                        <form action={stopListAction.bind(null, r.listId)}><button type="submit" className="mlo-btn mlo-btn--ghost">{TL.stop}</button></form>
+                        {r.members.filter((m) => m !== r.agent).length ? (
+                          <details className="ag-given__change">
+                            <summary className="mlo-btn mlo-btn--ghost">{TL.change}</summary>
+                            <div className="mlo-actions">
+                              {r.members.filter((m) => m !== r.agent).map((m) => (
+                                <form key={m} action={assignListAction.bind(null, r.listId, m)}><button type="submit" className="mlo-btn">{TL.changeTo(TL.member[m])}</button></form>
+                              ))}
+                            </div>
+                          </details>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mlo-note">{TL.givenNone}</p>
+            )}
+            {rows.others.length ? (
+              <>
+                <h3 className="ag-sub">{TL.othersHead}</h3>
+                <p className="mlo-note">{canGive ? TL.othersNote : TL.assistant}</p>
+                <ul className="ag-given__list">
+                  {rows.others.map((r) => (
+                    <li key={r.listId} className="ag-given__row">
+                      <div className="ag-given__head"><strong>{r.name}</strong><span className="mlo-note">{TL.givenRow(r.total)}</span></div>
+                      {canGive && r.members.length ? (
+                        <div className="mlo-actions">
+                          {r.members.map((m, i) => (
+                            <form key={m} action={assignListAction.bind(null, r.listId, m)}><button type="submit" className={`mlo-btn${i ? " mlo-btn--ghost" : ""}`}>{TL.give(TL.member[m])}</button></form>
+                          ))}
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+
+          <h3 className="ag-sub">Or add a list from a file</h3>
           <form action={listingsAction} className="mlo-grid" style={{ marginTop: 8 }}>
             <label className="mlo-field">
               <span>Canceled or expired listings (CSV): an MLS hot sheet or a vendor export with the address and the listing agent&apos;s name, email and phone</span>

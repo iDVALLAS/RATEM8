@@ -33,6 +33,10 @@ import { fillPlaybook, playbookById, playbookVersion, type Playbook } from "./pl
 import { teamStore, type Move, type MoveKind, type Source, type TeamSettings } from "./store";
 import type { AgentKey } from "./team";
 import { loaTasks } from "@/lib/loa/service";
+import { listStore, peopleIn } from "@/lib/contacts/lists";
+import { teamListsCopy as TL } from "@/lib/content/team-lists";
+import { scenarioById } from "./practice";
+import { coachScenarioFor, LIST_MOVES_PER_RUN, LIST_WORK_CAP, makeupOf, MAX_TEAM_LISTS, openLoansFor, retrAgent, type ListAgent } from "./lists";
 
 const DAY = 86_400_000;
 
@@ -153,6 +157,68 @@ function fromPartners(ctx: Ctx, listings: { agentContactId: string | null; addre
   return out;
 }
 
+/** D101: how long since anything went out to someone, before a list's check-in (days). */
+export const LIST_QUIET_DAYS = 30;
+const isoWeek = (d: Date) => {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y = t.getUTCFullYear();
+  return `${y}-W${String(Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / DAY + 1) / 7)).padStart(2, "0")}`;
+};
+
+/**
+ * D101: the saved lists the loan officer gave a team member, each read again now (live) in their own book.
+ * Partner: an agent check-in; Business Finder: a check-in or a lead follow-up; Pipeline: a loan-update task;
+ * Marketing: one plan a month for the whole list; Coach: one practice call a week. Drafts unless the playbook is
+ * approved; Compliance and the gate check every send. People someone already reached in 30 days wait.
+ */
+async function fromTeamLists(ctx: Ctx, busy: ReadonlySet<string>): Promise<Proposal[]> {
+  const given = (ctx.settings.lists ?? []).slice(0, MAX_TEAM_LISTS);
+  if (!given.length) return [];
+  const out: Proposal[] = [];
+  const taken = new Set(busy);
+  const loans = await openLoansFor(ctx.user.id);
+  const linked = new Set([...ctx.contacts.values()].map((c) => c.partnerUpdates?.agentContactId).filter(Boolean) as string[]);
+  const daysSince = (id: string) => {
+    const t = ctx.lastTouch.get(id);
+    return t ? Math.floor((ctx.now.getTime() - Date.parse(t)) / DAY) : null;
+  };
+  for (const g of given) {
+    const l = await listStore().get(g.listId).catch(() => null);
+    if (!l || l.userId !== ctx.user.id) continue;
+    const people = (await peopleIn(ctx.user, l.rule, LIST_WORK_CAP, ctx.now, { book: ctx.user.id }).catch(() => [] as Contact[])).filter((c) => c.ownerUserId === ctx.user.id && !c.locked);
+    const agent: ListAgent = g.agent;
+    if (agent === "marketing") {
+      const clients = people.filter((c) => c.kind === "contact");
+      if (clients.length) out.push(task("marketing", `list-mkt:${l.id}:${iso(ctx.now).slice(0, 7)}`, TL.title.marketing(l.name), TL.why.marketing(l.name, clients.length), 38, { kind: "plan", href: "/mlo/campaigns", cooldownDays: 28 }));
+      continue;
+    }
+    if (agent === "coach") {
+      const sc = scenarioById(coachScenarioFor(makeupOf(people, new Set(loans.keys()))) ?? "");
+      if (sc) out.push(task("coach", `list-coach:${l.id}:${isoWeek(ctx.now)}`, TL.title.coach(l.name), TL.why.coach(l.name, sc.title, sc.practice.tryTo), 36, { kind: "plan", href: `/mlo/agents?practice=${sc.id}#practice`, cooldownDays: 6 }));
+      continue;
+    }
+    // One person at a time: never in touch first, then the longest quiet.
+    const due = people
+      .filter((c) => !taken.has(c.id))
+      .filter((c) => (agent === "partner" ? c.kind === "agent" && (!retrAgent(c) || linked.has(c.id)) : c.kind === "contact"))
+      .filter((c) => (agent === "pipeline" ? loans.has(c.id) : (daysSince(c.id) ?? Infinity) >= LIST_QUIET_DAYS))
+      .sort((a, b) => (daysSince(b.id) ?? Infinity) - (daysSince(a.id) ?? Infinity))
+      .slice(0, LIST_MOVES_PER_RUN);
+    for (const c of due) {
+      taken.add(c.id);
+      const n = nameOf(c);
+      const key = `list:${l.id}:${agent}:${c.id}`;
+      if (agent === "pipeline") out.push(task("pipeline", key, TL.title.pipeline(n), TL.why.pipeline(l.name), 50, { contactId: c.id, loanId: loans.get(c.id) ?? null, cooldownDays: 7 }));
+      else if (agent === "partner") out.push(fromPlaybook(ctx, "partner", "list-agent-check-in", c, { key, title: TL.title.partner(n), why: TL.why.partner(l.name), score: 46, cooldownDays: LIST_QUIET_DAYS }));
+      else if (c.relationship === "lead") out.push(fromPlaybook(ctx, "finder", "list-lead-follow-up", c, { key, title: TL.title.lead(n), why: TL.why.lead(l.name), score: 44, cooldownDays: 60 }));
+      else out.push(fromPlaybook(ctx, "finder", "check-in-email", c, { key, title: TL.title.finder(n), why: TL.why.finder(l.name), score: 43, cooldownDays: 60 }));
+    }
+  }
+  return out;
+}
+
 export const GIFT_RULES = {
   closing: "Your gift to your client. The agent may hand it over, but it can't replace or pay for the agent's own closing gift (that would cover their expense). Follow your sponsor's closing-gift policy.",
   holiday: "A thank-you, never payment for referrals: not tied to past or future business, and offered the same way to the agents you work with. Keep it modest and within any limit your sponsor sets.",
@@ -214,7 +280,19 @@ export async function proposeAll(user: User, settings: TeamSettings, now: Date):
   // D62: the LOA's file work across open loans (deadlines, drafts to send, conditions for you).
   // D70: a prepared message waiting for Approve is a "draft" move that opens the LOA's approval queue.
   const loa = (await loaTasks(user, now).catch(() => [])).slice(0, 12).map((t) => task("loa", `loa:${t.loanId}:${t.title}`, `${t.borrower}: ${t.title}`, t.why, t.urgent ? 70 : 40, { loanId: t.loanId, href: t.href, cooldownDays: 1, ...(t.kind === "draft" ? { kind: "draft" as const } : {}) }));
-  return [...loa, ...fromCards(ctx, cards), ...fromPartners(ctx, listings), ...relocationPlan(ctx), ...(await giftIdeas(ctx)), ...marketing, ...business];
+  const base = [...loa, ...fromCards(ctx, cards), ...fromPartners(ctx, listings), ...relocationPlan(ctx), ...(await giftIdeas(ctx)), ...marketing, ...business];
+  // D101: lists given to the team, after everything else: someone already in today's plan, or with a move still
+  // waiting for the loan officer, isn't added again from a list.
+  // The Partner's general "Touch base" task gives way to a list's check-in for the same agent (the list is the loan
+  // officer's own ask, and it carries a message).
+  const generic = (p: Proposal) => p.agent === "partner" && p.key.startsWith("partner:");
+  const waiting = await teamStore().moves(user.id, { status: "open", limit: 500 }).catch(() => [] as Move[]);
+  // A gift or lunch idea (a spend that waits for a yes) is not a message, so it doesn't hold a check-in back.
+  const reaches = (k: { kind: string }) => k.kind !== "spend";
+  const busy = new Set([...base.filter((p) => !generic(p) && reaches(p)).map((p) => p.contactId), ...waiting.filter(reaches).map((m) => m.contactId)].filter(Boolean) as string[]);
+  const fromLists = await fromTeamLists(ctx, busy);
+  const covered = new Set(fromLists.map((p) => p.contactId).filter(Boolean) as string[]);
+  return [...base.filter((p) => !(generic(p) && p.contactId && covered.has(p.contactId))), ...fromLists];
 }
 
 export type RunResult = { proposed: number; added: number; held: number; sent: number; waiting: number };

@@ -1,18 +1,25 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { cleanRule, describeRule, ruleQuery, type ListRule, type RuleChip } from "@/lib/contacts/filter";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, RATE_TYPES, type LoanProgram, type LoanPurpose, type RateType } from "@/lib/contacts/loan";
 import { RELATIONSHIP_LABELS } from "@/lib/contacts/mapping";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import { US_STATES } from "@/lib/us-states";
+import { KNOWN_SOURCES, SPHERE_KEY, sourceKey, VENDOR_FILE_KEY } from "@/lib/leads/source-key";
 import { askListAction } from "./actions";
 
 const a = lc.ask;
-type Group = "rate" | "closed" | "amount" | "program" | "rateType" | "arm" | "purpose" | "lender" | "hasClosed" | "relationship" | "state" | "tag";
+export type Group = "rate" | "closed" | "amount" | "program" | "rateType" | "arm" | "purpose" | "lender" | "hasClosed" | "relationship" | "state" | "tag" | "city" | "source" | "worked";
 /** Which editor a chip opens (others can only be removed; the Filters fold changes them). */
-const GROUP_OF: Record<string, Group> = { "rmin,rmax": "rate", "cfrom,cto": "closed", "amin,amax": "amount", prog: "program", rtype: "rateType", armdays: "arm", purpose: "purpose", lender: "lender", closed: "hasClosed", rel: "relationship", state: "state", tag: "tag" };
+export const GROUP_OF: Record<string, Group> = { "rmin,rmax": "rate", "cfrom,cto": "closed", "amin,amax": "amount", prog: "program", rtype: "rateType", armdays: "arm", purpose: "purpose", lender: "lender", closed: "hasClosed", rel: "relationship", state: "state", tag: "tag", city: "city", src: "source", worked: "worked" };
+/** The rules "+ Add a rule" offers for people and for agents. */
+export const groupsFor = (kind: "contact" | "agent"): Group[] => (kind === "agent" ? ["worked", "state", "city", "tag"] : ["relationship", ...LOAN_GROUPS, "source", "state", "city", "tag"]);
+/** D101: the lead sources a chip can pick (the named vendors and your web form). */
+const SOURCE_PICKS = KNOWN_SOURCES.filter((x) => x.key !== SPHERE_KEY && x.key !== VENDOR_FILE_KEY);
+/** The chips' words, for every rule (D80 loan chips, D101 city, lead source, worked with). */
+export const chipLabels = { relationship: RELATIONSHIP_LABELS, permission: lc.permissionLabels, chip: lc.chip };
 const LOAN_GROUPS: Group[] = ["rate", "closed", "program", "rateType", "arm", "purpose", "lender", "amount", "hasClosed"];
 const ARM_DAYS = [90, 180, 365, 730];
 
@@ -43,6 +50,9 @@ export function without(rule: ListRule, key: string, label: string): ListRule {
       case "armdays": delete r.armChangeWithinDays; break;
       case "purpose": delete r.purpose; break;
       case "lender": delete r.lender; break;
+      case "city": delete r.city; break;
+      case "src": delete r.leadSource; break;
+      case "worked": delete r.workedLoan; delete r.workedFrom; delete r.workedTo; break;
     }
   }
   return cleanRule(r);
@@ -56,15 +66,22 @@ export function without(rule: ListRule, key: string, label: string): ListRule {
  * "+ Add a rule" for another. Every change is a new address, so the filter
  * always runs on the server, in the viewer's own book.
  */
-export default function AskList({ rule, asked }: { rule: ListRule; asked: "m8" | "words" | null }) {
+export default function AskList({ rule, asked, prefill = "" }: { rule: ListRule; asked: "m8" | "words" | null; prefill?: string }) {
   const router = useRouter();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(prefill);
+  const input = useRef<HTMLInputElement>(null);
+  // D101: the floating Concierge hands an ask over in the address (?ask=…): it lands in the box, never asked by itself.
+  useEffect(() => {
+    if (!prefill) return;
+    setText(prefill);
+    input.current?.focus();
+  }, [prefill]);
   const [error, setError] = useState<string | null>(null);
   const [edit, setEdit] = useState<Group | null>(null);
   const [adding, setAdding] = useState(false);
   const [pending, start] = useTransition();
   const kind = rule.kind ?? "contact";
-  const chips = describeRule(rule, { relationship: RELATIONSHIP_LABELS, permission: lc.permissionLabels, chip: lc.chip });
+  const chips = describeRule(rule, chipLabels);
 
   const go = (r: ListRule, by: "m8" | "words" | null = asked) => {
     const q = ruleQuery(cleanRule(r));
@@ -89,13 +106,13 @@ export default function AskList({ rule, asked }: { rule: ListRule; asked: "m8" |
     });
   };
 
-  const groups = (kind === "agent" ? (["state", "tag"] as Group[]) : (["relationship", ...LOAN_GROUPS, "state", "tag"] as Group[]));
+  const groups = groupsFor(kind);
   return (
     <section className="cc-ask" id="ask-list" aria-labelledby="cc-ask-title" data-cc-help="contacts.ask">
       <form className="cc-ask__form" onSubmit={ask}>
         <label id="cc-ask-title" htmlFor="cc-ask-input" className="cc-ask__title">{a.title}</label>
         <div className="mlo-row-form cc-ask__row">
-          <input id="cc-ask-input" className="mlo-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={a.placeholder} maxLength={300} autoComplete="off" aria-describedby="cc-ask-try" disabled={pending} />
+          <input id="cc-ask-input" ref={input} className="mlo-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={a.placeholder} maxLength={300} autoComplete="off" aria-describedby="cc-ask-try" disabled={pending} />
           <button type="submit" className="mlo-btn" disabled={pending}>{pending ? a.working : a.go}</button>
         </div>
       </form>
@@ -139,10 +156,10 @@ export default function AskList({ rule, asked }: { rule: ListRule; asked: "m8" |
   );
 }
 
-/** One rule's editor: the values, then Show them. */
-function Editor({ group, rule, onApply, onCancel }: { group: Group; rule: ListRule; onApply: (r: ListRule) => void; onCancel: () => void }) {
-  const [lo, setLo] = useState(() => (group === "rate" ? String(rule.rateMin ?? "") : group === "amount" ? String(rule.amountMin ?? "") : group === "closed" ? rule.closedFrom ?? "" : ""));
-  const [hi, setHi] = useState(() => (group === "rate" ? String(rule.rateMax ?? "") : group === "amount" ? String(rule.amountMax ?? "") : group === "closed" ? rule.closedTo ?? "" : ""));
+/** One rule's editor: the values, then Show them (D101: also used by Lists for your team, with its own button words). */
+export function Editor({ group, rule, onApply, onCancel, applyLabel = a.apply }: { group: Group; rule: ListRule; onApply: (r: ListRule) => void; onCancel: () => void; applyLabel?: string }) {
+  const [lo, setLo] = useState(() => (group === "rate" ? String(rule.rateMin ?? "") : group === "amount" ? String(rule.amountMin ?? "") : group === "closed" ? rule.closedFrom ?? "" : group === "worked" ? rule.workedFrom ?? "" : ""));
+  const [hi, setHi] = useState(() => (group === "rate" ? String(rule.rateMax ?? "") : group === "amount" ? String(rule.amountMax ?? "") : group === "closed" ? rule.closedTo ?? "" : group === "worked" ? rule.workedTo ?? "" : ""));
   const [progs, setProgs] = useState<LoanProgram[]>(rule.program ?? []);
   const [one, setOne] = useState<string>(() => {
     switch (group) {
@@ -154,6 +171,8 @@ function Editor({ group, rule, onApply, onCancel }: { group: Group; rule: ListRu
       case "relationship": return rule.relationship ?? "past_client";
       case "state": return rule.state ?? "WA";
       case "tag": return rule.tagsAny?.[0] ?? "";
+      case "city": return rule.city ?? "";
+      case "source": return rule.leadSource ?? SOURCE_PICKS[0].key;
       default: return "";
     }
   });
@@ -174,6 +193,9 @@ function Editor({ group, rule, onApply, onCancel }: { group: Group; rule: ListRu
       case "relationship": r.relationship = one as ListRule["relationship"]; break;
       case "state": r.state = one; break;
       case "tag": r.tagsAny = one.trim() ? [one.trim(), ...(rule.tagsAny ?? []).slice(1)] : (rule.tagsAny ?? []).slice(1); break;
+      case "city": r.city = one.trim() || undefined; break;
+      case "source": r.leadSource = sourceKey(one) || undefined; break;
+      case "worked": r.workedLoan = true; r.workedFrom = lo || undefined; r.workedTo = hi || undefined; break;
     }
     onApply(r);
   };
@@ -182,10 +204,10 @@ function Editor({ group, rule, onApply, onCancel }: { group: Group; rule: ListRu
     <form className="cc-card cc-ask__edit" onSubmit={apply} aria-label={title}>
       <p className="cc-card__title">{title}</p>
       <div className="cc-ask__fields">
-        {group === "rate" || group === "amount" || group === "closed" ? (
+        {group === "rate" || group === "amount" || group === "closed" || group === "worked" ? (
           <>
-            <label className="mlo-field"><span>{a.min}</span><input className="mlo-input" type={group === "closed" ? "date" : "number"} step={group === "rate" ? "0.001" : group === "amount" ? "1000" : undefined} min={group === "closed" ? undefined : "0"} inputMode={group === "closed" ? undefined : "decimal"} value={lo} onChange={(e) => setLo(e.target.value)} /></label>
-            <label className="mlo-field"><span>{a.max}</span><input className="mlo-input" type={group === "closed" ? "date" : "number"} step={group === "rate" ? "0.001" : group === "amount" ? "1000" : undefined} min={group === "closed" ? undefined : "0"} inputMode={group === "closed" ? undefined : "decimal"} value={hi} onChange={(e) => setHi(e.target.value)} /></label>
+            <label className="mlo-field"><span>{a.min}</span><input className="mlo-input" type={group === "closed" || group === "worked" ? "date" : "number"} step={group === "rate" ? "0.001" : group === "amount" ? "1000" : undefined} min={group === "closed" || group === "worked" ? undefined : "0"} inputMode={group === "closed" || group === "worked" ? undefined : "decimal"} value={lo} onChange={(e) => setLo(e.target.value)} /></label>
+            <label className="mlo-field"><span>{a.max}</span><input className="mlo-input" type={group === "closed" || group === "worked" ? "date" : "number"} step={group === "rate" ? "0.001" : group === "amount" ? "1000" : undefined} min={group === "closed" || group === "worked" ? undefined : "0"} inputMode={group === "closed" || group === "worked" ? undefined : "decimal"} value={hi} onChange={(e) => setHi(e.target.value)} /></label>
           </>
         ) : group === "program" ? (
           <fieldset className="cc-ask__set">
@@ -197,7 +219,7 @@ function Editor({ group, rule, onApply, onCancel }: { group: Group; rule: ListRu
               </label>
             ))}
           </fieldset>
-        ) : group === "lender" || group === "tag" ? (
+        ) : group === "lender" || group === "tag" || group === "city" ? (
           <label className="mlo-field"><span>{title}</span><input className="mlo-input" value={one} onChange={(e) => setOne(e.target.value)} maxLength={60} autoComplete="off" /></label>
         ) : (
           <label className="mlo-field">
@@ -209,12 +231,13 @@ function Editor({ group, rule, onApply, onCancel }: { group: Group; rule: ListRu
               {group === "hasClosed" ? <><option value="1">{lc.chip.loan.hasClosed}</option><option value="0">{lc.chip.loan.noClosed}</option></> : null}
               {group === "relationship" ? Object.entries(RELATIONSHIP_LABELS).filter(([k]) => k !== "agent").map(([k, l]) => <option key={k} value={k}>{l}</option>) : null}
               {group === "state" ? US_STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>) : null}
+              {group === "source" ? SOURCE_PICKS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>) : null}
             </select>
           </label>
         )}
       </div>
       <div className="mlo-actions">
-        <button type="submit" className="mlo-btn">{a.apply}</button>
+        <button type="submit" className="mlo-btn">{applyLabel}</button>
         <button type="button" className="mlo-btn mlo-btn--ghost" onClick={onCancel}>{a.cancel}</button>
       </div>
     </form>

@@ -12,7 +12,7 @@ import { activeKey, DESTS } from "@/app/mlo/nav";
 import { floatCopy as F, type BatchTopic } from "@/lib/content/concierge-float";
 import type { WriteTopic } from "@/lib/content/write-with-m8";
 
-export const FLOAT_PAGES = ["home", "contacts", "contact", "loan", "pipeline", "inbox", "import", "leads", "concierge", "cleanup", "calls", "other"] as const;
+export const FLOAT_PAGES = ["home", "contacts", "contact", "loan", "pipeline", "inbox", "import", "leads", "concierge", "cleanup", "calls", "teamsetup", "other"] as const;
 export type FloatPage = (typeof FLOAT_PAGES)[number];
 export type PageRef = { page: FloatPage; id: string | null; navKey: string | null };
 
@@ -48,6 +48,7 @@ export function floatPageOf(rawPath: string): PageRef {
     [/^\/mlo\/leads(\/|$)/, "leads"],
     [/^\/mlo\/concierge$/, "concierge"],
     [/^\/mlo\/calls$/, "calls"],
+    [/^\/mlo\/agents\/setup$/, "teamsetup"],
   ];
   for (const [re, page] of simple) if (re.test(path)) return { page, id: null, navKey };
   return { page: "other", id: null, navKey };
@@ -121,6 +122,8 @@ export function suggestionFor(ref: PageRef, f: FloatFacts): PageJob {
       return { where, main: { key: "cleanup", member: "chief", ...F.suggest.cleanup(f.cleanup), action: link("/mlo/contacts/cleanup") }, also: [] };
     case "calls":
       return { where, main: jobs.find((j) => j.key === "newLeads") ?? jobs[0] ?? fallback(), also: [] };
+    case "teamsetup":
+      return { where, main: { key: "teamList", member: "partner", ...F.suggest.teamList, action: link("/mlo/agents/setup#team-ask") }, also: [] };
     default: {
       const d = DESTS.find((x) => x.key === ref.navKey);
       return { where, main: d ? { key: "page", member: "chief", ...F.suggest.other(d.label, d.desc), action: { kind: "view", view: "help" } } : (jobs[0] ?? fallback()), also: [] };

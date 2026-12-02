@@ -13,7 +13,7 @@ import { databaseUrl } from "@/lib/m8/server";
 import type { ImportRecord } from "./mapping";
 import type { Property } from "./property";
 import { touchStore } from "@/lib/messaging/store";
-import { matches as ruleMatches, needsConsents, needsTouches, NOT_CONTACT_STATUSES, ruleSql, type ListRule, type RuleFacts } from "./filter";
+import { matches as ruleMatches, needsAgentLoans, needsConsents, needsTouches, NOT_CONTACT_STATUSES, ruleSql, type ListRule, type RuleFacts } from "./filter";
 
 export const CHANNELS = ["call", "ai_call", "text", "email"] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -233,6 +233,8 @@ export class MemoryContactStore implements ContactStore {
       out.lastOut = ts.filter((t) => t.direction === "out" && !(NOT_CONTACT_STATUSES as readonly string[]).includes(t.status)).map((t) => t.at).sort().pop() ?? null;
       out.anyIn = ts.some((t) => t.direction === "in");
     }
+    // D101: the closed dates of this book's clients linked to this agent (the same reading as ruleSql's EXISTS).
+    if (needsAgentLoans(rule)) out.agentClosings = [...this.rows.values()].filter((x) => x.ownerUserId === c.ownerUserId && x.kind === "contact" && x.partnerUpdates?.agentContactId === c.id && !!x.loan?.closedOn).map((x) => x.loan!.closedOn!);
     return out;
   }
   async list(f: ContactFilter) {
