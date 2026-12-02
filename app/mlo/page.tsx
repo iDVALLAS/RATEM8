@@ -98,7 +98,7 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
   };
   const badge: Record<string, number> = { concierge: drafts, inbox: replies, expenses: expDrafts };
   // D76: Home shows "Your day" and "People"; the rest fold under "Everything else". Platform (admin) tiles stay off Home.
-  const dests = visibleDests({ admin: v.admin, signedIn: !!me }).filter((d) => d.key !== "home" && !d.admin);
+  const dests = visibleDests({ admin: v.admin, owner: v.owner, signedIn: !!me }).filter((d) => d.key !== "home" && !d.admin);
   const groups = (Object.keys(GROUPS) as GroupKey[]).map((g) => ({ g, items: dests.filter((d) => d.group === g) })).filter((x) => x.items.length);
   const MAIN: GroupKey[] = ["day", "people"];
   const tiles = (items: typeof dests) => (

@@ -90,7 +90,9 @@ export async function setMember(actor: User, userId: string, input: { area: stri
   // Once credit has been worked out for a recruit, who brought them in stays put (the ledger depends on it).
   if (before && before.recruitedBy !== recruitedBy && (await store.payments({ userId })).some((p) => p.credit)) return { ok: false, error: "Credit has already been recorded for this member, so who brought them in can't change. Ask counsel before correcting it." };
   const plan = input.plan === "unlimited" ? "unlimited" : input.plan === "capped" ? "capped" : before?.plan;
-  await store.putMember({ userId, area, feeCents: Math.round(input.feeDollars * 100), recruitedBy, joinedOn: input.joinedOn, plan, updatedAt: now.toISOString() });
+  // D105: Pilot or Paid, the pilot's end, the paid start and the kept fee are the owner's (Pilot page); they carry over here.
+  const tier = before ? { ...(before.status ? { status: before.status } : {}), ...(before.pilotEnds ? { pilotEnds: before.pilotEnds } : {}), ...(before.paidFrom ? { paidFrom: before.paidFrom } : {}), ...(before.priorFeeCents !== undefined ? { priorFeeCents: before.priorFeeCents } : {}) } : {};
+  await store.putMember({ userId, area, feeCents: Math.round(input.feeDollars * 100), recruitedBy, joinedOn: input.joinedOn, plan, ...tier, updatedAt: now.toISOString() });
   await users.audit({ at: now.toISOString(), actor: actor.email, action: "membership.set", detail: { userId, area, feeCents: Math.round(input.feeDollars * 100), recruitedBy, joinedOn: input.joinedOn } });
   return { ok: true };
 }

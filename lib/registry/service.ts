@@ -24,6 +24,7 @@ import { incr } from "@/lib/m8/kv";
 import { US_STATES } from "@/lib/us-states";
 import { resendMail, reportInbox, type Mailer } from "@/lib/pilot/service";
 import { readInvite } from "@/lib/pilot/invite";
+import { startInvitedPilot } from "@/lib/membership/tiers";
 import { refreshRegistry, nmlsRecordUrl } from "./cache";
 import { signUpStore, type SignUp, type SignUpLicense } from "./store";
 
@@ -184,6 +185,8 @@ export async function approveSignUp(actor: User, id: string, checked: boolean, o
   }
   const user = await accountStore().userByEmail(s.email);
   await signUpStore().put({ ...approved, userId: user?.id ?? null });
+  // D105: someone who came from a pilot invite starts on pilot (Standard, $0, no end date) until the owner moves them to paid.
+  if (s.invitedBy && user) await startInvitedPilot(user, new Date(now)).catch(() => false);
   await accountStore().audit({ at: iso(now), actor: actor.email, action: "signup.approve", detail: { signupId: id, mloId: approved.mloId, verifiedBy: "human" } });
   return { ok: true, emailed: r.emailed };
 }

@@ -18,7 +18,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { accountStore, type User } from "@/lib/accounts/store";
 import { mloById } from "@/lib/config";
-import { isAdmin } from "@/lib/accounts/auth";
+import { isAdmin, isOwner } from "@/lib/accounts/auth";
 import { aiCall, aiOffReason, type Meter } from "@/lib/ai/meter";
 import { AGENT_KEYS, AGENTS, type AgentKey } from "@/lib/agents/team";
 import { teamStore } from "@/lib/agents/store";
@@ -52,7 +52,7 @@ import { conciergeStore, type Proposal } from "../store";
 import { writeForContact, type WriteCall, type WriteResult } from "../write";
 import { BATCH_WRITE, emptyFacts, floatPageOf, isBatchTopic, suggestionFor, type FloatFacts, type PageJob, type PageRef } from "./pages";
 import { brainstormIdeas, emptyPack, ideaStepKey, packText, POLISH_SYSTEM, type Idea, type IdeaPack } from "./brainstorm";
-import { FACT_OF, factAnswer, guideAnswer, guideText, handoffOf, isAskContext, MEMBERS, viewOf, visibleGuide, WRITE_WORDS, type AnswerView, type AskContext, type Facts, type GuideEntry, type Member, type Route } from "./guide";
+import { FACT_OF, factAnswer, guideAnswer, guideText, handoffOf, isAskContext, MEMBERS, ownerOnlyAsk, viewOf, visibleGuide, WRITE_WORDS, type AnswerView, type AskContext, type Facts, type GuideEntry, type Member, type Route } from "./guide";
 import { floatOn } from "./switch";
 import { birthdayKey } from "@/lib/agents/playbooks";
 import { dayIn, daysToBirthday, isBirthdayOn, yearOf } from "@/lib/contacts/birthday";
@@ -638,8 +638,17 @@ export async function askFloat(actor: User, questionRaw: string, path: string, o
       }
     }
   }
+  // 2b. D105: Pilot and the Launch checklist are the owner's. Anyone else asking for them hears so, with no link
+  // (only when their own pages don't already answer the question for sure).
+  const entries = visibleGuide({ admin: isAdmin(actor), owner: isOwner(actor), signedIn: true });
+  if (!isOwner(actor)) {
+    const only = ownerOnlyAsk(q, ref, entries, ctx);
+    if (only) {
+      await audit("refused", { ownerOnly: only.key });
+      return refusedView(F.ask.ownerOnly(only.label));
+    }
+  }
   // 3. The live facts when the question is about something that has one; the setup checklist for setup questions.
-  const entries = visibleGuide({ admin: isAdmin(actor), signedIn: true });
   const pre = guideAnswer(q, ref, entries, ctx);
   const facts = pre.matched && pre.intent && FACT_OF[pre.intent] ? await factsFor(actor) : null;
   const group = pre.route.key === "textsetup" ? "texting" : null;

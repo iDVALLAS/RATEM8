@@ -20,7 +20,7 @@ import { maskMiss, missesFor, newMemoryMissStore, recordMiss, setMissStoreForTes
 
 /** D100: the Concierge's robustness, item by item. */
 const LO = visibleGuide({ admin: false, signedIn: true });
-const OWNER = visibleGuide({ admin: true, signedIn: true });
+const OWNER = visibleGuide({ admin: true, owner: true, signedIn: true });
 const ROOT = process.cwd();
 const NOW = new Date("2026-12-01T18:00:00Z");
 const user = (id: string, role: User["role"] = "lo", extra: Partial<User> = {}): User => ({ id, email: `${id}@x.com`, name: `Pat ${id}`, role, mloId: "mlo-001", status: "active", createdAt: "", createdBy: "", ...extra });

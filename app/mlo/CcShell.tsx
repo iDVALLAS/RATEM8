@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { after } from "next/server";
-import { currentUser, isAdmin, ROLE_LABELS } from "@/lib/accounts/auth";
+import { currentUser, isAdmin, isOwner, ROLE_LABELS } from "@/lib/accounts/auth";
 import { adminActor } from "@/lib/mlo/auth";
 import { listTenants } from "@/lib/pricing/tenants";
 import { conciergeStore } from "@/lib/concierge/store";
@@ -27,6 +27,8 @@ export default async function CcShell({ children }: { children: React.ReactNode;
   const user = await currentUser().catch(() => null);
   const basic = user ? null : await adminActor().catch(() => null);
   const admin = user ? isAdmin(user) : !!basic;
+  // D105: Pilot and the Launch checklist are the owner's (the shared login is theirs too).
+  const owner = user ? isOwner(user) : !!basic;
   const [drafts, replies] = user ? await Promise.all([conciergeStore().proposals(user.id, "pending").then((x) => x.length).catch(() => 0), repliesWaiting(user).catch(() => 0)]) : [0, 0];
   // D71: the loan officer's own Full-auto messages that are due go out after this page is sent (never slows it).
   if (user && user.role !== "assistant") {
@@ -48,7 +50,7 @@ export default async function CcShell({ children }: { children: React.ReactNode;
   const tipSeen = user ? (await prefsFor(user).catch(() => null))?.holdTipSeen ?? false : true;
   return (
     <div className="cc-app">
-      <CcTopBar admin={admin} signedIn={!!user} pilot={pilotOn()} name={user?.name ?? (basic ? "Shared admin login" : "")} email={user?.email ?? ""} role={user ? ROLE_LABELS[user.role] : ""} tenantId={listTenants()[0]?.id ?? ""} badges={{ concierge: drafts, inbox: replies }} float={float} />
+      <CcTopBar admin={admin} owner={owner} signedIn={!!user} pilot={pilotOn()} name={user?.name ?? (basic ? "Shared admin login" : "")} email={user?.email ?? ""} role={user ? ROLE_LABELS[user.role] : ""} tenantId={listTenants()[0]?.id ?? ""} badges={{ concierge: drafts, inbox: replies }} float={float} />
       <HoldRoot tipSeen={tipSeen}>
         <main id="main" className="cc-main">{children}</main>
       </HoldRoot>

@@ -21,8 +21,26 @@ export type Member = {
   joinedOn: string;
   /** D41: the AI plan (lib/config.ts AI_PLANS); "capped" when not set. */
   plan?: "capped" | "unlimited";
+  /**
+   * D105: Pilot or Paid, set by the owner. Information only: nothing charges a card. Absent = paid, so members from
+   * before D105 are unchanged. While on pilot the fee is $0.
+   */
+  status?: MemberStatus;
+  /** D105: the last day of their pilot (YYYY-MM-DD), when the owner set one. Nothing switches on its own. */
+  pilotEnds?: string;
+  /** D105: the day their paid membership started (YYYY-MM-DD). */
+  paidFrom?: string;
+  /** D105: their paid fee before they were put on pilot, so "Move to paid" can offer it again. */
+  priorFeeCents?: number;
   updatedAt: string;
 };
+
+export const MEMBER_STATUSES = ["pilot", "paid"] as const;
+export type MemberStatus = (typeof MEMBER_STATUSES)[number];
+/** D105: a member with no status is paid (everyone from before Pilot and Paid existed). */
+export const statusOf = (m: Pick<Member, "status"> | null | undefined): MemberStatus => (m?.status === "pilot" ? "pilot" : "paid");
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const dayOrUndef = (v: unknown) => (typeof v === "string" && DAY.test(v) ? v : undefined);
 
 export type RecruitCredit = { recruiterUserId: string; rate: number; cents: number; status: "credited" | "held" };
 
@@ -126,6 +144,18 @@ type Row = Record<string, unknown>;
 type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
 const toIso = (v: unknown) => new Date(v as string).toISOString();
 
+/** D105: the Pilot/Paid columns of a cc_members row; nothing is set when a column is empty (a member from before D105). */
+export function memberExtras(r: Row): Pick<Member, "status" | "pilotEnds" | "paidFrom" | "priorFeeCents"> {
+  const out: Pick<Member, "status" | "pilotEnds" | "paidFrom" | "priorFeeCents"> = {};
+  if (r.status === "pilot" || r.status === "paid") out.status = r.status;
+  const ends = dayOrUndef(r.pilot_ends);
+  if (ends) out.pilotEnds = ends;
+  const from = dayOrUndef(r.paid_from);
+  if (from) out.paidFrom = from;
+  if (r.prior_fee_cents !== null && r.prior_fee_cents !== undefined && Number.isFinite(Number(r.prior_fee_cents))) out.priorFeeCents = Number(r.prior_fee_cents);
+  return out;
+}
+
 export class NeonMembershipStore implements MembershipStore {
   private ready: Promise<void> | null = null;
   constructor(private q: Query) {}
@@ -136,6 +166,11 @@ export class NeonMembershipStore implements MembershipStore {
         await this.q(`CREATE TABLE IF NOT EXISTS cc_member_payments (id text PRIMARY KEY, user_id text NOT NULL, month text NOT NULL, fee_cents integer NOT NULL, credit_used_cents integer NOT NULL, paid_cents integer NOT NULL, coop_cents integer NOT NULL, area text NOT NULL, credit jsonb, recorded_by text NOT NULL, recorded_at timestamptz NOT NULL, UNIQUE (user_id, month))`);
         await this.q(`ALTER TABLE cc_member_payments ADD COLUMN IF NOT EXISTS national_cents integer NOT NULL DEFAULT 0`);
         await this.q(`ALTER TABLE cc_members ADD COLUMN IF NOT EXISTS plan text`);
+        // D105: Pilot or Paid (null = paid), the pilot's end, the paid start and the fee kept while on pilot. Dates as YYYY-MM-DD text.
+        await this.q(`ALTER TABLE cc_members ADD COLUMN IF NOT EXISTS status text`);
+        await this.q(`ALTER TABLE cc_members ADD COLUMN IF NOT EXISTS pilot_ends text`);
+        await this.q(`ALTER TABLE cc_members ADD COLUMN IF NOT EXISTS paid_from text`);
+        await this.q(`ALTER TABLE cc_members ADD COLUMN IF NOT EXISTS prior_fee_cents integer`);
         await this.q(`CREATE TABLE IF NOT EXISTS cc_coop_prefs (user_id text PRIMARY KEY, area text NOT NULL, split jsonb NOT NULL, updated_at timestamptz NOT NULL)`);
         await this.q(`CREATE TABLE IF NOT EXISTS cc_coop_ideas (id text PRIMARY KEY, area text NOT NULL, user_id text NOT NULL, text text NOT NULL, dollars numeric, status text NOT NULL, reply text, at timestamptz NOT NULL, decided_at timestamptz, decided_by text)`);
         await this.q(`CREATE TABLE IF NOT EXISTS cc_coop_spend (id text PRIMARY KEY, area text NOT NULL, month text NOT NULL, cents integer NOT NULL, what text NOT NULL, channel text NOT NULL, proof text NOT NULL, recorded_by text NOT NULL, recorded_at timestamptz NOT NULL)`);
@@ -146,7 +181,7 @@ export class NeonMembershipStore implements MembershipStore {
     }
     return this.ready;
   }
-  private toMember = (r: Row): Member => ({ userId: r.user_id as string, area: r.area as string, feeCents: Number(r.fee_cents), recruitedBy: (r.recruited_by as string | null) ?? null, joinedOn: toIso(r.joined_on).slice(0, 10), plan: r.plan === "unlimited" ? "unlimited" : r.plan === "capped" ? "capped" : undefined, updatedAt: toIso(r.updated_at) });
+  private toMember = (r: Row): Member => ({ userId: r.user_id as string, area: r.area as string, feeCents: Number(r.fee_cents), recruitedBy: (r.recruited_by as string | null) ?? null, joinedOn: toIso(r.joined_on).slice(0, 10), plan: r.plan === "unlimited" ? "unlimited" : r.plan === "capped" ? "capped" : undefined, ...memberExtras(r), updatedAt: toIso(r.updated_at) });
   private toPayment = (r: Row): Payment => ({ id: r.id as string, userId: r.user_id as string, month: r.month as string, feeCents: Number(r.fee_cents), creditUsedCents: Number(r.credit_used_cents), paidCents: Number(r.paid_cents), coopCents: Number(r.coop_cents), nationalCents: Number(r.national_cents ?? 0), area: r.area as string, credit: (typeof r.credit === "string" ? JSON.parse(r.credit) : r.credit) as RecruitCredit | null, recordedBy: r.recorded_by as string, recordedAt: toIso(r.recorded_at) });
   async member(id: string) {
     await this.init();
@@ -160,9 +195,9 @@ export class NeonMembershipStore implements MembershipStore {
   async putMember(m: Member) {
     await this.init();
     await this.q(
-      `INSERT INTO cc_members (user_id, area, fee_cents, recruited_by, joined_on, updated_at, plan) VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT (user_id) DO UPDATE SET area = EXCLUDED.area, fee_cents = EXCLUDED.fee_cents, recruited_by = EXCLUDED.recruited_by, joined_on = EXCLUDED.joined_on, updated_at = EXCLUDED.updated_at, plan = EXCLUDED.plan`,
-      [m.userId, m.area, m.feeCents, m.recruitedBy, m.joinedOn, m.updatedAt, m.plan ?? null],
+      `INSERT INTO cc_members (user_id, area, fee_cents, recruited_by, joined_on, updated_at, plan, status, pilot_ends, paid_from, prior_fee_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       ON CONFLICT (user_id) DO UPDATE SET area = EXCLUDED.area, fee_cents = EXCLUDED.fee_cents, recruited_by = EXCLUDED.recruited_by, joined_on = EXCLUDED.joined_on, updated_at = EXCLUDED.updated_at, plan = EXCLUDED.plan, status = EXCLUDED.status, pilot_ends = EXCLUDED.pilot_ends, paid_from = EXCLUDED.paid_from, prior_fee_cents = EXCLUDED.prior_fee_cents`,
+      [m.userId, m.area, m.feeCents, m.recruitedBy, m.joinedOn, m.updatedAt, m.plan ?? null, m.status ?? null, m.pilotEnds ?? null, m.paidFrom ?? null, m.priorFeeCents ?? null],
     );
   }
   async addPayment(p: Payment) {

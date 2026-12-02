@@ -514,6 +514,21 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     outcome. One-time tip saved as `holdTipSeen` in `cc_user_prefs`. Batches: Review all N → "Hold to send all N", `approve` per id. Typed
     DELETE/UNDO/tag names and ticks stay (`required`/`pattern`; the hold waits; the server re-checks); D96 dialog and Record permission untouched.
     Stops, Text from my phone, call logging, drafting buttons and settings saves stay one tap. `HoldInfo` "i" tutorials (`HOLD_TIPS`).
+    D105 Pilot or Paid (owner 2026-12-02; `lib/membership/tiers.ts`, `app/mlo/pilot/{TierTable.tsx,tier-actions.ts}`, copy `lib/content/membership-tiers.ts`):
+    `/mlo/pilot` and `/mlo/launch` are the owner's (`isOwner`, `requireOwnerPage`, `Viewer.owner`, nav `owner: true`, `visibleDests`/`visibleGuide`
+    `owner` defaults false; the shared Basic login is the owner's); team leads go to `/mlo`, see only their own reports, can't triage or invite
+    (`triageReport`, `sendPilotInvites`, `pilotOverview`, the actions); everything else a team lead had stays. The floating Concierge answers a
+    non-owner's pilot/launch ask with "Only the owner sees …" and no link (`ownerOnlyAsk`, only when their own pages aren't sure; launch's
+    "go live" signal is now "before/until we go live"). `Member.status` "pilot"|"paid" (absent = paid), `pilotEnds`, `paidFrom`, `priorFeeCents`
+    (Neon text/integer columns, `memberExtras`; `setMember` carries them). Information only: nothing charges a card. Pilot = $0 and the owner's
+    AI plan; a D61-invited sign-up starts on pilot when approved (`startInvitedPilot`, no record only). Pilot page `#pilot-paid` (InfoTip): a card
+    per loan officer/team lead (badge, end date or "No end date", "Pilot ended N days ago" in red first, plan, fee); Set end date (one tap);
+    Move to paid (preview: tier "Standard · $99/month" / "Unlimited · $199/month" from `AI_PLANS` `priceCents` (owner 2026-12-02, the one place
+    for prices); fee prefilled from `priorFeeCents` else the tier's price, re-filled when the tier changes, editable, required; start date Pacific today, "This
+    records their plan…"; 1.5 s hold, 5 s undo, `moveToPaid`, audit `membership.paid` {userId, plan, feeCents}); pick boxes + "Select all N on
+    pilot" + `.cc-bulkbar` "Move N to paid" (one sheet, "Hold to move all N", every id re-checked, one bad id refuses all); Put on pilot (1 s,
+    optional end, fee kept). Getting started "Your details": "Pilot · ends/ended …" + "Standard · $0 while on pilot (Standard is $99/month)" / "Standard · $99/month from …" (`myTier`; assistants nothing).
+    Nothing switches on its own; the owner's morning email: "N pilots ended — move them to paid:" + `/mlo/pilot#pilot-paid` (`pilotLine`).
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -622,7 +637,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1565 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1584 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

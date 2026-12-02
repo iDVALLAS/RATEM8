@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/accounts/auth";
+import { currentUser, isOwner } from "@/lib/accounts/auth";
 import { encodeFlash } from "@/lib/mlo/flash";
 import { setFirstDayHidden, submitReport, triageReport } from "@/lib/pilot/service";
 import { sendPilotInvites } from "@/lib/pilot/invite";
@@ -28,6 +28,8 @@ export async function firstDayAction(hidden: boolean): Promise<void> {
 /** D44: the owner's status and note on a report; the reporter is emailed. */
 export async function triageAction(id: string, fd: FormData): Promise<void> {
   const u = (await currentUser()) ?? redirect("/sign-in");
+  // D105: the Pilot page and everything it posts to are the owner's.
+  if (!isOwner(u)) redirect("/mlo");
   const r = await triageReport(u, id, String(fd.get("status") ?? ""), String(fd.get("note") ?? ""));
   const f = r.ok ? { ok: true, lines: [r.emailed ? "Saved, and emailed to them." : "Saved."] } : { ok: false, lines: [r.error] };
   redirect(`/mlo/pilot?f=${encodeURIComponent(encodeFlash(f))}#reports`);
@@ -36,6 +38,7 @@ export async function triageAction(id: string, fd: FormData): Promise<void> {
 /** D61: invite loan officers to the pilot by email; each gets their own sign-up link. */
 export async function pilotInviteAction(fd: FormData): Promise<void> {
   const u = (await currentUser()) ?? redirect("/sign-in");
+  if (!isOwner(u)) redirect("/mlo");
   const r = await sendPilotInvites(u, String(fd.get("people") ?? ""), requestOrigin(await headers()));
   const go = (ok: boolean, lines: string[]): never => redirect(`/mlo/pilot?f=${encodeURIComponent(encodeFlash({ ok, lines }))}#invite`);
   if (!r.ok) return go(false, [r.error]);

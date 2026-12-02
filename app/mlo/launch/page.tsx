@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/app/mlo/CcShell";
 import { listTenants } from "@/lib/pricing/tenants";
-import { requireAdminPage } from "@/lib/mlo/page-auth";
+import { requireOwnerPage } from "@/lib/mlo/page-auth";
 import { envStatus, LAUNCH, PHASES } from "@/lib/setup/launch";
 import { BOOKING_ENV, mloLinkOverride } from "@/lib/config";
 import { ensureLinks } from "@/lib/registry/link-store";
@@ -15,9 +15,9 @@ import PageHead from "@/app/mlo/PageHead";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Launch checklist", robots: { index: false, follow: false } };
 
-/** /mlo/launch — every outside account and Vercel setting, in order, with what's already set (D32). Admins only. */
+/** /mlo/launch — every outside account and Vercel setting, in order, with what's already set (D32). The owner only (D105). */
 export default async function Launch() {
-  const v = await requireAdminPage();
+  const v = await requireOwnerPage();
   // D100: a loan officer's booking and application links can be set in Command Center instead of a variable.
   await ensureLinks();
   const LINK_VARS: Record<string, [string, "calendly" | "applicationUrl"]> = { APPLICATION_URL_MLO_001: ["mlo-001", "applicationUrl"], APPLICATION_URL_MLO_002: ["mlo-002", "applicationUrl"], ...Object.fromEntries(Object.entries(BOOKING_ENV).map(([id, n]) => [n, [id, "calendly"]])) };
