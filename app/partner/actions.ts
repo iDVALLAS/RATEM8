@@ -6,6 +6,7 @@
  */
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { currentPartnerUser } from "@/lib/partners/auth";
 import { PP_WORKSPACE } from "@/lib/partners/doors";
 import { pickWorkspace } from "@/lib/partners/service";
@@ -13,7 +14,7 @@ import { GENERAL, postAgentMessage } from "@/lib/partners/messages";
 import { renewIcal } from "@/lib/partners/ical";
 import { accountStore } from "@/lib/accounts/store";
 import { answerConnect, sendBuyer } from "@/lib/partners/referrals";
-import { REFERRAL } from "@/lib/content/partner-portal";
+import { PP_LETTER, REFERRAL } from "@/lib/content/partner-portal";
 import type { HoldResult } from "@/lib/hold/pending";
 
 const LOAN = /^[\w-]{1,80}$/;
@@ -67,6 +68,27 @@ export async function answerConnectAction(token: string, yes: boolean, fd: FormD
   const r = await answerConnect(t, { yes, channels: fd.getAll("ways").map(String), phone: field(fd, "phone", 40), share: field(fd, "share", 5) });
   // The page reads the stored answer for its thanks (nothing from the address bar is shown as fact).
   redirect(r.ok ? `/partner/connect?t=${encodeURIComponent(t)}&done=1` : `/partner/connect?t=${encodeURIComponent(t)}&err=${encodeURIComponent(r.error)}#answer`);
+}
+
+const AskIn = z.object({ loanId: z.string().regex(LOAN), amount: z.string().min(1).max(20), address: z.string().max(200) });
+
+/** D110: ask for a pre-approval letter, after the hold. */
+export async function askLetterNowAction(fd: FormData): Promise<HoldResult> {
+  const user = await currentPartnerUser();
+  if (!user) return { ok: false, error: "Sign in again, then try once more.", fix: { href: "/partner/sign-in", label: "Sign in" } };
+  const { current } = await pickWorkspace(user, (await cookies()).get(PP_WORKSPACE)?.value ?? null);
+  if (!current) return { ok: false, error: PP_LETTER.errors.off };
+  const p = AskIn.safeParse({ loanId: field(fd, "loanId", 81), amount: field(fd, "amount", 21), address: field(fd, "address", 201) });
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.path[0] === "loanId" ? PP_LETTER.errors.deal : p.error.issues[0]?.path[0] === "amount" ? PP_LETTER.errors.amount : PP_LETTER.errors.address };
+  const { askLetter } = await import("@/lib/partners/letters");
+  const r = await askLetter(user, current, p.data, await origin());
+  return r.ok ? { ok: true, message: PP_LETTER.asked(current.loFirst), href: "/partner/letter#mine" } : { ok: false, error: r.error };
+}
+
+/** The same, without JavaScript. */
+export async function askLetterAction(fd: FormData): Promise<void> {
+  const r = await askLetterNowAction(fd);
+  redirect(r.ok ? `/partner/letter?ok=${encodeURIComponent(r.message)}#mine` : `/partner/letter?err=${encodeURIComponent(r.error)}`);
 }
 
 /** "Make a new link" for the closings calendar: the old one stops working. */

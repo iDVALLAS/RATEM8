@@ -12,6 +12,8 @@
  *  pp_settings     each loan officer's own portal switch (id = their user id)
  *  pp_messages     D108: messages about a shared deal (a = partner id, b = loan id)
  *  pp_referrals    D109: a buyer an agent sent, and the buyer's own answer (a = partner id, b = loan officer's user id)
+ *  pp_letters      D110: an agent asking for a pre-approval letter, and the letter sent (a = partner id, b = loan officer's user id)
+ *  pp_preapprovals D110: what the loan officer approved, on file per loan (id = loan id, a = loan officer's user id)
  *
  * Seams for later patches are types only (lib/partners/future.ts): pp_comarketing (D111), pp_events (D113).
  */
@@ -78,7 +80,39 @@ export type AgentRequest = {
 export type LoPortal = { id: string; off: boolean; updatedAt: string; updatedBy: string };
 
 /** D108: a message about one shared deal (or the general thread, loanId "general"). */
-export type PortalMessage = { id: string; partnerId: string; loanId: string; from: "lo" | "agent"; by: string; body: string; at: string; readAt: string | null };
+export type PortalMessage = { id: string; partnerId: string; loanId: string; from: "lo" | "agent"; by: string; body: string; at: string; readAt: string | null; /** D110: the letter request this message is about. */ letterId?: string | null };
+
+/**
+ * D110: what the loan officer approved for a loan, recorded by them from their loan system. A pre-approval letter can
+ * never state a higher price or a later date than this. Never a rate, a loan amount or anything from the credit file.
+ */
+export type PreApproval = { id: string; ownerUserId: string; maxPriceCents: number; goodThrough: string; setAt: string; setBy: string };
+
+/** D110: an agent's ask for a pre-approval letter on a shared deal, and what the loan officer did with it. */
+export type LetterRequest = {
+  id: string;
+  partnerId: string;
+  ownerUserId: string;
+  loanId: string;
+  contactId: string;
+  /** The purchase price the agent asked for, in cents. */
+  askedCents: number;
+  address: string | null;
+  at: string;
+  /** The agent's portal sign-in that asked. */
+  by: string;
+  status: "waiting" | "sent" | "closed";
+  /** The PDF, in the loan's forms (lib/forms). */
+  formId: string | null;
+  sentCents: number | null;
+  goodThrough: string | null;
+  sentAddress: string | null;
+  sentAt: string | null;
+  sentBy: string | null;
+  closedAt: string | null;
+  /** The loan officer opened it (Home's card goes away only when it's answered). */
+  seenAt: string | null;
+};
 
 export { BUYER_CHANNELS, PRICE_RANGES, TIMELINES, type BuyerChannel, type PriceRange, type Timeline };
 
@@ -191,6 +225,8 @@ const KEYS = {
   settings: {} as Keys<LoPortal>,
   messages: { a: (d: PortalMessage) => d.partnerId, b: (d: PortalMessage) => d.loanId } as Keys<PortalMessage>,
   referrals: { a: (d: Referral) => d.partnerId, b: (d: Referral) => d.ownerUserId } as Keys<Referral>,
+  letters: { a: (d: LetterRequest) => d.partnerId, b: (d: LetterRequest) => d.ownerUserId } as Keys<LetterRequest>,
+  preapprovals: { a: (d: PreApproval) => d.ownerUserId } as Keys<PreApproval>,
 };
 
 type Tables = {
@@ -202,6 +238,8 @@ type Tables = {
   settings: Table<LoPortal>;
   messages: Table<PortalMessage>;
   referrals: Table<Referral>;
+  letters: Table<LetterRequest>;
+  preapprovals: Table<PreApproval>;
 };
 
 export class PartnerStore {
@@ -296,6 +334,25 @@ export class PartnerStore {
   putReferral(r: Referral) {
     return this.t.referrals.put(r);
   }
+  // ---- D110: pre-approval letters ----
+  letter(id: string) {
+    return this.t.letters.get(id);
+  }
+  lettersOf(partnerId: string) {
+    return this.t.letters.by("a", partnerId, 2000);
+  }
+  lettersInBook(ownerUserId: string) {
+    return this.t.letters.by("b", ownerUserId, 5000);
+  }
+  putLetter(l: LetterRequest) {
+    return this.t.letters.put(l);
+  }
+  preApproval(loanId: string) {
+    return this.t.preapprovals.get(loanId);
+  }
+  putPreApproval(x: PreApproval) {
+    return this.t.preapprovals.put(x);
+  }
 }
 
 const memoryTables = (): Tables => ({
@@ -307,6 +364,8 @@ const memoryTables = (): Tables => ({
   settings: memoryTable(KEYS.settings),
   messages: memoryTable(KEYS.messages),
   referrals: memoryTable(KEYS.referrals),
+  letters: memoryTable(KEYS.letters),
+  preapprovals: memoryTable(KEYS.preapprovals),
 });
 
 let override: PartnerStore | null = null;
@@ -331,6 +390,8 @@ export function partnerStore(): PartnerStore {
       settings: neonTable(q, "pp_settings", KEYS.settings),
       messages: neonTable(q, "pp_messages", KEYS.messages),
       referrals: neonTable(q, "pp_referrals", KEYS.referrals),
+      letters: neonTable(q, "pp_letters", KEYS.letters),
+      preapprovals: neonTable(q, "pp_preapprovals", KEYS.preapprovals),
     });
   }
   return neonStore;

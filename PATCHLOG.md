@@ -10362,3 +10362,108 @@ Decisions the owner can change
 
 Next up
 - D110: pre-approval letters on request.
+
+## D110 — Agent M8: pre-approval letters on request (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D110. No AI path (nothing here reaches a model), so no new red-team cases.
+
+Files
+- New: lib/partners/{letters,letter-words}.ts, lib/partners/d110.test.ts; app/partner/letter/{page,AskLetterForm}.tsx,
+  app/api/partner/letter/[id]/route.ts; app/mlo/partners/letters/[id]/page.tsx.
+- Changed: lib/partners/store.ts (`pp_letters`, `pp_preapprovals`, `LetterRequest`, `PreApproval`, `PortalMessage.letterId`),
+  lib/partners/messages.ts (`tellAgent` pulled out of `postLoMessage`, same behavior), lib/partners/future.ts
+  (`COMING.letters` true), lib/forms/service.ts (exports `saveFormDoc`), lib/content/partner-portal.ts (`PP_LETTER`; the
+  "coming soon" line removed), lib/content/activity.ts (four audit codes), app/partner/{actions.ts, DealCard.tsx (`extra`;
+  its buttons now sit in a `.mlo-actions` row), deals/page.tsx ("Ask for a letter"), messages/page.tsx (the PDF link on a
+  letter message), more/page.tsx, deal.css}, app/mlo/partners/{actions.ts, HomeCards.tsx (the letters card first),
+  [id]/page.tsx (letter links in the thread), partners.css}, app/api/partner/dev-login/route.ts (`&deal=1&letter=1`,
+  local only), CLAUDE.md.
+
+How it works
+1. The agent asks (`/partner/letter`, "Ask for a letter" on each shared deal): which buyer (only purchase deals the buyer
+   shares with this agent, read live from `partnerUpdates`), the purchase price for the letter (whole dollars, $10,000 or
+   more), and an optional property address (120 characters; private numbers, protected traits and anything of value for
+   the referral refused). A buyer who hasn't shared is listed by first name with "Ask <first> to share updates with you
+   first." and can't be picked. The preview shows the exact message ("Can I get an updated pre-approval letter at
+   $485,000 for …?"), then the D104 hold and 5-second undo; without JavaScript the form posts and the server answers the
+   same way. One waiting ask per loan; 5 asks a day per workspace.
+2. The ask lands in the deal's thread as the agent's message (with `letterId`), the LO gets the platform's "message
+   waiting" email (no words), the Home card "N letters agents asked for" (until answered) shows "Make the letter", and the
+   thread on `/mlo/partners/<id>` links to the request. Audit `partner.letter_ask {letterId, partnerId, loanId,
+   amountCents}`.
+3. The LO's page (`/mlo/partners/letters/<id>`): the ask; "What you approved" (`#on-file`): the highest purchase price
+   approved and the date it's good through, recorded with the tick "I reviewed this buyer's credit, income and assets in
+   my loan system and approved them up to this price" (`pp_preapprovals`, one per loan; audit `partner.preapproval_set
+   {loanId, maxPriceCents, goodThrough}`). No letter can be made until it's on file.
+4. "The letter" (`#letter`): price (defaults to the lower of the ask and the approval), good-through date (defaults to the
+   approval's) and address, "Update the preview", the letter as it will read, then Preview and send → hold → undo.
+   `checkLetter` (code, not a note) refuses a price above what's on file, a date past it or in the past, or no approval
+   at all, on the page, in the action and again inside `sendLetter`. When the ask is above the approval the page says so
+   and the default is the approval.
+5. The letter: the D66 letterhead (`makeLetterPdf`) from the file (`factsFor`): the LO's name and NMLS, the company. The
+   words (`letterWords`, fixed): the date, "To whom it may concern:", "<buyer> [and <co-borrower>] is/are pre-approved for
+   a mortgage loan to purchase [the home at <address> | a home] at a purchase price of up to $X.", the review basis and
+   the good-through date, the conditions line and "This letter is not a commitment to lend.", then the LO's name and NMLS.
+   No rate, payment, loan amount, program or anything else from the file. Saved as a D66 form (`borrower_letter`, source
+   `letter`, so it's on the loan's Forms list), posted into the thread as the LO's message with the PDF, the agent emailed
+   through the gate (`tellAgent`, the D108 words: no amount, date or "approved"). Audit `partner.letter_sent {letterId,
+   loanId, partnerId, formId, amountCents, goodThrough, by}`. Once per request (`incr` claim); the D66 per-loan file cap.
+6. The agent opens the PDF from the thread or "Letters for your buyers" (`/api/partner/letter/<id>`, no-store): only their
+   own workspace, active, the letter sent, and the buyer still sharing with them (a revoked share closes the link).
+7. "Answer without a letter" (`#close`, preview and hold): a fixed line in the thread ("About the letter for Ann E.: I'll
+   follow up with you directly."), audit `partner.letter_closed`.
+8. Assistants see the page and the PDFs but can't record an approval, send or answer (a licensed act); another LO's
+   requests are never visible.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1731 vitest tests (+16 over 1715; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d110.test.ts (16): price and date parsing; `checkLetter` (no approval, over the cap, past or later date)
+  and `checkOnFile` (the tick, bad price or date); the address checks; the letter words (no %, rate, APR, payment or loan
+  amount; exactly one $ figure; the co-borrower; the address); every PP_LETTER string passes `portalCopyIssue`
+  and carries no check:copy words; activity labels; `letterDeals`/`notSharedBuyers`; the ask (thread message, LO notice,
+  audit), its refusals (not shared, a refinance, a bad price, an SSN in the address, a waiting duplicate) and the daily
+  cap; `setOnFile` (assistant and another LO refused); the cap at send time and `planLetter`; the send (a real `%PDF`, the
+  message, the audit, once only, Home cleared); the agent's download (another agent, a revoked share, a paused workspace
+  refused); not shared at send time; `closeLetter`.
+
+QA
+Local `next start` on 3219 (same env as D109; memory stores; no Anthropic key, no email key).
+- Screenshots (scratchpad d110/), 390/1280 × Night/Paper: /partner/letter, /partner/deals, the agent's deal thread,
+  /partner/more, the Home card, the LO's letter page waiting and sent, /mlo/partners/<id>; plus the agent's ask preview,
+  the LO's send preview and the over-the-cap page (1280 Night). No 4xx/5xx, no horizontal overflow, one h1, no page
+  errors.
+- Flows: a $12 price doesn't open the preview; ask $485,000 + address → Preview → Hold (Enter) → 5 s → "Ann E. · waiting";
+  a second ask is refused ("You've already asked …"); Home "1 letter agents asked for"; no letter section before the
+  approval; record $480,000 / 60 days → "They asked for $485,000. You approved up to $480,000 …", default $480,000; $490,000
+  → refused, no send button; send via preview and hold → "Sent … up to $480,000", the LO's PDF 200 application/pdf; the
+  agent's list "Sent · good through …" and PDF 200 `%PDF`; the agent's thread shows the ask and "Open the letter (PDF)";
+  another agent's session gets 404.
+- buttons.mjs (QA_BASE=3219): 556 page views, PROBLEMS none; its `audit()` also run on the two letter pages, /partner/letter,
+  /partner/deals and /partner/more at 390/1280 × Night/Paper: none.
+- Fixed from QA: "for Ann E.." (the short name ends in a period) now reads "The pre-approval letter for Ann E. is ready."
+
+Not verified
+- Real email delivery (no email key locally) and Neon storage; the PDF's look in a viewer (bytes and type checked only).
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D110)
+- The letter's words (`PP_LETTER.pdf`): "pre-approved for a mortgage loan … at a purchase price of up to $X", the review
+  basis line, the conditions line and "This letter is not a commitment to lend."
+- A property address typed by the agent (and editable by the LO) appearing on the letter.
+- The LO's tick that records the approval, and that the letter can't exceed it.
+- The RESPA line on both sides: letters are part of serving the buyer; nothing is paid, owed or earned for them.
+
+Decisions the owner can change
+- Purchase loans only (`/purchase/i`, not closed or dead); refinances never get a letter.
+- The cap is what the LO records on the request page (no LOS field carries an approved price yet); the D63 loan sync could
+  fill it later.
+- Assistants can't record an approval, send or answer a request.
+- The agent's ask uses the D104 preview and hold, though plain agent messages don't.
+- 5 asks a day per workspace; one waiting ask per loan; the D66 per-loan file cap applies.
+- The agent's PDF link closes when the buyer stops sharing.
+- Shared-deal cards' buttons sit in one `.mlo-actions` row.
+
+Next up
+- D111: co-marketing, done fairly.

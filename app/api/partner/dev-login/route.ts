@@ -20,6 +20,7 @@ import { CONNECT_TTL_MS, connectToken, sendBuyer } from "@/lib/partners/referral
  *                                        agent (a shared deal) and one who named them without a yes
  *   ?email=agent@x&lo=owner@x&buyer=1    D109: also sends one example buyer (the real path); lands on Send a buyer
  *   …&buyer=1&connect=1                  and opens that buyer's own link instead (no portal session)
+ *   …&deal=1&letter=1                    D110: also asks for a pre-approval letter on Ann's shared deal (the real path)
  */
 async function seedDeals(owner: string, by: string, agent: Contact, now: Date) {
   const at = now.toISOString();
@@ -80,6 +81,13 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL(`/partner/join?t=${encodeURIComponent(t ?? "")}`, url), 303);
   }
   if (url.searchParams.get("deal") === "1") await seedDeals(lo.id, lo.email, c, now);
+  // D110: &letter=1 (with deal=1) asks for a letter on Ann's shared deal through the real path; lands on Letters.
+  if (url.searchParams.get("deal") === "1" && url.searchParams.get("letter") === "1") {
+    const { askLetter } = await import("@/lib/partners/letters");
+    const loanId = `L_dev-ann_${c.id}`.slice(0, 60);
+    const prev = (await store.lettersOf(p.id)).find((x) => x.loanId === loanId && x.status === "waiting");
+    if (!prev) await askLetter(user!, { partner: p, lo, loFirst: (lo.name || "").split(/\s+/)[0] ?? "" }, { loanId, amount: "485000", address: "123 Example St, Seattle, WA 98101" }, url.origin, now);
+  }
   // D109: ?buyer=1 sends one example buyer through the real Send a buyer path; &connect=1 then opens that buyer's own link.
   let landing = "/partner";
   if (url.searchParams.get("buyer") === "1") {

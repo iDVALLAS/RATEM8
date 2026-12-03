@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import PageShell from "@/app/mlo/CcShell";
 import { requireViewer } from "@/lib/mlo/page-auth";
 import { decodeFlash } from "@/lib/mlo/flash";
-import { BUYERS, PARTNERS_PAGE as L, PORTAL as P, PORTAL_NAME } from "@/lib/content/partner-portal";
+import { BUYERS, PARTNERS_PAGE as L, PORTAL as P, PORTAL_NAME, PP_LETTER } from "@/lib/content/partner-portal";
 import { answerLine, referralsForBook } from "@/lib/partners/referrals";
 import { contactStore } from "@/lib/contacts/store";
 import { partnerBook } from "@/lib/partners/invite";
@@ -93,6 +93,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
                   <li key={m.id} className={`pp-msg${m.from === "lo" ? " pp-msg--mine" : ""}`}>
                     <span className="pp-msg__who">{m.from === "lo" ? P.messages.you : first || name} · {when(m.at)}</span>
                     <p className="pp-msg__body">{m.body}</p>
+                    {m.letterId ? <Link className="pp-msg__file" href={`/mlo/partners/letters/${encodeURIComponent(m.letterId)}`}>{m.from === "agent" ? PP_LETTER.make : PP_LETTER.openRequest}</Link> : null}
                   </li>
                 ))}
               </ol>
