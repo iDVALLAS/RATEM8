@@ -10261,3 +10261,14 @@ Next up
 - Agent Finder and the Agent M8 portal were built side by side and merged together. Conflicts were only in shared lists (nav, the Concierge guide, a QA page list, CLAUDE.md, this log); both sides kept.
 - "Invite to Agent M8" on Finder cards and profiles is now live (the portal's `/mlo/partners` is in the nav). It is a bound action (`inviteToPortalAction`): it adds the agent to Contacts if needed, then opens `/mlo/partners/invite?agent=<contact id>`, because the invite page reads Command Center contacts only. Nothing is sent from Finder; the invite has its own preview and hold.
 - `npm run verify` green: 1701 tests (84 skipped).
+
+
+## Promote — D106, D107 and D108 to production (2026-12-03)
+
+- **Owner's word:** "go build Agent Finder and the Agent M8 portal", under the standing "yes promote each one when it passes".
+- **Red team:** the remote runner passed 43/43 against the merged preview (`ratem-8-ok82dbo7g`, commit 58fadea).
+- **Deployed:** that exact commit as dpl_3p3SuvPbHb6uN7k1Er3Ea35UkAa6, on loanm8.com.
+- **Site check:** `/`, `/sign-in`, `/api/health`, `/partner/sign-in` and the public `/agents/remove` return 200. `/mlo/finder` and `/mlo/partners` send a signed-out visitor to sign-in.
+- **Real-AI Concierge check:** still 404 on a preview built after the variable was added, so the hosting value doesn't match the runner's key (or isn't set for Preview). The owner was asked to re-check it. Not a promote gate.
+- **Not verified:** the live agent M8 red team (`tests/agent-m8-redteam.spec.ts` live cases need a key; the offline suite passed, so the real model's answers are unchecked), the `cc_finder_*` and `pp_*` Neon tables, real RETR/MMI/Modex deliveries, and real invite emails.
+- **Switches:** Agent Finder's California loan officer file stays off (`FINDER_CA_MLO`). The portal is on (`PP_PORTAL`), and so is agent M8 (`PP_M8`). Set `PP_M8="false"` in Vercel to hold the AI side until its live red team runs.
