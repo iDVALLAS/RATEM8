@@ -53,3 +53,32 @@
 .pp-closings li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--rule); background: var(--bg-elevated); }
 .pp-closings__date { font-weight: 600; color: var(--fg); }
 .pp-closings__name { color: var(--fg-soft); overflow-wrap: anywhere; }
+
+/* D109: Send a buyer. */
+.pp-send { max-width: 720px; }
+.pp-form-row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.pp-form .pp-note { margin: -4px 0 0; }
+.pp-check { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; color: var(--fg); cursor: pointer; }
+.pp-check input { flex: none; width: 22px; height: 22px; margin: 11px 0 0; accent-color: var(--accent); }
+.pp-check > span { display: grid; gap: 2px; padding-top: 10px; min-width: 0; overflow-wrap: anywhere; }
+.pp-check .pp-check__note { margin: 0; }
+.pp-mail { display: grid; gap: 4px; margin: 0 0 10px; }
+.pp-mail > div { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; min-width: 0; }
+.pp-mail dt { color: var(--muted); font-size: 13.5px; }
+.pp-mail dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; min-width: 0; }
+.pp-preview-after { margin-top: 8px; color: var(--fg-soft); }
+.pp-mine { margin-top: 24px; }
+.pp-buyers { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.pp-buyer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 44px; padding: 8px 14px; border-radius: 14px; background: var(--bg-elevated); border: 1px solid var(--rule); }
+.pp-buyer__name { font-weight: 600; color: var(--fg); min-width: 0; overflow-wrap: anywhere; }
+.pp-buyer__state { color: var(--fg-soft); font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.pp-buyer__go { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+
+/* D109: the buyer's own page. */
+.pp-connect { max-width: 640px; margin: 0 auto; }
+.pp-brand--plain { display: block; font-size: 16px; line-height: 1.25; font-weight: 600; min-width: 0; white-space: normal; overflow-wrap: anywhere; flex: 1 1 auto; padding: 10px 0; }
+.pp-who { display: grid; gap: 2px; padding: 12px 14px; margin: 0 0 14px; border-radius: 14px; background: var(--cc-card-2, var(--bg-sunken)); }
+.pp-who__name { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.pp-ways { border: 0; margin: 0; padding: 0; display: grid; gap: 2px; min-width: 0; }
+.pp-ways legend { padding: 0; margin: 0 0 4px; font-weight: 600; color: var(--fg); }
+.pp-consent { margin: 0; color: var(--fg-soft); font-size: 14px; overflow-wrap: anywhere; }

@@ -10261,3 +10261,104 @@ Next up
 - Agent Finder and the Agent M8 portal were built side by side and merged together. Conflicts were only in shared lists (nav, the Concierge guide, a QA page list, CLAUDE.md, this log); both sides kept.
 - "Invite to Agent M8" on Finder cards and profiles is now live (the portal's `/mlo/partners` is in the nav). It is a bound action (`inviteToPortalAction`): it adds the agent to Contacts if needed, then opens `/mlo/partners/invite?agent=<contact id>`, because the invite page reads Command Center contacts only. Nothing is sent from Finder; the invite has its own preview and hold.
 - `npm run verify` green: 1701 tests (84 skipped).
+
+## D109 — Agent M8: Send a buyer, and the buyer's own say-so (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D109. The working name still lives only in lib/content/partner-portal.ts.
+
+Files
+- New: lib/partners/{referrals,referral-fields}.ts, lib/partners/d109.test.ts; app/partner/send/SendBuyerForm.tsx,
+  app/partner/connect/page.tsx; app/mlo/partners/buyers/[id]/page.tsx, app/mlo/partners/HomeCards.tsx.
+- Changed: lib/partners/store.ts (`pp_referrals`, `Referral`), lib/partners/future.ts (`COMING.sendBuyer` true; the seam's
+  type now comes from the store), lib/content/partner-portal.ts (`REFERRAL`, `CONNECT`, `CONNECT_EMAIL`, `BUYERS`; the
+  "coming soon" line removed), lib/content/activity.ts (three audit codes), app/partner/{actions.ts,PortalShell.tsx
+  (HoldRoot), page.tsx, send/page.tsx, deals/page.tsx (`#deal-<loan>` anchors), deal.css}, app/mlo/partners/{page.tsx
+  (buyers count), [id]/page.tsx (#buyers), actions.ts (resend), partners.css}, app/mlo/page.tsx (the Home card),
+  app/api/partner/dev-login/route.ts (`&buyer=1`, `&connect=1`, local only), CLAUDE.md.
+
+How it works
+1. The agent's form (`/partner/send`): first and last name, email (required), mobile (optional), the state they're
+   buying in (required; defaults to the agent's license state), when they hope to buy, a price range (optional,
+   information only), a note (optional, 500 characters), and the tick "My buyer asked me to connect them with <LO>",
+   which says plainly it is not the buyer's consent. No SSN, birth date or account-number field exists; a note with one
+   is refused, as is a protected trait (`protectedTopic`, fair housing and fair lending) or anything of value for the
+   referral (`portalCopyIssue`). The agent's own email or phone can't be the buyer's. 10 a day per workspace; a buyer
+   still waiting on their link can't be sent again for 30 days.
+2. "Preview what they'll get" shows the exact email (To, From the LO, Subject, the words, "[their own link]"), then the
+   D104 hold and 5-second undo. Without JavaScript the form posts and the server answers the same way.
+3. The server: the buyer joins the LO's book as a lead (provenance `agent_partner`, tag `lead:agent-<name>`, Lead source
+   "Agent: <name>", Referred by, the facts in notes, the buying state, which is what the gate reads for time zone and
+   state rules) or, when the email/phone already matches, the existing person keeps everything they had and gains the tag
+   and the note (an agent match is refused). One lead event (D83; `namesYou: false`). No consent is written.
+4. The buyer's email goes through `sendEmail` from the LO (purpose service, origin template: checkSubject, checkDraft, the
+   gate, the signature and footer), with the signed 30-day link added after the checks (`opts.after`; the log keeps a
+   note, never the link). If it can't go (no mailbox/Resend, a stop on email), the referral is kept with the reason and
+   the LO can send it again from the buyer's page.
+5. The LO is told by a platform email (first name and last initial only, a link) and a Home card "N buyers from your
+   agents" until they open each one; `/mlo/partners` counts buyers per agent; `/mlo/partners/<id>#buyers` lists them;
+   `/mlo/partners/buyers/<id>` shows the answer, whether the email went, what the agent wrote, "Their page" and "Send
+   their link again" (preview, hold, undo; a new link version retires the old one; once a day; not after an answer).
+6. The buyer's page (`/partner/connect?t=`, public, noindex, no-store, the company's name on top, no portal session or
+   cookies): who the LO is with NMLS numbers, the ways to be reached (email, texts, calls; none ticked), a mobile box when
+   texts or calls are ticked and none is on file, the TCPA words, and "Keep <agent> updated on my loan's milestones" when
+   the agent is active. Yes records the buyer's own `web_form` entries for each ticked channel, service and marketing,
+   with the words they saw as proof (never `ai_call`), sets the D10 `partnerUpdates` yes naming the agent only if they
+   ticked it (which is what D108's shared deals read), and starts new-lead campaigns only for a person the referral added.
+   No thanks writes stops on every channel for a person the referral added; someone already in the book keeps what they
+   had. One answer per link.
+7. What the agent sees in "Buyers you've sent": "Ann L." and "Sent <date>", and nothing more unless the buyer said they
+   may be kept updated: then "Said yes", "Talking with your loan officer" (a reply or a call after the referral), the
+   deal's milestone with a link to it. A no thanks reads as "Sent". No counts, rankings or anything else.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1715 vitest tests (+14 over 1701; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d109.test.ts (14): the form (required fields, US phone and state, own email/phone, SSN/DOB/account,
+  protected topics, value for referrals, note length); every REFERRAL/CONNECT/CONNECT_EMAIL/BUYERS string passes
+  `portalCopyIssue` and carries none of the check:copy words; the buyer email passes `checkDraft`; sending (lead, tag,
+  provenance, state, no consent and the gate refusing texts and calls, one email through the gate with the link after
+  the checks and not in the log, the LO's email without the buyer's email/phone/last name, one lead event with
+  `namesYou: false`, audit without words); merging into an existing person; a waiting duplicate, the daily cap, a paused
+  workspace, another agent; the email failing on a stop; links (genuine, 30 days, forged, resend retires the old one,
+  once a day, another book); the yes (channels, phone, web_form entries with the words, no call or ai_call, the gate now
+  allows texts, partnerUpdates, single use); no thanks (stops only for a person the referral added); the agent's view
+  (only "Sent" without the share yes, then yes → talking → the deal's milestone; no amounts, rates, emails or a no);
+  the LO's side (own book, assistants, another LO, counts, Home until opened).
+
+QA
+Local `next start` on 3219 (CC_DEV_LOGIN=1, PP_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false, SITE_LOCK=false; memory stores; no Anthropic key, no email key).
+- Screenshots (scratchpad d109/), 390/1280 × Night/Paper: partner home, Send a buyer, the buyer's page and its thanks,
+  the Home card, /mlo/partners, /mlo/partners/<id>#buyers, /mlo/partners/buyers/<id>; plus the agent's preview and the
+  LO's resend preview. No 4xx/5xx, no horizontal overflow, one h1, no page errors.
+- Flows: the preview doesn't open without the tick; Preview → Hold (Enter) → 5 s → "Jo P. · Sent Dec 2, 2026" in the
+  list; an SSN note is refused; a buyer's yes (email + text, a mobile, share) lands on the thanks and the link then says
+  "already answered"; another buyer's No thanks; the agent sees "Said yes to hearing from your loan officer" only for the
+  sharer; Home "2 buyers from your agents"; /mlo/partners "3 buyers sent"; resend via preview and hold.
+- buttons.mjs (QA_BASE=3219): 556 page views, PROBLEMS none.
+
+Not verified
+- Real email delivery (no email key locally: the buyer emails read "Email isn't connected yet", as designed); Neon storage.
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D109)
+- The buyer's page: the TCPA consent words (`CONNECT.consent`), "Agreeing isn't a condition of getting a loan", the share
+  line, and recording a yes as `web_form` for both service and marketing on each ticked channel.
+- The email to the buyer: sent from the LO as purpose "service" (it answers the buyer's own request through their agent);
+  its words and the "If you didn't ask … choose No thanks" line.
+- The agent's tick ("My buyer asked me to connect them") and that it is never recorded as consent.
+- RESPA lines: "Nothing is paid, owed or earned for sending anyone" (agent) and "… for this buyer, either way" (LO).
+
+Decisions the owner can change
+- The state they're buying in is required (the gate needs it for time zone and state rules).
+- The LO is told by email plus the Home card, not by the D79 new-lead alert settings.
+- The lead event never reads "you can call" (`namesYou: false`); the buyer's own yes is what the gate reads.
+- A person already in the book keeps their consent and stops; No thanks adds stops only for a person the referral added.
+- New-lead campaigns start only after the buyer's yes.
+- 10 buyers a day per agent workspace; one waiting link per buyer per 30 days; the link lasts 30 days.
+- The buyer's page uses plain buttons (no hold: it's a consumer's own answer).
+- The agent sees status only with the buyer's share yes; never counts.
+
+Next up
+- D110: pre-approval letters on request.

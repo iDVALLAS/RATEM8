@@ -26,7 +26,7 @@ export default async function DealsPage() {
       {deals.length ? (
         <div className="pp-deals">
           {[...open, ...closed].map((d) => (
-            <DealCard key={d.loanId} deal={d} unread={unreadFrom(msgs, "lo", d.loanId)} messageHref={`/partner/messages?d=${encodeURIComponent(d.loanId)}#thread`} />
+            <DealCard key={d.loanId} id={`deal-${d.loanId}`} deal={d} unread={unreadFrom(msgs, "lo", d.loanId)} messageHref={`/partner/messages?d=${encodeURIComponent(d.loanId)}#thread`} />
           ))}
         </div>
       ) : (

@@ -11,12 +11,13 @@
  *  pp_requests     an agent suggesting another agent; the loan officer decides (a = loan officer's user id)
  *  pp_settings     each loan officer's own portal switch (id = their user id)
  *  pp_messages     D108: messages about a shared deal (a = partner id, b = loan id)
+ *  pp_referrals    D109: a buyer an agent sent, and the buyer's own answer (a = partner id, b = loan officer's user id)
  *
- * Seams for later patches are types only (lib/partners/future.ts): pp_referrals (D109), pp_comarketing (D111),
- * pp_events (D113).
+ * Seams for later patches are types only (lib/partners/future.ts): pp_comarketing (D111), pp_events (D113).
  */
 import { neon } from "@neondatabase/serverless";
 import { databaseUrl } from "@/lib/m8/server";
+import { BUYER_CHANNELS, PRICE_RANGES, TIMELINES, type BuyerChannel, type PriceRange, type Timeline } from "./referral-fields";
 
 export type PartnerUser = {
   id: string;
@@ -78,6 +79,45 @@ export type LoPortal = { id: string; off: boolean; updatedAt: string; updatedBy:
 
 /** D108: a message about one shared deal (or the general thread, loanId "general"). */
 export type PortalMessage = { id: string; partnerId: string; loanId: string; from: "lo" | "agent"; by: string; body: string; at: string; readAt: string | null };
+
+export { BUYER_CHANNELS, PRICE_RANGES, TIMELINES, type BuyerChannel, type PriceRange, type Timeline };
+
+/**
+ * D109: a buyer an agent sent. The agent's tick ("my buyer asked me to connect them with you") is never consent:
+ * `answer` is the buyer's own, from their own link. No SSN, birth date or account number is ever kept here.
+ */
+export type Referral = {
+  id: string;
+  partnerId: string;
+  ownerUserId: string;
+  /** The agent's portal sign-in that sent it. */
+  partnerUserId: string;
+  /** The buyer's contact in the loan officer's book (made by this referral, or already there). */
+  contactId: string;
+  /** This referral added the contact to the book (it wasn't there before). */
+  created: boolean;
+  buyerFirst: string;
+  buyerLast: string;
+  buyerEmail: string;
+  buyerPhone: string | null;
+  /** Two-letter state they're buying in; the gate's time zone and state rules read it from the contact. */
+  buyerState: string | null;
+  timeline: Timeline;
+  priceRange: PriceRange | null;
+  notes: string | null;
+  at: string;
+  /** The confirmation email to the buyer went out (else why not, in plain words). */
+  emailed: boolean;
+  emailNote: string | null;
+  /** Bumped to retire an older confirmation link. */
+  linkVersion: number;
+  /** The buyer's own answer from their link. */
+  answer: { yes: boolean; channels: BuyerChannel[]; shareUpdates: boolean; at: string } | null;
+  /** The loan officer opened it (Home's card goes away). */
+  seenAt: string | null;
+  /** The last "Send their link again". */
+  resentAt: string | null;
+};
 
 type Table<T extends { id: string }> = {
   get(id: string): Promise<T | null>;
@@ -150,6 +190,7 @@ const KEYS = {
   requests: { a: (d: AgentRequest) => d.ownerUserId } as Keys<AgentRequest>,
   settings: {} as Keys<LoPortal>,
   messages: { a: (d: PortalMessage) => d.partnerId, b: (d: PortalMessage) => d.loanId } as Keys<PortalMessage>,
+  referrals: { a: (d: Referral) => d.partnerId, b: (d: Referral) => d.ownerUserId } as Keys<Referral>,
 };
 
 type Tables = {
@@ -160,6 +201,7 @@ type Tables = {
   requests: Table<AgentRequest>;
   settings: Table<LoPortal>;
   messages: Table<PortalMessage>;
+  referrals: Table<Referral>;
 };
 
 export class PartnerStore {
@@ -241,6 +283,19 @@ export class PartnerStore {
   putMessage(m: PortalMessage) {
     return this.t.messages.put(m);
   }
+  // ---- D109: buyers an agent sent ----
+  referral(id: string) {
+    return this.t.referrals.get(id);
+  }
+  referralsOf(partnerId: string) {
+    return this.t.referrals.by("a", partnerId, 2000);
+  }
+  referralsInBook(ownerUserId: string) {
+    return this.t.referrals.by("b", ownerUserId, 5000);
+  }
+  putReferral(r: Referral) {
+    return this.t.referrals.put(r);
+  }
 }
 
 const memoryTables = (): Tables => ({
@@ -251,6 +306,7 @@ const memoryTables = (): Tables => ({
   requests: memoryTable(KEYS.requests),
   settings: memoryTable(KEYS.settings),
   messages: memoryTable(KEYS.messages),
+  referrals: memoryTable(KEYS.referrals),
 });
 
 let override: PartnerStore | null = null;
@@ -274,6 +330,7 @@ export function partnerStore(): PartnerStore {
       requests: neonTable(q, "pp_requests", KEYS.requests),
       settings: neonTable(q, "pp_settings", KEYS.settings),
       messages: neonTable(q, "pp_messages", KEYS.messages),
+      referrals: neonTable(q, "pp_referrals", KEYS.referrals),
     });
   }
   return neonStore;

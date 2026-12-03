@@ -12,7 +12,7 @@ import { currentUser } from "@/lib/accounts/auth";
 import { encodeFlash } from "@/lib/mlo/flash";
 import { sendPortalInvite, sendPortalInvites } from "@/lib/partners/invite";
 import { decideRequest, setLoPortal, setPartnerStatus, type Manage } from "@/lib/partners/service";
-import { INVITE, PARTNERS_PAGE as L } from "@/lib/content/partner-portal";
+import { BUYERS, INVITE, PARTNERS_PAGE as L } from "@/lib/content/partner-portal";
 import type { WriteResult } from "@/lib/concierge/write";
 import type { HoldResult } from "../hold/types";
 
@@ -114,6 +114,22 @@ export async function sendPortalMessageNowAction(partnerId: string, loanId: stri
   const href = `/mlo/partners/${encodeURIComponent(partnerId)}`;
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, message: r.emailed || !r.why ? L.messageSent(r.first) : L.messageSentNoEmail(r.first, r.why), href };
+}
+
+/** D109: "Send their link again" to a buyer an agent sent, after the hold (a new link; the old one stops working). */
+export async function resendConnectNowAction(referralId: string): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  if (!ID.test(referralId)) return { ok: false, error: "No such buyer." };
+  const { resendConnect } = await import("@/lib/partners/referrals");
+  const r = await resendConnect(u, referralId, await origin());
+  return r.ok ? { ok: true, message: BUYERS.resent(r.first), href: `/mlo/partners/buyers/${encodeURIComponent(referralId)}` } : { ok: false, error: r.error };
+}
+
+/** The same, without JavaScript. */
+export async function resendConnectAction(referralId: string): Promise<void> {
+  const r = await resendConnectNowAction(referralId);
+  back([r.ok ? r.message : r.error], r.ok, `/mlo/partners/buyers/${encodeURIComponent(referralId)}`);
 }
 
 /** The same, without JavaScript. */

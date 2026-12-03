@@ -12,6 +12,9 @@ import { pickWorkspace } from "@/lib/partners/service";
 import { GENERAL, postAgentMessage } from "@/lib/partners/messages";
 import { renewIcal } from "@/lib/partners/ical";
 import { accountStore } from "@/lib/accounts/store";
+import { answerConnect, sendBuyer } from "@/lib/partners/referrals";
+import { REFERRAL } from "@/lib/content/partner-portal";
+import type { HoldResult } from "@/lib/hold/pending";
 
 const LOAN = /^[\w-]{1,80}$/;
 
@@ -36,6 +39,34 @@ export async function postMessageAction(loanId: string, fd: FormData): Promise<v
   const r = await postAgentMessage(user, ws, thread, String(fd.get("body") ?? "").slice(0, 2000), await origin());
   const d = encodeURIComponent(thread);
   redirect(r.ok ? `/partner/messages?d=${d}&ok=1#thread` : `/partner/messages?d=${d}&err=${encodeURIComponent(r.error)}#thread`);
+}
+
+const field = (fd: FormData, k: string, max: number) => String(fd.get(k) ?? "").slice(0, max);
+const buyerInput = (fd: FormData) => ({ first: field(fd, "first", 80), last: field(fd, "last", 80), email: field(fd, "email", 300), phone: field(fd, "phone", 40), state: field(fd, "state", 4), timeline: field(fd, "timeline", 30), price: field(fd, "price", 30), notes: field(fd, "notes", 2000), asked: field(fd, "asked", 5) });
+
+/** D109: Send a buyer, after the hold. */
+export async function sendBuyerNowAction(fd: FormData): Promise<HoldResult> {
+  const user = await currentPartnerUser();
+  if (!user) return { ok: false, error: "Sign in again, then try once more.", fix: { href: "/partner/sign-in", label: "Sign in" } };
+  const { current } = await pickWorkspace(user, (await cookies()).get(PP_WORKSPACE)?.value ?? null);
+  if (!current) return { ok: false, error: REFERRAL.errors.off };
+  const r = await sendBuyer(user, current, buyerInput(fd), await origin());
+  if (!r.ok) return { ok: false, error: Object.values(r.errors)[0] ?? REFERRAL.errors.off };
+  return { ok: true, message: r.referral.emailed ? REFERRAL.sent(r.first, current.loFirst) : REFERRAL.sentNoEmail(r.first, current.loFirst), href: "/partner/send?sent=1#mine" };
+}
+
+/** The same, without JavaScript. */
+export async function sendBuyerAction(fd: FormData): Promise<void> {
+  const r = await sendBuyerNowAction(fd);
+  redirect(r.ok ? `/partner/send?ok=${encodeURIComponent(r.message)}#mine` : `/partner/send?err=${encodeURIComponent(r.error)}`);
+}
+
+/** D109: the buyer's own answer on their link (no sign-in: the signed link is theirs). `yes` is bound. */
+export async function answerConnectAction(token: string, yes: boolean, fd: FormData): Promise<void> {
+  const t = token.slice(0, 600);
+  const r = await answerConnect(t, { yes, channels: fd.getAll("ways").map(String), phone: field(fd, "phone", 40), share: field(fd, "share", 5) });
+  // The page reads the stored answer for its thanks (nothing from the address bar is shown as fact).
+  redirect(r.ok ? `/partner/connect?t=${encodeURIComponent(t)}&done=1` : `/partner/connect?t=${encodeURIComponent(t)}&err=${encodeURIComponent(r.error)}#answer`);
 }
 
 /** "Make a new link" for the closings calendar: the old one stops working. */

@@ -298,7 +298,6 @@ export const PORTAL = {
     ],
   },
   coming: {
-    send: { title: "Send a buyer", body: "Coming soon: send a buyer to your loan officer with their say-so, and see when they've been reached." },
     deals: { title: "Shared deals", body: "Shared deals show here once a buyer you share says yes to updates." },
     messages: { title: "Messages", body: "Messages with your loan officer about a shared deal show here." },
     letters: "Pre-approval letters: coming soon.",
@@ -382,3 +381,148 @@ export const MESSAGE_NOTICE = {
     text: (agent: string, link: string) => `${agent} sent you a message on ${PORTAL_NAME}.\n\nRead it: ${link}\n\n(The message itself isn't in this email.)`,
   },
 };
+
+/**
+ * D109: Send a buyer, the agent's side. The agent's tick is never the buyer's consent: the buyer gets their own link
+ * and says yes (or no thanks) themselves. Nothing is paid, owed or earned for sending anyone (RESPA section 8).
+ */
+export const REFERRAL = {
+  title: "Send a buyer",
+  lede: (lo: string) => `Connect a buyer with ${lo || "your loan officer"}. They'll get an email from ${lo || "your loan officer"} with their own link to say how they'd like to be reached, or no thanks. Nothing is paid, owed or earned for sending anyone.`,
+  homeNote: (lo: string) => `Connect a buyer with ${lo || "your loan officer"}. The buyer says yes or no thanks themselves, on their own link.`,
+  first: "Buyer's first name",
+  last: "Buyer's last name",
+  email: "Buyer's email",
+  phone: "Buyer's mobile (optional)",
+  phoneNote: "So the loan officer has it. Calls and texts wait for the buyer's own yes on their link.",
+  state: "State they're buying in",
+  statePick: "Pick a state",
+  stateNote: "Their loan officer's calls and texts follow that state's rules and time zone.",
+  timeline: "When are they hoping to buy?",
+  timelinePick: "Pick one",
+  timelines: { three_months: "Within 3 months", six_months: "3 to 6 months", later: "More than 6 months", looking: "Just looking" },
+  price: "Price range (optional)",
+  priceAny: "Not sure",
+  prices: { under_300: "Under $300K", "300_500": "$300K to $500K", "500_750": "$500K to $750K", "750_1m": "$750K to $1M", over_1m: "Over $1M" },
+  notes: "Anything that helps (optional)",
+  notesNote: "Where they are in their search, the best time to reach them. Please leave out Social Security numbers, birth dates, account numbers, and anything about family, health, age, religion, background or similar.",
+  asked: (lo: string) => `My buyer asked me to connect them with ${lo || "my loan officer"}.`,
+  askedNote: "This isn't their consent to calls or texts. They give that themselves, on their own link.",
+  preview: "Preview what they'll get",
+  sheetTitle: "What your buyer gets",
+  to: "To",
+  from: "From",
+  subject: "Subject",
+  linkHere: "[their own link]",
+  holdLabel: "Hold to send",
+  foot: (lo: string) => `${lo || "Your loan officer"} is told right away. Nothing else goes to the buyer unless they say yes, and nothing is paid, owed or earned for sending them.`,
+  sent: (first: string, lo: string) => `Sent. ${first} has an email from ${lo || "your loan officer"} with their own link.`,
+  sentNoEmail: (first: string, lo: string) => `Sent to ${lo || "your loan officer"}. The email to ${first} couldn't go yet, so ${lo || "your loan officer"} will follow up.`,
+  mineHeading: "Buyers you've sent",
+  mineEmpty: "None yet.",
+  mineNote: "You'll see more than \"Sent\" only for buyers who said you may be kept updated.",
+  status: {
+    sent: (d: string) => `Sent ${d}`,
+    yes: "Said yes to hearing from your loan officer",
+    talking: "Talking with your loan officer",
+    preApproved: "Pre-approved",
+    deal: "See the deal",
+  },
+  errors: {
+    first: "Enter the buyer's first name.",
+    last: "Enter the buyer's last name.",
+    email: "Enter the buyer's email address.",
+    phone: "That doesn't look like a US phone number.",
+    self: "That's your own email or phone. Enter the buyer's.",
+    state: "Pick the state they're buying in.",
+    timeline: "Pick when they're hoping to buy.",
+    price: "Pick a price range or Not sure.",
+    notes: "Keep the note under 500 characters.",
+    sensitive: "Please leave Social Security numbers, birth dates and account numbers out of the note.",
+    protected: (topic: string) => `The note touches ${topic}. Leave that out: it never factors into a loan.`,
+    respa: "The note mentions something of value for sending a buyer. Nothing is paid or owed for referrals; take that out.",
+    asked: "Tick the box to say your buyer asked you to connect them.",
+    agent: "That email belongs to an agent, not a buyer.",
+    waiting: (first: string, d: string) => `You sent ${first} on ${d} and they haven't answered yet. Their link still works.`,
+    many: "You've sent several buyers today. Try again tomorrow.",
+    off: "Sending buyers isn't available right now.",
+  },
+} as const;
+
+/**
+ * D109: the email the buyer gets, from their loan officer (through the gate: their mailbox, signature and footer). The
+ * words pass the same checks as a typed email (no dates, amounts or promises); the link and the line under it are
+ * added by the server after the checks.
+ */
+export const CONNECT_EMAIL = {
+  subject: (agent: string) => `${agent || "Your agent"} asked me to reach out`,
+  body: (buyerFirst: string, agent: string, loFirst: string) =>
+    `Hi ${buyerFirst || "there"},\n\n${agent || "Your real estate agent"} let me know you'd like help with a home loan, so I'm reaching out. Before I call or text, I'd like your OK. Use your link below to tell me how you'd like to hear from me, or to say no thanks.\n\n${loFirst}`,
+  after: (link: string, agent: string) => `Your link (yours only, for 30 days):\n${link}\n\nIf you didn't ask ${agent || "your agent"} to connect us, choose No thanks there or ignore this email.`,
+  logNote: "[Their own link to say yes or no thanks]",
+} as const;
+
+/** D109: the buyer's own page (no sign-in; the signed link is theirs). */
+export const CONNECT = {
+  title: (lo: string) => `Hear from ${lo || "a loan officer"}?`,
+  lede: (agent: string, lo: string) => `${agent || "Your real estate agent"} told ${lo || "us"} you'd like help with a home loan. Choose how you'd like to be reached, or say no thanks. Either is fine.`,
+  who: "Your loan officer",
+  ways: "How may they reach you?",
+  channels: { email: "Email", text: "Text messages", call: "Phone calls" },
+  phone: "Mobile number",
+  phoneOnFile: (last4: string) => `At the number ending ${last4}.`,
+  consent: (lo: string, company: string) =>
+    `By ticking Text messages or Phone calls and choosing Yes, I agree that ${lo} and ${company} may contact me about home financing at the number given, including automated texts and calls. Agreeing isn't a condition of getting a loan. Message and data rates may apply. Reply STOP to end texts any time.`,
+  share: (agent: string) => `Keep ${agent || "my agent"} updated on my loan's milestones (steps and dates only, never amounts, rates or documents). I can stop this any time.`,
+  shared: (agent: string) => `You've already said ${agent || "your agent"} may be kept updated.`,
+  yes: "Yes, connect me",
+  no: "No thanks",
+  thanksYes: (lo: string) => `Thanks. ${lo || "Your loan officer"} will reach out the way you chose.`,
+  thanksNo: (lo: string) => `Thanks for letting us know. ${lo || "The loan officer"} won't reach out about this.`,
+  answered: "You've already answered. To change anything, reply to the email you got.",
+  bad: "This link has expired or was replaced by a newer one. Ask your agent or the loan officer for a new one.",
+  foot: "For home buyers",
+  errors: {
+    none: "Tick at least one way to reach you, or choose No thanks.",
+    phone: "Add a mobile number (a US number) for texts or calls.",
+  },
+  /** Stored with the consent: what the buyer ticked and the exact words beside it. */
+  proof: (ways: string, words: string) => `Buyer's own link (sent by their agent through the partner portal): chose ${ways}. "${words}"`,
+  shareProof: (agent: string) => `Buyer's own link: ticked "Keep ${agent || "my agent"} updated on my loan's milestones"`,
+} as const;
+
+/** D109: buyers from agents, the loan officer's side. */
+export const BUYERS = {
+  title: (first: string) => `${first}, sent by your agent`,
+  homeTitle: (n: number) => `${n} buyer${n === 1 ? "" : "s"} from your agents`,
+  homeLine: (agent: string, d: string, state: string) => `Sent by ${agent} · ${d} · ${state}`,
+  homeState: { waiting: "waiting for their answer", yes: "said yes", notEmailed: "their email didn't go" },
+  open: "Open",
+  sentBy: (agent: string, d: string) => `Sent by ${agent} on ${d}.`,
+  respa: "Nothing is paid, owed or earned for this buyer, either way.",
+  fields: { email: "Email", phone: "Mobile", state: "Buying in", timeline: "Hoping to buy", price: "Price range", notes: "Agent's note", none: "Not given" },
+  answer: "The buyer's answer",
+  waiting: "Waiting for the buyer. Their link works for 30 days.",
+  yes: (ways: string) => `Said yes: ${ways}.`,
+  no: "Said no thanks. Nothing more goes to them about this.",
+  shares: "They said the agent may be kept updated.",
+  noShare: "They haven't said the agent may be kept updated.",
+  emailed: "The email with their link went out.",
+  notEmailed: (why: string) => `The email with their link didn't go: ${why}`,
+  resend: "Send their link again",
+  resendBody: (first: string) => `${first} gets the same email again with a new link. The old link stops working.`,
+  resendHold: "Hold to send it again",
+  resent: (first: string) => `Sent ${first} a new link.`,
+  contact: "Their page",
+  count: (n: number) => `${n} buyer${n === 1 ? "" : "s"} sent`,
+  section: "Buyers this agent sent",
+  sectionEmpty: "None yet.",
+  back: "All partners",
+  details: "What the agent told us",
+  toLo: {
+    subject: (agent: string) => `${agent} sent you a buyer on ${PORTAL_NAME}`,
+    text: (agent: string, buyer: string, link: string) => `${agent} sent you a buyer: ${buyer}. They have an email from you with their own link to say how you may reach them.\n\nOpen: ${link}\n\n(Their details aren't in this email.)`,
+  },
+  note: (agent: string, d: string) => `Sent by ${agent} on ${PORTAL_NAME}, ${d}.`,
+  source: (agent: string) => `Agent: ${agent}`,
+} as const;

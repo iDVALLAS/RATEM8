@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PORTAL as P, portalTitle } from "@/lib/content/partner-portal";
+import { PORTAL as P, REFERRAL, portalTitle } from "@/lib/content/partner-portal";
 import { otherBuyers, sharedDeals, unreadFrom } from "@/lib/partners/deals";
 import { partnerStore } from "@/lib/partners/store";
 import { ppM8On } from "@/lib/partners/switch";
@@ -53,8 +53,9 @@ export default async function PartnerHome() {
           </section>
         ) : null}
         <section className="pp-card" aria-labelledby="pp-send-h">
-          <h2 id="pp-send-h">{P.home.sendHeading} <span className="pp-soon">Coming soon</span></h2>
-          <p>{P.coming.send.body}</p>
+          <h2 id="pp-send-h">{P.home.sendHeading}</h2>
+          <p>{REFERRAL.homeNote(ws.loFirst)}</p>
+          <a className="mlo-btn mlo-btn--ghost" href="/partner/send">{REFERRAL.title}</a>
         </section>
         <section className="pp-card" aria-labelledby="pp-inv-h">
           <h2 id="pp-inv-h">{P.home.inviteHeading}</h2>

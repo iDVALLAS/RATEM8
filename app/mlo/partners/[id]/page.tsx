@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import PageShell from "@/app/mlo/CcShell";
 import { requireViewer } from "@/lib/mlo/page-auth";
 import { decodeFlash } from "@/lib/mlo/flash";
-import { PARTNERS_PAGE as L, PORTAL as P, PORTAL_NAME } from "@/lib/content/partner-portal";
+import { BUYERS, PARTNERS_PAGE as L, PORTAL as P, PORTAL_NAME } from "@/lib/content/partner-portal";
+import { answerLine, referralsForBook } from "@/lib/partners/referrals";
 import { contactStore } from "@/lib/contacts/store";
 import { partnerBook } from "@/lib/partners/invite";
 import { otherBuyers, sharedDeals } from "@/lib/partners/deals";
@@ -23,6 +24,7 @@ export const metadata: Metadata = { title: PORTAL_NAME, robots: { index: false, 
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" });
 const ID = /^[\w-]{1,80}$/;
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
 
 /**
  * /mlo/partners/<id> — D108: one partner, in your own book only. Their shared deals exactly as they see them, a
@@ -41,6 +43,8 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
   const first = agent?.firstName || (user?.name ?? "").split(/\s+/)[0] || "";
   if (t.general.unread || t.deals.some((x) => x.unread)) for (const loanId of [GENERAL, ...t.deals.filter((x) => x.unread).map((x) => x.deal.loanId)]) await markRead(p, "lo", loanId);
   const canWrite = p.status === "active";
+  // D109: the buyers this agent sent (the loan officer's own list).
+  const sent = (await referralsForBook(me)).filter((x) => x.referral.partnerId === p.id);
   const threads = [{ id: GENERAL, anchor: "general", title: L.generalHeading, messages: t.general.messages }, ...t.deals.map((x) => ({ id: x.deal.loanId, anchor: `deal-${x.deal.loanId}`, title: x.deal.name, messages: x.messages }))];
   return (
     <PageShell>
@@ -59,6 +63,25 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
             <p className="mlo-note">{L.noDeals}</p>
           )}
           {others ? <p className="mlo-note pp-others">{L.othersLine(others, first)}</p> : null}
+        </section>
+
+        <section className="mlo-section" id="buyers" aria-labelledby="pp-b-h">
+          <h2 id="pp-b-h">{BUYERS.section}</h2>
+          {sent.length ? (
+            <ul className="pp-list">
+              {sent.map(({ referral: r }) => (
+                <li key={r.id} className="pp-row" data-referral={r.id}>
+                  <div className="pp-row__main">
+                    <span className="pp-row__name">{r.buyerFirst} {r.buyerLast}</span>
+                    <span className="pp-row__meta"><span>{day(r.at)}</span><span>{answerLine(r)}</span></span>
+                  </div>
+                  <div className="pp-row__acts"><Link className="mlo-btn mlo-btn--ghost" href={`/mlo/partners/buyers/${encodeURIComponent(r.id)}`}>{BUYERS.open}</Link></div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mlo-note">{BUYERS.sectionEmpty}</p>
+          )}
         </section>
 
         {threads.map((th) => (

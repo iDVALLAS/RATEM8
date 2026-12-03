@@ -540,7 +540,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     12 h or 30 days (hashed). One agent, many LOs: workspace switcher, each LO sees only their own. Pause/Resume/Remove (LO only, ConfirmHold),
     contact card `data-partner-card`, Lists for your team "Invite these N agents", Your settings `#agent-m8` per-LO switch; `PP_PORTAL="false"`
     turns it all off. Agents may suggest an agent (5/day, LO decides; no reward). `lib/partners/respa.ts` `portalCopyIssue` (nothing of value
-    tied to referrals or invites), `fairShare` (D111), `future.ts` seams D109–D113; Send a buyer says "Coming soon" (Deals, Messages: D108).
+    tied to referrals or invites), `fairShare` (D111), `future.ts` seams D110–D113 (Deals, Messages: D108; Send a buyer: D109).
     `/partner` is public in stealth and the C22 lock (noindex, no-store). `PP_DEV_LOGIN=1` = local `/api/partner/dev-login`.
     D108 shared deals (`lib/partners/{deals,messages,notices,ical,m8}.ts`, `/partner/{deals,messages,closings,m8}`, `/mlo/partners/<id>`): a deal shows
     only while the buyer's `partnerUpdates` yes names this agent in the same book (read live; closed 60 days): "Ann L.", milestones from the Journey
@@ -553,6 +553,13 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     "Make a new link"), "Closing: Ann L." only. Ask M8 (`lib/prompts/agent-m8.ts`, server-only): disclosure first, fixed answers before any call
     (protected, hardship, referral value, rates, promises, a buyer), no tools, public guard + own canaries + `portalCopyIssue`, public limits,
     FAQ without a key, nothing saved, `PP_M8="false"`; red team `tests/agent-m8-redteam.spec.ts`. Dev: `/api/partner/dev-login?…&deal=1`.
+    D109 Send a buyer (`lib/partners/referrals.ts`, `referral-fields.ts`, `pp_referrals`, `/partner/send`, buyer page `/partner/connect?t=`,
+    `/mlo/partners/buyers/<id>`, Home card `HomeCards.tsx`): name, email, buying state (the gate's time zone), timeline, optional mobile/price/note
+    (no SSN/DOB/account; protected traits and value for referrals refused), the agent's "asked me to connect" tick is never consent; preview + hold;
+    the buyer joins the LO's book as a lead (`agent_partner`, `lead:agent-<name>`, D83 event `namesYou: false`) or merges, no consent written;
+    `sendEmail` from the LO (service, template, checked) with a signed 30-day link after the checks; LO told by email + Home card; the buyer's own
+    page records `web_form` yes per ticked channel (never `ai_call`) with the words, optional `partnerUpdates` yes for the agent, No thanks = stops
+    only on a person the referral added; agent sees "Sent" unless shared; 10/day, one waiting link per buyer; resend bumps `linkVersion`.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -672,7 +679,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1701 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1715 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.
