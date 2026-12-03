@@ -578,6 +578,15 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     one; agree = the LO's share as a DRAFT expense (`source: "partner"`, advertising, per-kind lead source); any later change → draft, expense out,
     agree again; both sign-offs (`cardSignoff` + agent name/brokerage/license) and EHO on the piece; `log` = the record; assistants read only.
     Audit `partner.comarketing_*`. Dev `&marketing=1`.
+    D112 stay in touch (`lib/partners/{notes,checkins,learn}.ts`, `pp_notes`, copy `lib/content/partner-learn.ts`, `/partner/learn[/<id>]`,
+    `/mlo/partners/notes`, `/mlo/partners#check-in`): `tellAgent` also texts "message waiting" (no words) only with `textUpdates`, through
+    `sendText` (service), same 30-min claim. Learn: 8 LoanM8-written lessons (no rates/payments/promises), "Ask <LO> about this" → General via
+    D108 checks. Market note: one per book per Pacific month; `marketNoteIssue` (private, rates/Fed/payments/%, promises, pressure/forecasts,
+    fair housing with the area scrubbed, protected, value for referrals, lead advice, hardship); "Draft it with M8" disclosure first, checks
+    before any call, 10/day, "concierge" route, nonce blocks, zod strict, kept only if rules + `figuresOk` pass, else the LO's words; Share =
+    preview + hold, shows on active agents' Learn, first share emails each once a month (marketing, gate, no words, link after checks), never
+    texted; Take it down; assistants read only. Check-ins: active agents with no LO message in 30 days (Home + `#check-in`), "Remind me in 2
+    weeks" (`checkInAfter`); nothing drafted. Red team `tests/market-note-redteam.spec.ts`. Dev `&note=1`, `&quiet=1`.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -697,7 +706,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1754 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1829 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

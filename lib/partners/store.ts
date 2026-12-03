@@ -15,6 +15,7 @@
  *  pp_letters      D110: an agent asking for a pre-approval letter, and the letter sent (a = partner id, b = loan officer's user id)
  *  pp_preapprovals D110: what the loan officer approved, on file per loan (id = loan id, a = loan officer's user id)
  *  pp_comarketing  D111: a shared marketing piece, each side's fair share and the agreement (a = partner id, b = loan officer's user id)
+ *  pp_notes        D112: a loan officer's monthly market note for their agents (a = loan officer's user id, b = month)
  *
  * Seams for later patches are types only (lib/partners/future.ts): pp_events (D113).
  */
@@ -42,6 +43,8 @@ export type PartnerSettings = {
   textUpdates: boolean;
   /** D108: bumping it revokes the agent's calendar link. */
   icalVersion: number;
+  /** D112: "Remind me in 2 weeks" on a check-in: no reminder for this agent before this time. */
+  checkInAfter?: string | null;
 };
 
 export type Partner = {
@@ -171,6 +174,32 @@ export type CoMarketing = {
 export { BUYER_CHANNELS, PRICE_RANGES, TIMELINES, type BuyerChannel, type PriceRange, type Timeline };
 
 /**
+ * D112: a loan officer's monthly market note for the agents in their portal. Never a rate or a rate forecast; nothing
+ * of value. Agents see it only once the loan officer shares it (preview + hold); one share a month.
+ */
+export type MarketNote = {
+  id: string;
+  ownerUserId: string;
+  /** "YYYY-MM" (Pacific): one note a month. */
+  month: string;
+  title: string;
+  /** The area it's about, as the loan officer wrote it ("North Seattle"). */
+  area: string;
+  body: string;
+  status: "draft" | "shared" | "withdrawn";
+  /** How the words came to be: typed, drafted by M8 from the loan officer's notes, or the plain template. */
+  source: "typed" | "m8" | "template";
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  sharedAt: string | null;
+  sharedBy: string | null;
+  /** Emails that went to agents when it was shared, and the ones the gate held. */
+  emailed: number;
+  held: number;
+};
+
+/**
  * D109: a buyer an agent sent. The agent's tick ("my buyer asked me to connect them with you") is never consent:
  * `answer` is the buyer's own, from their own link. No SSN, birth date or account number is ever kept here.
  */
@@ -282,6 +311,7 @@ const KEYS = {
   letters: { a: (d: LetterRequest) => d.partnerId, b: (d: LetterRequest) => d.ownerUserId } as Keys<LetterRequest>,
   preapprovals: { a: (d: PreApproval) => d.ownerUserId } as Keys<PreApproval>,
   comarketing: { a: (d: CoMarketing) => d.partnerId, b: (d: CoMarketing) => d.ownerUserId } as Keys<CoMarketing>,
+  notes: { a: (d: MarketNote) => d.ownerUserId, b: (d: MarketNote) => d.month } as Keys<MarketNote>,
 };
 
 type Tables = {
@@ -296,6 +326,7 @@ type Tables = {
   letters: Table<LetterRequest>;
   preapprovals: Table<PreApproval>;
   comarketing: Table<CoMarketing>;
+  notes: Table<MarketNote>;
 };
 
 export class PartnerStore {
@@ -422,6 +453,16 @@ export class PartnerStore {
   putPiece(x: CoMarketing) {
     return this.t.comarketing.put(x);
   }
+  // ---- D112: market notes ----
+  note(id: string) {
+    return this.t.notes.get(id);
+  }
+  notesOf(ownerUserId: string) {
+    return this.t.notes.by("a", ownerUserId, 500);
+  }
+  putNote(x: MarketNote) {
+    return this.t.notes.put(x);
+  }
 }
 
 const memoryTables = (): Tables => ({
@@ -436,6 +477,7 @@ const memoryTables = (): Tables => ({
   letters: memoryTable(KEYS.letters),
   preapprovals: memoryTable(KEYS.preapprovals),
   comarketing: memoryTable(KEYS.comarketing),
+  notes: memoryTable(KEYS.notes),
 });
 
 let override: PartnerStore | null = null;
@@ -463,6 +505,7 @@ export function partnerStore(): PartnerStore {
       letters: neonTable(q, "pp_letters", KEYS.letters),
       preapprovals: neonTable(q, "pp_preapprovals", KEYS.preapprovals),
       comarketing: neonTable(q, "pp_comarketing", KEYS.comarketing),
+      notes: neonTable(q, "pp_notes", KEYS.notes),
     });
   }
   return neonStore;

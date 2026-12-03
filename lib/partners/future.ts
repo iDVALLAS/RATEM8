@@ -6,7 +6,7 @@
  *                          loan officer's new contact, through the gate). Nothing is paid or owed for it.
  *  D110 Pre-approval letters  (shipped: lib/partners/letters.ts) letters the loan officer approves, shown to the agent only with the buyer's yes.
  *  D111 Co-marketing       (shipped: lib/partners/comarketing.ts) shared pieces, each side paying its fair share (respa.ts `fairShare`, `splitOf`).
- *  D112 Messages/education general education, never tied to referrals.
+ *  D112 Learn             (shipped: lib/partners/{notes,checkins,learn}.ts) lessons, the monthly market note, check-in reminders.
  *  D113 Partnership health pp_events (what happened, never message bodies), for the loan officer only.
  *  Face ID for agents      a platform passkey like D94, on the agent's side only (own table, own challenge cookie).
  */
@@ -21,4 +21,4 @@ export type { CoMarketing } from "./store";
 export type PortalEvent = { id: string; partnerId: string; kind: "signin" | "deal_viewed" | "message" | "notice_sent" | "notice_held" | "invite_sent" | "paused" | "removed"; at: string };
 
 /** Which later features are on. All off until their patch ships; a page shows "coming soon" for each. */
-export const COMING = { sendBuyer: true, letters: true, coMarketing: true, education: false, health: false, faceId: false } as const;
+export const COMING = { sendBuyer: true, letters: true, coMarketing: true, education: true, health: false, faceId: false } as const;

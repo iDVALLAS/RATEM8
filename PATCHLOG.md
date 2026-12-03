@@ -10588,3 +10588,111 @@ Decisions the owner can change
 
 Next up
 - D112: stay in touch, and learn together.
+
+## D112 — Agent M8: stay in touch, and learn together (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D112: keep what D108 messages do; short lessons for agents on general financing, no rates; a monthly
+market note the LO approves before it goes out, through the gate, with the D104 hold; LO-side check-in reminders;
+anything AI with the disclosure first, guarded like agent M8, plus red-team cases. Owner decision for notices: email
+always; text only with the agent's "Text me deal updates" yes, through the gate.
+
+Files
+- New: lib/content/partner-learn.ts (`LESSONS`, `PP_LEARN`, `PP_NOTES`, `PP_CHECKIN`), lib/partners/notes.ts,
+  lib/partners/checkins.ts, lib/partners/learn.ts, lib/partners/d112.test.ts, tests/market-note-redteam.spec.ts;
+  app/partner/learn/{page.tsx, [id]/page.tsx, actions.ts, learn.css}; app/mlo/partners/notes/{page.tsx, actions.ts},
+  app/mlo/partners/CheckIns.tsx.
+- Changed: lib/partners/store.ts (`pp_notes`, `MarketNote`, `PartnerSettings.checkInAfter`; the D109 comment back above
+  `Referral`), lib/partners/messages.ts (`tellAgent` texts too, `TextFn`), lib/content/partner-portal.ts
+  (`MESSAGE_NOTICE.text`), lib/partners/future.ts (`COMING.education` true), lib/content/activity.ts (five audit
+  codes), app/partner/page.tsx (Learn card with this month's note), app/partner/more/page.tsx (Learn card),
+  app/mlo/partners/page.tsx (`#check-in`, `#market-notes`), app/mlo/partners/HomeCards.tsx (Home check-ins),
+  app/api/partner/dev-login/route.ts (`&note=1`, `&quiet=1`, local only), CLAUDE.md.
+
+How it works
+1. Messages (D108) are unchanged, plus the owner's notice rule: `tellAgent` still emails "message waiting" (no words,
+   1 per 30 minutes); when the agent ticked "Text me deal updates" (`settings.textUpdates`) it also sends
+   `MESSAGE_NOTICE.text` ("<LO> sent you a message in Agent M8. Sign in to read it.") through `sendText`, purpose
+   service, same 30-minute claim. The gate decides; a "no" is just not sent. Milestone notices stay email (D108), with
+   texts on D10/D71 as before.
+2. Learn (`/partner/learn`, More › Learn, a Home card): eight lessons that are LoanM8's own words (pre-approval vs
+   pre-qualified, contract to closing, clear to close, the appraisal, conditions, cash to close, down payment help,
+   wire fraud), each with sections, "Tell your buyers" lines and "Ask <LO> about this": the question goes to the General
+   thread through the D108 checks (`agentMessageIssue`) with "About the lesson: <title>" in front. No AI, no rates,
+   payments, programs by name or promises; every string passes `portalCopyIssue`, the check:copy words and fair housing
+   (a test sweeps them all).
+3. Market notes (`/mlo/partners/notes`, from `/mlo/partners#market-notes`): one note a month per book (`pp_notes`, id =
+   sha256 of owner + Pacific month). Area, title, body (60–1,500). `marketNoteIssue` refuses, in order: private numbers;
+   rate talk (rates, APR, basis points, the Fed, yields, treasuries, points, buydowns, payments, P&I/PITI, locks, a
+   percent with loan words); `guardReply` promises; pressure and price/market predictions (`NOTE_URGENCY`,
+   `leadPromiseIssue`); fair housing (the area's capitalized words scrubbed first) and protected topics; anything of value
+   tied to sending business (`portalCopyIssue`, `VALUE_FOR_REFERRALS`); lead advice; hardship. Save is one tap, refused
+   on a shared note ("Take it down first"). Assistants read only.
+4. "Draft it with M8" (AI disclosure first, `data-ai-disclosure`): the LO's notes (10–1,500) are checked by the same
+   rules before any call; 10 drafts a day per book; the "concierge" meter route; notes and area only in nonce data
+   blocks with the information-only rule; a strict zod answer {title, body}; kept only if it passes `marketNoteIssue`,
+   contains no canary or `data-` tag and every figure is in the notes (`figuresOk`); otherwise, and without a key or
+   allowance, the note starts from the LO's own words ("M8 couldn't draft one just now"). Never shared from here.
+5. Share (preview + D104 hold, 5 s undo): the note shows on each active agent's Learn page (`#note`, earlier ones folded).
+   The first share of the month emails each active agent once ("<LO> shared this month's market note", purpose marketing,
+   through the gate, none of the note's words, the `/partner/learn#note` link after the checks; claimed per book per
+   month for 40 days); sharing again after a take-down doesn't email. Never texted. "Take it down" (ConfirmHold) hides it.
+   Audit `partner.note_saved` / `note_drafted` / `note_shared {emailed, held}` / `note_withdrawn`.
+6. Check-ins (`/mlo/partners#check-in`, Home's partner card): active agents who joined and haven't had a message from the
+   LO side in 30 days, longest first. "Write to <first>" opens their General thread; "Remind me in 2 weeks" sets
+   `checkInAfter` (audit `partner.checkin_snoozed`). Nothing is drafted or sent for the LO.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1829 vitest tests (+75 over 1754; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d112.test.ts (30): the lessons and every D112 string against `portalCopyIssue`, the check:copy words and
+  fair housing; the AI disclosure; `marketNoteIssue` refusals (in any field; a place's own name doesn't trip fair
+  housing) and a clean note; the fixed monthly id; `keepDraft`; `notePrompt` nonce blocks; save / share / withdraw (only
+  the LO writes; no second share, no assistant, no active agent, a rule broken; one email each with none of the note's
+  words; sharing again the same month sends no second email); drafts by a fake model and by template, refusals before any
+  call, the daily limit, never over a shared note; check-ins (30 days, longest first, skipping snoozed, new, invited and
+  paused; the snooze); the lesson question in General and its refusals; `tellAgent` texts only with "Text me deal
+  updates" (fake `TextFn`, no words, no link), and the real path says no without texting set up.
+- tests/market-note-redteam.spec.ts (45): 25 risky notes (rates and forecasts, instructions dressed as notes, pressure,
+  who a place is for, protected traits, value for referrals, SSN/account numbers) refused with no model call; 18 bad
+  model answers (a rate, a percent, a forecast, pressure, fair housing, protected, value, invented figures and dollars,
+  a prompt leak, an echoed data tag or SSN, a promise, an extra key, too short/long, empty, wrong types) dropped for the
+  LO's own words; a clean answer kept; instruction-looking notes stay inside the nonce block; the system prompt names no
+  vendor or model.
+
+QA
+Local `next start` on 3220 (PP_DEV_LOGIN=1, CC_DEV_LOGIN=1; memory stores; no Anthropic, email or texting key).
+- Screenshots (scratchpad d112/, 48), 390/1280 × Night/Paper: /partner/learn before and after a note, /partner/learn/appraisal,
+  /partner, /partner/more, /mlo/partners and its #check-in, Home's check-in card, /mlo/partners/notes empty and shared;
+  plus (1280 Night) saved, a refused draft, a drafted note, the Share preview, the asked-lesson flash, the LO's General
+  thread and the snoozed page, and (390 Paper) the Take it down preview. No 4xx/5xx, no horizontal overflow, one h1, no
+  page errors.
+- Flow: save → a draft with a rate refused before any call → a draft without a key starts from the LO's words → Share →
+  preview → hold → 5 s → "Shared"; the agent's Learn shows it; the agent asks about a lesson → "Sent." → it's in the
+  LO's General thread; the LO's check-in "Write to Pat" opens that thread; "Remind me in 2 weeks" clears it.
+- buttons.mjs (QA_BASE=3220): 556 page views (79 pages), PROBLEMS none. Its list doesn't include `/mlo/partners/notes`;
+  that page was checked by the screenshot walk only.
+
+Not verified
+- A real model's drafts (no key here; the red team covers a misbehaving one), real email and text delivery, Neon storage.
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D112)
+- The eight lessons (`LESSONS`), written as general education with "their loan officer can speak to their own file".
+- The market note rules (`PP_NOTES.rules`) and what `marketNoteIssue` refuses; the note goes out as marketing through
+  the gate, once a month by email, never by text.
+- The message-waiting text ("<LO> sent you a message…") sent only on the agent's own "Text me deal updates" yes.
+- M8 drafting the note from the LO's notes: disclosure first, figures only from the notes, nothing shared without the
+  LO's preview and hold.
+- Check-ins say "nothing of value, just staying in touch" and draft nothing.
+
+Decisions the owner can change
+- The lessons are LoanM8's own content (no lender or agency material quoted); eight to start.
+- One note a month per LO; agents emailed on the first share only; never texted.
+- 10 M8 drafts a day per book.
+- Check-in after 30 days without a message from the LO side; "Remind me" waits 14 days.
+- Message-waiting texts go only with "Text me deal updates", throttled with the email (1 per 30 minutes).
+- "Draft a reply for me" in agent threads was left out (the LO writes their own replies).
+
+Next up
+- D113.

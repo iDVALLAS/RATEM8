@@ -10,6 +10,10 @@ import { loPortalOn, partnerBook } from "@/lib/partners/invite";
 import { portalOn } from "@/lib/partners/switch";
 import { partnerCounts } from "@/lib/partners/deals";
 import { buyerCounts } from "@/lib/partners/referrals";
+import { checkInsFor } from "@/lib/partners/checkins";
+import { PP_NOTES } from "@/lib/content/partner-learn";
+import CheckIns from "./CheckIns";
+import "@/app/partner/learn/learn.css";
 import PageHead from "../PageHead";
 import { FlashBox } from "../MloChrome";
 import { ConfirmHold } from "../hold/ActionPreview";
@@ -45,6 +49,8 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
   const counts = await partnerCounts(rows.map((r) => r.partner));
   // D109: buyers each agent sent (the loan officer's own count; the agent never sees one).
   const buyers = book ? await buyerCounts(book) : new Map<string, number>();
+  // D112: agents you haven't written to in 30 days.
+  const due = await checkInsFor(me).catch(() => []);
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -74,6 +80,8 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
             </ul>
           </section>
         ) : null}
+
+        <CheckIns due={due} />
 
         <section className="mlo-section" id="partners" aria-labelledby="pp-list-h">
           <h2 id="pp-list-h">Your partners</h2>
@@ -122,6 +130,12 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
           ) : (
             <p className="mlo-note">{L.empty}</p>
           )}
+        </section>
+
+        <section className="mlo-section" id="market-notes" aria-labelledby="pp-mn-h">
+          <h2 id="pp-mn-h">{PP_NOTES.link}</h2>
+          <p className="mlo-note">{PP_NOTES.linkNote}</p>
+          <div className="mlo-actions"><Link className="mlo-btn mlo-btn--ghost" href="/mlo/partners/notes">{PP_NOTES.link}</Link></div>
         </section>
 
         <section className="mlo-section" id="invite" aria-labelledby="pp-inv-h">

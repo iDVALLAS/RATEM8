@@ -1,0 +1,37 @@
+/* D112: Learn (the agent's lessons and their loan officer's market note) and the loan officer's market notes page.
+   Tokens only; 44px targets; nothing wider than the screen. */
+.pp-lessons { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.pp-lesson { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--rule); }
+.pp-lesson__main { min-width: 0; flex: 1 1 18rem; display: grid; gap: 2px; }
+.pp-lesson__name { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.pp-lesson__what { color: var(--fg-soft); font-size: 14px; overflow-wrap: anywhere; }
+.pp-lesson__meta { color: var(--muted); font-size: 13px; }
+.pp-lesson__go { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pp-mnote { display: grid; gap: 8px; min-width: 0; }
+.pp-mnote__title { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.pp-mnote__meta { margin: 0; color: var(--muted); font-size: 13px; }
+.pp-mnote__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; color: var(--fg); }
+.pp-mnote-earlier { margin-top: 12px; }
+.pp-mnote-earlier summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-weight: 600; }
+.pp-mnote-earlier .pp-mnote { padding: 12px 0; border-top: 1px solid var(--rule); }
+.pp-back { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pp-lesson-body { display: grid; gap: 4px; max-width: 44rem; }
+.pp-lesson-body h2 { margin: 16px 0 2px; font-size: 1.05rem; font-weight: 600; color: var(--fg); }
+.pp-lesson-body p { margin: 0; line-height: 1.6; color: var(--fg); }
+.pp-tell { margin: 18px 0; max-width: 44rem; }
+.pp-tell p { margin: 6px 0 0; color: var(--fg); line-height: 1.55; }
+.pp-askideas { margin: 6px 0 12px; padding-left: 1.2em; color: var(--fg-soft); display: grid; gap: 4px; }
+.pp-ask { display: grid; gap: 12px; max-width: 44rem; }
+.pp-ask textarea { min-height: 6rem; }
+.cc-note-form { display: grid; gap: 12px; max-width: 48rem; }
+.cc-note-form textarea { min-height: 12rem; }
+.cc-note-row { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.cc-note-preview { max-width: 44rem; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--rule-strong); background: var(--bg-sunken); }
+.cc-note-rules { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 4px; color: var(--fg-soft); }
+.cc-checkins { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.cc-checkin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--rule); }
+.cc-checkin__main { min-width: 0; display: grid; gap: 2px; }
+.cc-checkin__name { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.cc-checkin__meta { color: var(--muted); font-size: 13.5px; }
+.cc-checkin .mlo-actions { margin: 0; }
+.pp-lessons-card { margin-top: 14px; }

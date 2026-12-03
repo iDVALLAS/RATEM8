@@ -19,6 +19,7 @@ import { guardReply } from "@/lib/m8/guard";
 import { incr } from "@/lib/m8/kv";
 import { protectedTopic } from "@/lib/concierge/guard";
 import { sendEmail, type ResendMsg } from "@/lib/messaging/email";
+import { sendText } from "@/lib/messaging/service";
 import { MESSAGE_NOTICE, NOTICE, PORTAL } from "@/lib/content/partner-portal";
 import { CONFIG } from "@/lib/config";
 import { partnerStore, type Partner, type PortalMessage } from "./store";
@@ -109,7 +110,7 @@ export async function postAgentMessage(user: PartnerUser, ws: Workspace, loanId:
   return { ok: true };
 }
 
-export type LoPostOutcome = { ok: true; emailed: boolean; why: string | null; first: string } | { ok: false; error: string };
+export type LoPostOutcome = { ok: true; emailed: boolean; why: string | null; first: string; texted?: boolean } | { ok: false; error: string };
 
 /** The loan officer (or their assistant) writes. The agent sees it in the portal; an email says one is waiting. */
 export async function postLoMessage(actor: User, partnerId: string, loanId: string, raw: string, origin: string | null, now = new Date(), send?: (m: ResendMsg) => Promise<{ ok: boolean; id: string | null }>): Promise<LoPostOutcome> {
@@ -131,13 +132,17 @@ export async function postLoMessage(actor: User, partnerId: string, loanId: stri
 
 /**
  * The email that says a message is waiting (none of its words): at most one every 30 minutes per agent, and only
- * through the gate. D110's letter replies use it too.
+ * through the gate. D110's letter replies use it too. D112: when the agent ticked "Text me deal updates" (recorded on
+ * the agent contact as a service text yes), a short fixed text goes too, through the gate, with no words and no link.
  */
-export async function tellAgent(actor: User, p: Partner, loanId: string, dealName: string | null, loFirst: string, origin: string | null, now = new Date(), send?: (m: ResendMsg) => Promise<{ ok: boolean; id: string | null }>): Promise<{ emailed: boolean; why: string | null; first: string }> {
+export type TextFn = typeof sendText;
+export async function tellAgent(actor: User, p: Partner, loanId: string, dealName: string | null, loFirst: string, origin: string | null, now = new Date(), send?: (m: ResendMsg) => Promise<{ ok: boolean; id: string | null }>, text: TextFn = sendText): Promise<{ emailed: boolean; why: string | null; first: string; texted: boolean }> {
   const agentUser = p.partnerUserId ? await partnerStore().user(p.partnerUserId) : null;
   const first = firstOf(agentUser?.name) || "They";
-  if ((await incr(`pp:msg:agentnote:${p.id}:${Math.floor(now.getTime() / 1_800_000)}`, 2000)) > 1) return { emailed: false, why: null, first };
+  if ((await incr(`pp:msg:agentnote:${p.id}:${Math.floor(now.getTime() / 1_800_000)}`, 2000)) > 1) return { emailed: false, why: null, first, texted: false };
   const link = `${base(origin)}/partner/messages${loanId === GENERAL ? "" : `?d=${encodeURIComponent(loanId)}`}`;
   const r = await sendEmail(actor, p.agentContactId, MESSAGE_NOTICE.subject(loFirst), MESSAGE_NOTICE.body(first === "They" ? "" : first, loFirst, dealName), "service", now, send, { origin: "human", after: { text: NOTICE.after(link), note: NOTICE.logNote } }).catch(() => ({ ok: false as const, error: "the email couldn't go" }));
-  return { emailed: r.ok, why: r.ok ? null : "error" in r ? r.error : null, first };
+  // The gate decides (consent, quiet hours, a stop); a text that can't go changes nothing else.
+  const t = p.settings?.textUpdates ? await text(actor, p.agentContactId, MESSAGE_NOTICE.text(loFirst), "service", null, now, { origin: "human" }).catch(() => null) : null;
+  return { emailed: r.ok, why: r.ok ? null : "error" in r ? r.error : null, first, texted: !!t?.ok };
 }

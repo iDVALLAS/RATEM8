@@ -3,7 +3,9 @@ import type { User } from "@/lib/accounts/store";
 import { BUYERS as B, PP_LETTER as L } from "@/lib/content/partner-portal";
 import { homeBuyers, shown } from "@/lib/partners/referrals";
 import { homeLetters } from "@/lib/partners/letters";
+import { checkInsFor } from "@/lib/partners/checkins";
 import { Icon } from "../icons";
+import CheckIns from "./CheckIns";
 
 /**
  * D109: Home's card for the partner portal: buyers agents sent that the loan officer hasn't opened yet (the last 30
@@ -11,10 +13,11 @@ import { Icon } from "../icons";
  * ("Make the letter"). Renders nothing when there's nothing new.
  */
 export default async function PartnerHomeCards({ user }: { user: User }) {
-  const [buyers, letters] = await Promise.all([homeBuyers(user).catch(() => []), homeLetters(user).catch(() => [])]);
-  if (!buyers.length && !letters.length) return null;
+  const [buyers, letters, due] = await Promise.all([homeBuyers(user).catch(() => []), homeLetters(user).catch(() => []), checkInsFor(user).catch(() => [])]);
+  if (!buyers.length && !letters.length && !due.length) return null;
   return (
     <>
+      <CheckIns due={due} home />
       {letters.length ? (
         <section id="partner-letters" aria-labelledby="partner-letters-h">
           <div className="cc-sechead"><h2 id="partner-letters-h">{L.homeTitle(letters.length)}</h2></div>

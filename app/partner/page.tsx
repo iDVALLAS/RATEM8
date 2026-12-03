@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PORTAL as P, REFERRAL, portalTitle } from "@/lib/content/partner-portal";
+import { PP_LEARN as L } from "@/lib/content/partner-learn";
 import { otherBuyers, sharedDeals, unreadFrom } from "@/lib/partners/deals";
+import { noteMonth, sharedNotesFor } from "@/lib/partners/notes";
 import { partnerStore } from "@/lib/partners/store";
 import { ppM8On } from "@/lib/partners/switch";
 import PortalShell from "./PortalShell";
@@ -8,6 +11,8 @@ import NotAvailable from "./NotAvailable";
 import LoCard from "./LoCard";
 import DealCard from "./DealCard";
 import { requirePortal } from "./session";
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Home" };
@@ -21,7 +26,9 @@ export default async function PartnerHome() {
   if (v.off) return <NotAvailable />;
   const ws = v.current;
   if (!ws) return <NotAvailable signedIn />;
-  const [deals, others, msgs] = await Promise.all([sharedDeals(ws.partner), otherBuyers(ws.partner), partnerStore().messages(ws.partner.id)]);
+  const [deals, others, msgs, notes] = await Promise.all([sharedDeals(ws.partner), otherBuyers(ws.partner), partnerStore().messages(ws.partner.id), sharedNotesFor(ws, 1)]);
+  // D112: this month's market note leads the Learn card while it's this month's.
+  const note = notes[0] && notes[0].month === noteMonth(new Date()) ? notes[0] : null;
   return (
     <PortalShell ws={v} active="home">
       <h1>{portalTitle(ws.loFirst)}</h1>
@@ -56,6 +63,11 @@ export default async function PartnerHome() {
           <h2 id="pp-send-h">{P.home.sendHeading}</h2>
           <p>{REFERRAL.homeNote(ws.loFirst)}</p>
           <a className="mlo-btn mlo-btn--ghost" href="/partner/send">{REFERRAL.title}</a>
+        </section>
+        <section className="pp-card" aria-labelledby="pp-learn-h">
+          <h2 id="pp-learn-h">{note ? L.homeNote(note.title) : L.title}</h2>
+          <p>{note ? L.noteFrom(ws.loFirst, day(note.sharedAt ?? note.updatedAt)) : L.tileNote(ws.loFirst)}</p>
+          <Link className="mlo-btn mlo-btn--ghost" href={note ? "/partner/learn#note" : "/partner/learn"}>{note ? L.homeRead : L.tile}</Link>
         </section>
         <section className="pp-card" aria-labelledby="pp-inv-h">
           <h2 id="pp-inv-h">{P.home.inviteHeading}</h2>

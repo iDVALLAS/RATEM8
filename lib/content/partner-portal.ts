@@ -374,6 +374,8 @@ export const NOTICE = {
 export const MESSAGE_NOTICE = {
   subject: (loFirst: string) => `${loFirst || "Your loan officer"} sent you a message`,
   body: (agentFirst: string, loFirst: string, about: string | null) => `Hi ${agentFirst || "there"},\n\nI sent you a message${about ? ` about ${about}'s loan` : ""} in ${PORTAL_NAME}.\n\n${loFirst}`,
+  /** D112: the text for an agent who ticked "Text me deal updates" (no words of the message, no link). */
+  text: (loFirst: string) => `${loFirst || "Your loan officer"} sent you a message in ${PORTAL_NAME}. Sign in to read it.`,
   toLo: {
     subject: (agent: string) => `${agent} sent you a message on ${PORTAL_NAME}`,
     text: (agent: string, link: string) => `${agent} sent you a message on ${PORTAL_NAME}.\n\nRead it: ${link}\n\n(The message itself isn't in this email.)`,
