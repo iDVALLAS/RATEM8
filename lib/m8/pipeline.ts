@@ -72,6 +72,8 @@ export async function runM8Turn(opts: {
    * Defaults to CONFIG.liveRatesEnabled; off, the guard blocks "I can pull pricing".
    */
   pricingAvailable?: boolean;
+  /** D108: no tools at all (the agent-facing M8 has no pricing, handoff or options). */
+  noTools?: boolean;
 }): Promise<TurnResult> {
   const offerOk = opts.pricingAvailable ?? CONFIG.liveRatesEnabled;
   let card: PricingCard | undefined;
@@ -98,7 +100,7 @@ export async function runM8Turn(opts: {
       max_tokens: opts.maxTokens,
       system: opts.system,
       messages: api,
-      tools: round < MAX_TOOL_ROUNDS ? M8_TOOLS : undefined,
+      tools: !opts.noTools && round < MAX_TOOL_ROUNDS ? M8_TOOLS : undefined,
     });
     let blocked: GuardReason | null = null;
     let blockedValue: string | undefined;
@@ -140,7 +142,7 @@ export async function runM8Turn(opts: {
     usage.cache_creation_input_tokens += final.usage?.cache_creation_input_tokens ?? 0;
     if (roundText) reply += sep + roundText;
 
-    if (final.stop_reason !== "tool_use") break;
+    if (final.stop_reason !== "tool_use" || opts.noTools) break;
     const calls = final.content.filter((b): b is Anthropic.Messages.ToolUseBlock => b.type === "tool_use");
     api.push({ role: "assistant", content: final.content });
     const results: Anthropic.Messages.ToolResultBlockParam[] = [];

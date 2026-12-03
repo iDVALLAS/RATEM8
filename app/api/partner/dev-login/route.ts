@@ -7,6 +7,7 @@ import { openPortalSession, REMEMBER_TTL_MS } from "@/lib/partners/auth";
 import { PP_SESSION } from "@/lib/partners/doors";
 import { INVITE_TTL_MS, inviteToken } from "@/lib/partners/invite";
 import { partnerStore, type Partner } from "@/lib/partners/store";
+import { pipelineStore, type Loan } from "@/lib/pipeline/store";
 import { ppDevLogin } from "@/lib/partners/switch";
 
 /**
@@ -14,7 +15,24 @@ import { ppDevLogin } from "@/lib/partners/switch";
  * never on Vercel. For the QA scripts, which can't read email:
  *   ?email=agent@x&lo=owner@x            the agent joined with that loan officer (agent contact made if needed), signed in
  *   ?email=agent@x&lo=owner@x&join=1     a fresh invite for that agent; lands on its join page
+ *   ?email=agent@x&lo=owner@x&deal=1     D108: also two example buyers with loans going, one who said yes to this
+ *                                        agent (a shared deal) and one who named them without a yes
  */
+async function seedDeals(owner: string, by: string, agent: Contact, now: Date) {
+  const at = now.toISOString();
+  const day = (n: number) => new Date(now.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+  const people: [string, string, string, boolean, Partial<Loan>][] = [
+    ["Ann", "Example", "dev-ann", true, { milestone: "Appraisal Ordered", keyDates: { application: day(-12), lockExpires: null, appraisal: null, clearToClose: null, closing: day(18) } }],
+    ["Ben", "Sample", "dev-ben", true, { milestone: "Clear to Close", keyDates: { application: day(-30), lockExpires: null, appraisal: day(-14), clearToClose: day(-1), closing: day(6) } }],
+    ["Cy", "Other", "dev-cy", false, { milestone: "Application Taken", keyDates: { application: day(-2), lockExpires: null, appraisal: null, clearToClose: null, closing: null } }],
+  ];
+  for (const [first, last, key, yes, over] of people) {
+    const id = `c_${key}_${agent.id}`.slice(0, 60);
+    const buyer = { id, firstName: first, lastName: last, phone: null, phone2: null, email: `${key}@example.com`, street: null, city: null, state: "WA", zip: null, relationship: "lead", leadSource: null, referredBy: null, notes: null, tags: [], loan: null, agent: null, ownerUserId: owner, kind: "contact", provenance: "personal", locked: false, source: "dev login", createdAt: at, updatedAt: at, partnerUpdates: { allowed: yes, agentContactId: agent.id, proof: "Example: said yes on the phone", at, by } } as Contact;
+    await contactStore().put(buyer);
+    await pipelineStore().put({ id: `L_${key}_${agent.id}`.slice(0, 60), ownerUserId: owner, externalId: key, source: "dev", contactId: id, borrowerName: `${first} ${last}`, purpose: "Purchase", loanType: null, amount: null, noteRate: null, milestone: "Application Taken", milestoneAt: at, history: [], keyDates: { application: null, lockExpires: null, appraisal: null, clearToClose: null, closing: null }, agentName: null, closed: false, dead: false, updatedAt: at, ...over });
+  }
+}
 export async function GET(req: Request) {
   if (!ppDevLogin()) return new NextResponse("Not found", { status: 404 });
   await ensureOwner();
@@ -58,6 +76,7 @@ export async function GET(req: Request) {
     const t = inviteToken({ partnerId: p.id, version: p.inviteVersion, email, exp: now.getTime() + INVITE_TTL_MS });
     return NextResponse.redirect(new URL(`/partner/join?t=${encodeURIComponent(t ?? "")}`, url), 303);
   }
+  if (url.searchParams.get("deal") === "1") await seedDeals(lo.id, lo.email, c, now);
   const session = await openPortalSession(user!, now.getTime(), true);
   const out = NextResponse.redirect(new URL("/partner", url), 303);
   out.cookies.set(PP_SESSION, session, { httpOnly: true, sameSite: "lax", path: "/", maxAge: Math.floor(REMEMBER_TTL_MS / 1000) });

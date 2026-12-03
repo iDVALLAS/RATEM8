@@ -154,6 +154,9 @@ export async function ingest(ownerUserId: string, u: LoanUpdate, source: string,
     // D10: stage updates the loan officer turned on (drafts for approval, never sent from here).
     // A failure here must not lose the loan update, so it is reported, not thrown.
     await onLoanChange(loan, prev?.milestone ?? null, now).catch((e) => report("error", e, { route: "pipeline", stage: "automations" }));
+    // D108: the buyer's agent in the partner portal hears about the new stage (same switches as above).
+    const { onPortalMilestone } = await import("@/lib/partners/notices");
+    await onPortalMilestone(loan, prev?.milestone ?? null, now).catch((e) => report("error", e, { route: "pipeline", stage: "partner-notice" }));
   }
   return loan;
 }

@@ -103,3 +103,21 @@ export async function setLoPortalAction(on: boolean): Promise<void> {
   const r = await setLoPortal(u, on);
   redirect(`/mlo/settings?f=${encodeFlash({ ok: r.ok, lines: [r.ok ? L.saved : r.error] })}#agent-m8`);
 }
+
+/** D108: a message to the agent in one thread (a shared deal's, or General), after the hold. */
+export async function sendPortalMessageNowAction(partnerId: string, loanId: string, fd: FormData): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  if (!ID.test(partnerId) || !ID.test(loanId)) return { ok: false, error: "No such thread." };
+  const { postLoMessage } = await import("@/lib/partners/messages");
+  const r = await postLoMessage(u, partnerId, loanId, str(fd, "body", 2000), await origin());
+  const href = `/mlo/partners/${encodeURIComponent(partnerId)}`;
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, message: r.emailed || !r.why ? L.messageSent(r.first) : L.messageSentNoEmail(r.first, r.why), href };
+}
+
+/** The same, without JavaScript. */
+export async function sendPortalMessageAction(partnerId: string, loanId: string, fd: FormData): Promise<void> {
+  const r = await sendPortalMessageNowAction(partnerId, loanId, fd);
+  back([r.ok ? r.message : r.error], r.ok, `/mlo/partners/${encodeURIComponent(partnerId)}`);
+}

@@ -21,7 +21,7 @@ export const NEVER_TIED_TO_REFERRALS = ["tiers", "unlocks", "rewards", "discount
 
 const REFERR = "refer(?:r|s\\b|\\b)";
 const RULES: [RegExp, string][] = [
-  [new RegExp(`\\b(reward|bonus|perk|credit|discount|prize|points?|tier|unlock|rank|leaderboard)\\w*\\b[^.\\n]{0,60}\\b(${REFERR}\\w*|send|sends|sent|bring|brings|invite|invites|invited|buyers?|clients?|deals?|business)\\b`, "i"), "ties something of value to referrals or invites"],
+  [new RegExp(`\\b(reward|bonus|perk|credit|discount|prize|points?|tier|unlock|rank|leaderboard|gift)\\w*\\b[^.\\n]{0,60}\\b(${REFERR}\\w*|send|sends|sent|bring|brings|invite|invites|invited|buyers?|clients?|deals?|business)\\b`, "i"), "ties something of value to referrals or invites"],
   [new RegExp(`\\b(${REFERR}\\w*|send|sends|sent|bring|brings|invite|invites)\\b[^.\\n]{0,60}\\b(earn|earns|get paid|reward\\w*|bonus\\w*|perks?|credits?|discounts?|points?)\\b(?!\\s+nothing)`, "i"), "ties something of value to referrals or invites"],
   [new RegExp(`\\b${REFERR}\\w*\\s+(fee|payment|split)s?\\b|\\bkick-?backs?\\b|\\bcommiss\\w*`, "i"), "mentions paying for referrals"],
   [/\b(free|discounted|paid)\b[^.\n]{0,40}\b(for|when|if) (you|they) (send|refer|bring)\b/i, "ties something of value to referrals or invites"],

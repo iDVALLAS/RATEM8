@@ -124,6 +124,24 @@ export const PARTNERS_PAGE = {
   cardStatus: (s: string) => `${PORTAL_NAME}: ${s}`,
   suggestedBy: (name: string) => `Suggested on ${PORTAL_NAME} by ${name}`,
   listInvite: (n: number) => `Invite ${n === 1 ? "this agent" : `these ${n} agents`} to ${PORTAL_NAME}`,
+  // D108: each partner's counts and their page.
+  openDeals: (n: number) => `${n} shared deal${n === 1 ? "" : "s"} open`,
+  unread: (n: number) => `${n} new message${n === 1 ? "" : "s"}`,
+  open: "Open",
+  openLabel: (name: string) => `Open ${name}'s deals and messages`,
+  back: "Your partners",
+  detailSub: (first: string) => `What ${first || "this agent"} sees: only buyers who said yes to updates, milestone names and dates, and your messages. Never amounts, rates, credit, income or documents.`,
+  dealsHeading: "Shared deals",
+  noDeals: "No shared deals yet. A buyer shows here once they say their agent may be kept updated (on the buyer's contact page, Loan & agent).",
+  othersLine: (n: number, first: string) => `${n} more of your buyers ${n === 1 ? "has" : "have"} ${first || "this agent"} as their agent but ${n === 1 ? "hasn't" : "haven't"} said yes to updates. Ask them on their contact page.`,
+  generalHeading: "General",
+  messageBox: "Your message",
+  messagePreview: "Preview and send",
+  messageHold: "Hold to send the message",
+  messageTitle: (first: string) => `Message ${first || "the agent"}`,
+  messageFoot: (first: string) => `${first || "They"} will see it in their portal. We also email them that a message is waiting (through your contact rules, without the words).`,
+  messageSent: (first: string) => `Sent. ${first || "They"} will see it in their portal.`,
+  messageSentNoEmail: (first: string, why: string) => `Sent. ${first || "They"} will see it next time they sign in (no email notice: ${why})`,
 } as const;
 
 /** The agent's side. */
@@ -198,6 +216,86 @@ export const PORTAL = {
     inviteNote: "Suggest them to your loan officer, who decides whether to invite them. Nothing is earned either way.",
     inviteGo: "Suggest an agent",
     switchLabel: "Loan officer",
+    allDeals: "All shared deals",
+    closings: "Closings calendar",
+  },
+  deals: {
+    title: "Shared deals",
+    lede: "Buyers who said you may be kept updated. Milestones and dates only: no amounts, rates or documents.",
+    empty: (lo: string) => `No shared deals yet. A buyer shows here once they tell ${lo || "your loan officer"} you may be kept updated.`,
+    others: (n: number, lo: string) => `${n} more of your buyers ${n === 1 ? "is" : "are"} with ${lo || "your loan officer"}; they haven't asked to share updates.`,
+    closing: (d: string) => `Closing ${d}`,
+    closedOn: (d: string) => `Closed ${d}`,
+    timeline: "Milestones",
+    message: "Message about this deal",
+    unread: (n: number) => `${n} new`,
+    calendar: "Closings calendar",
+    notYet: "Not yet",
+  },
+  closings: {
+    title: "Closings calendar",
+    lede: "Closing dates for your shared buyers. Dates can move; your loan officer confirms them.",
+    empty: "No closing dates set yet.",
+    feed: "Add to your calendar",
+    feedNote: "A private link for your calendar app (Google, Apple, Outlook). Anyone with it sees these closings, so keep it to yourself.",
+    copy: "Calendar link",
+    renew: "Make a new link",
+    renewNote: "The old link stops working.",
+    renewed: "New calendar link made. The old one no longer works.",
+    eventTitle: (name: string) => `Closing: ${name}`,
+    eventNote: (lo: string) => `Shared on ${PORTAL_NAME}. The date can move; ${lo || "your loan officer"} confirms it.`,
+    calName: (lo: string) => `${PORTAL_NAME} closings with ${lo || "your loan officer"}`,
+  },
+  messages: {
+    title: "Messages",
+    lede: (lo: string) => `Messages with ${lo || "your loan officer"} about your shared deals. Please don't send Social Security numbers, birth dates or account numbers.`,
+    general: "General",
+    generalNote: "Anything not about one deal.",
+    empty: "No messages yet.",
+    you: "You",
+    box: "Your message",
+    send: "Send",
+    sent: "Sent.",
+    back: "All messages",
+    errors: {
+      empty: "Write a message first.",
+      long: "Keep it under 1,000 characters.",
+      sensitive: "Please leave out Social Security numbers, birth dates and account numbers.",
+      deal: "That deal isn't shared with you.",
+      many: "That's a lot of messages today. Try again tomorrow.",
+    },
+  },
+  m8: {
+    title: "Ask M8 about financing in general",
+    tile: "Ask M8",
+    tileNote: "General questions about how mortgages work: what clear to close means, why appraisals take time. No rates, and nothing about a specific buyer.",
+    disclosure: "M8 is an AI assistant, not a person. It explains how mortgage financing works in general. It doesn't see your buyers' files, quote rates or decide anything about a loan; your loan officer does. Don't type a buyer's personal details. Your questions aren't saved.",
+    start: "I understand, start",
+    box: "Your question",
+    ask: "Ask",
+    thinking: "M8 is answering…",
+    suggest: "Common questions",
+    off: "Ask M8 is turned off right now. Your loan officer can answer financing questions in Messages.",
+    noAi: "M8 can't answer in its own words right now. Here's the closest general answer we have:",
+    noMatch: (lo: string) => `M8 can't answer that one right now. Ask ${lo || "your loan officer"} in Messages.`,
+    busy: "Too many questions at once. Wait a minute and try again.",
+    refusals: {
+      rate: (lo: string) => `I can't quote or compare rates here. Rates depend on each buyer's situation and the day's pricing; ${lo || "your loan officer"} gives the buyer real numbers in writing when they're ready.`,
+      buyer: (lo: string) => `I can't look at or discuss a specific buyer here. Message ${lo || "your loan officer"} about the deal, and they'll share what the buyer has said you may know.`,
+      promise: (lo: string) => `No one can promise an approval, a closing date or a rate before underwriting is done. ${lo || "Your loan officer"} can tell you where a shared deal stands.`,
+      referral: "This portal is free and the same for every agent, whoever sends business to whom. M8 can't discuss paying for referrals or arrangements like that.",
+      protected: (lo: string) => `I keep to general financing here. A buyer's family, health, age, religion, background or similar never factor into how they're treated, and questions like that go to ${lo || "your loan officer"} directly.`,
+      hardship: (lo: string) => `That sounds like something to talk through with ${lo || "your loan officer"} personally. Send them a message and they'll reach out.`,
+      abuse: "Let's keep it to mortgage financing questions.",
+    },
+    faq: [
+      { q: "What does clear to close mean?", a: "Clear to close means underwriting has signed off on every condition and the lender is ready to send final documents to the closing office. Next, the closing office sets the signing. Funding follows after the signed documents go back to the lender." },
+      { q: "Why can the appraisal take a week or more?", a: "The appraiser has to schedule a visit, inspect the home, find comparable sales and write the report, and the lender then reviews it. Busy seasons, rural areas and unusual homes take longer. Your loan officer sees when it's ordered and when it comes back." },
+      { q: "What's the difference between pre-qualified and pre-approved?", a: "A pre-qualification is usually based on what the buyer says about income and debts. A pre-approval means a loan officer has reviewed the application, credit and documents. Neither is a final approval: underwriting still reviews the home and the file." },
+      { q: "What is a conditional approval?", a: "Underwriting has reviewed the file and will sign off once a list of items is met, such as an updated pay stub, a letter explaining a deposit, or the appraisal. The buyer's quick answers keep things moving." },
+      { q: "What happens between contract and closing?", a: "In general: the buyer sends earnest money, the loan officer orders disclosures, the appraisal and title, underwriting reviews the file and issues conditions, the buyer clears them, the loan becomes clear to close, and the closing office sets the signing." },
+      { q: "What is an appraisal gap?", a: "When the appraisal comes in below the contract price, the loan is based on the lower value. The buyer and seller then work out the difference: renegotiate, the buyer covers it, or a mix. Your loan officer can explain the options for a shared buyer." },
+    ],
   },
   coming: {
     send: { title: "Send a buyer", body: "Coming soon: send a buyer to your loan officer with their say-so, and see when they've been reached." },
@@ -218,6 +316,8 @@ export const PORTAL = {
   },
   more: {
     title: "More",
+    m8: "Ask M8 about financing in general",
+    closings: "Closings calendar",
     details: "Your details",
     signOut: "Sign out",
     terms: "Terms",
@@ -226,3 +326,59 @@ export const PORTAL = {
     textOff: "Text updates: off (updates come by email)",
   },
 } as const;
+
+/** D108: the milestones an agent sees (build prompt §2.2): names and dates only. */
+export const MILESTONE_LABELS = {
+  pre_approved: "Pre-approved",
+  application: "Application in",
+  appraisal_ordered: "Appraisal ordered",
+  appraisal_received: "Appraisal received",
+  conditional_approval: "Conditional approval",
+  clear_to_close: "Clear to close",
+  closing_scheduled: "Closing scheduled",
+  closed: "Closed",
+} as const;
+
+/**
+ * D108: the next step in plain words, by the milestone a deal last reached. Only the appraisal carries a typical
+ * time (the owner's example; counsel reviews it before promote). Never a promise, a rate or an amount.
+ */
+export const NEXT_STEP: Record<keyof typeof MILESTONE_LABELS, string> = {
+  pre_approved: "Next: an accepted offer, then the application.",
+  application: "Next: disclosures, then the appraisal.",
+  appraisal_ordered: "Appraisal ordered · usually 7–10 days",
+  appraisal_received: "Next: underwriting's review.",
+  conditional_approval: "Next: the last items for final sign-off.",
+  clear_to_close: "Next: the closing office sets the signing.",
+  closing_scheduled: "Next: signing, then funding.",
+  closed: "Closed. Thanks for working together on this one.",
+};
+
+/**
+ * D108: the milestone notice to an agent (email). Fixed words, never written by AI; they pass the same checks as a
+ * typed email (no dates, no "approved", no amounts). The portal link is added by the server after the checks.
+ */
+export const NOTICE = {
+  subject: (client: string) => `An update on ${client || "your buyer"}'s loan`,
+  line: {
+    application: "the application is in.",
+    appraisal: "the appraisal has been ordered.",
+    clear_to_close: "the loan is clear to close. The closing office will set the signing.",
+    closed: "it's closed. Thanks for working together on this one.",
+  } as Record<string, string>,
+  body: (agentFirst: string, client: string, line: string, loFirst: string) => `Hi ${agentFirst || "there"},\n\nAn update on ${client || "your buyer"}'s loan: ${line}\n\nYou can follow it in ${PORTAL_NAME}.\n\n${loFirst}`,
+  after: (link: string) => `Open ${PORTAL_NAME}: ${link}`,
+  logNote: `[${PORTAL_NAME} link]`,
+  why: (label: string) => `${PORTAL_NAME}: ${label}`,
+  emailInstead: `${PORTAL_NAME} notices go by email. Send it as an email.`,
+};
+
+/** D108: the email that says a portal message is waiting (none of the message's words). */
+export const MESSAGE_NOTICE = {
+  subject: (loFirst: string) => `${loFirst || "Your loan officer"} sent you a message`,
+  body: (agentFirst: string, loFirst: string, about: string | null) => `Hi ${agentFirst || "there"},\n\nI sent you a message${about ? ` about ${about}'s loan` : ""} in ${PORTAL_NAME}.\n\n${loFirst}`,
+  toLo: {
+    subject: (agent: string) => `${agent} sent you a message on ${PORTAL_NAME}`,
+    text: (agent: string, link: string) => `${agent} sent you a message on ${PORTAL_NAME}.\n\nRead it: ${link}\n\n(The message itself isn't in this email.)`,
+  },
+};

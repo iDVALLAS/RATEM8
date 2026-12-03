@@ -540,8 +540,19 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     12 h or 30 days (hashed). One agent, many LOs: workspace switcher, each LO sees only their own. Pause/Resume/Remove (LO only, ConfirmHold),
     contact card `data-partner-card`, Lists for your team "Invite these N agents", Your settings `#agent-m8` per-LO switch; `PP_PORTAL="false"`
     turns it all off. Agents may suggest an agent (5/day, LO decides; no reward). `lib/partners/respa.ts` `portalCopyIssue` (nothing of value
-    tied to referrals or invites), `fairShare` (D111), `future.ts` seams D109–D113; Deals, Send a buyer and Messages say "Coming soon".
+    tied to referrals or invites), `fairShare` (D111), `future.ts` seams D109–D113; Send a buyer says "Coming soon" (Deals, Messages: D108).
     `/partner` is public in stealth and the C22 lock (noindex, no-store). `PP_DEV_LOGIN=1` = local `/api/partner/dev-login`.
+    D108 shared deals (`lib/partners/{deals,messages,notices,ical,m8}.ts`, `/partner/{deals,messages,closings,m8}`, `/mlo/partners/<id>`): a deal shows
+    only while the buyer's `partnerUpdates` yes names this agent in the same book (read live; closed 60 days): "Ann L.", milestones from the Journey
+    `view()` + key dates (Closing scheduled only once clear to close), next step, closing date; never amounts/rates/credit/docs; others = a count.
+    Threads per deal + General (D112 seam); LO sends with the D104 preview/hold (`PortalCompose`), refused with rates, amounts, private numbers,
+    promises, value for referrals or protected traits; "message waiting" emails without the words, 1 per 30 min (agent's via `sendEmail`);
+    read marks; `partner-portal-messages.csv` in Download everything. Notices (loan sync → `onPortalMilestone`): application/appraisal/CTC/closed
+    by email, fixed `NOTICE` words, only with the D10 `agent_<stage>` recipe on and the loan's D70 agent_updates not Off (Full-auto sends,
+    LO-Auth = desk draft), once per stage (`pp:<stage>:<loan>`); texts stay D10/D71. Calendar: HMAC `/api/partner/ical/<token>` (`icalVersion`,
+    "Make a new link"), "Closing: Ann L." only. Ask M8 (`lib/prompts/agent-m8.ts`, server-only): disclosure first, fixed answers before any call
+    (protected, hardship, referral value, rates, promises, a buyer), no tools, public guard + own canaries + `portalCopyIssue`, public limits,
+    FAQ without a key, nothing saved, `PP_M8="false"`; red team `tests/agent-m8-redteam.spec.ts`. Dev: `/api/partner/dev-login?…&deal=1`.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -650,7 +661,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1601 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1672 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

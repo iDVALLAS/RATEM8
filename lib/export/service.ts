@@ -32,6 +32,7 @@ import { detailsRecord, propertiesLine } from "@/lib/contacts/property";
 import { cleanBirthday, mmdd } from "@/lib/contacts/birthday";
 import { contactPropertyCopy } from "@/lib/content/contact-property";
 import { zip, type ZipFile } from "./zip";
+import { partnerStore } from "@/lib/partners/store";
 
 /** Vercel caps a response at about 4.5 MB; receipts fill what's left of this. */
 export const RECEIPT_BUDGET = 3 * 1024 * 1024;
@@ -82,6 +83,11 @@ export async function buildExport(user: User, now = new Date()): Promise<ExportR
       )
     : [];
   const enrollments = (await Promise.all(campaigns.map((c) => campaignStore().enrollments(c.id)))).flat();
+  // D108: the partner portal's messages with the agents in your book (bodies are stored, never logged; here they're yours).
+  const borrowerOf = (loanId: string) => (loanId === "general" ? "General" : who(loans.find((l) => l.id === loanId)?.contactId) || "A deal no longer shared");
+  const partnerMessages = (await Promise.all((await partnerStore().partnersOf(owner).catch(() => [])).map(async (p) => (await partnerStore().messages(p.id).catch(() => [])).map((m) => ({ at: m.at, agent: who(p.agentContactId), thread: borrowerOf(m.loanId), from: m.from === "lo" ? "you" : "agent", body: m.body, readAt: m.readAt })))))
+    .flat()
+    .sort((a, b) => b.at.localeCompare(a.at));
   const mine = templates.filter((t) => t.ownerUserId === owner);
 
   const files: ZipFile[] = [];
@@ -109,6 +115,7 @@ export async function buildExport(user: User, now = new Date()): Promise<ExportR
     // D83: one row per lead delivered or imported (no personal data in the log; the name is looked up from the book).
     leadEvents: add("lead-events.csv", leadEvents.map((e) => ({ at: e.at, source: e.sourceLabel, sourceKey: e.sourceKey, contact: who(e.contactId), contactId: e.contactId, repeat: e.duplicate, formNamedYou: e.namesYou, vendorLeadId: e.externalId, from: e.origin, datedBy: e.datedBy })), { first: ["at", "source", "contact", "repeat", "formNamedYou"] }),
     leadPlan: add("lead-plan.csv", planRows, { first: ["version", "savedAt", "budgetDollars", "part", "dollars"] }),
+    partnerMessages: add("partner-portal-messages.csv", partnerMessages, { first: ["at", "agent", "thread", "from", "body"] }),
     monthlyAmounts: add("lead-monthly-amounts.csv", monthly.map((m) => ({ source: m.sourceLabel, sourceKey: m.sourceKey, dollarsAMonth: (m.cents / 100).toFixed(2), lastDraftMonth: m.lastMonth, updatedAt: m.updatedAt })), { first: ["source", "dollarsAMonth"] }),
   };
 
@@ -155,6 +162,7 @@ export async function buildExport(user: User, now = new Date()): Promise<ExportR
       "expenses.csv and receipts/: your business expenses, income and mileage (leadSource: the lead source a line of spend was for).",
       "lead-events.csv: every lead delivered to you or imported with a lead source, by source (repeat: they were already in your book; formNamedYou: that lead's consent wording named you or your company, or, for an imported lead, you confirmed their permission to text or call when you imported them).",
       "lead-monthly-amounts.csv: the monthly amount you set for each lead source.",
+      "partner-portal-messages.csv: your messages with the agents in your partner portal, newest first (thread: General, or the buyer whose deal it was about).",
       "lead-plan.csv: your saved 90-day lead plan, one row per part of its split, then each earlier version (madeBy: you saved it, or approved a Business Manager move or check-in).",
       "",
       "Not included, on purpose: passwords, connection keys and sign-in codes.",

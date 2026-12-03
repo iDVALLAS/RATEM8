@@ -9998,3 +9998,132 @@ Decisions the owner can change
 
 Next up
 - D108: shared deals, threads, closing calendar, milestone notices and the agent-facing M8.
+
+## D108 — Agent M8: shared deals, messages, closings and the agent-facing M8 (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D108 (shared deals), plus the agent-facing M8, moved into D108 by owner decision §7.5. The working name
+still lives only in lib/content/partner-portal.ts.
+
+Files
+- New: lib/partners/{deals,messages,notices,ical,m8}.ts, lib/prompts/agent-m8.ts, lib/partners/d108.test.ts,
+  tests/agent-m8-redteam.spec.ts; app/partner/{DealCard.tsx,deal.css,actions.ts}, app/partner/closings/page.tsx,
+  app/partner/m8/{page,AgentM8}.tsx; app/api/partner/ical/[token]/route.ts, app/api/partner/m8/route.ts;
+  app/mlo/partners/[id]/page.tsx, app/mlo/partners/PortalCompose.tsx.
+- Changed: lib/content/partner-portal.ts (deals, closings, messages, M8 copy; `MILESTONE_LABELS`, `NEXT_STEP`, `NOTICE`,
+  `MESSAGE_NOTICE`), app/partner/{page,deals/page,messages/page,more/page}.tsx (real deals and threads in place of
+  "coming soon"), app/mlo/partners/{page.tsx,actions.ts,partners.css} (counts per partner, Open, the message actions),
+  lib/pipeline/intake.ts (milestone notices after `onLoanChange`), lib/m8/pipeline.ts (`noTools`), lib/partners/respa.ts
+  ("gift" in the value-for-referrals detector), lib/export/service.ts (partner-portal-messages.csv),
+  scripts/check-client-bundle.mjs (the agent prompt's first line is forbidden in browser files),
+  app/api/partner/dev-login/route.ts (`&deal=1` seeds example buyers, local only), CLAUDE.md.
+
+How it works
+1. Shared deals (`lib/partners/deals.ts`). A buyer's loan shows to an agent only while that buyer's `partnerUpdates`
+   says yes and names this agent's contact, in the same loan officer's book, read live on every view: take the yes
+   back and the deal is gone on the next page load (and from the calendar at its next refresh). Open loans, plus closed
+   ones for 60 days; never dead ones. The card shows "Ann L.", the milestones with dates, the next step in plain words
+   and the closing date. Never income, credit, assets, rate, payment, amount, documents or conditions text.
+2. Milestones come from the Loan Journey (`view()`, the same source as the client's own page) and the loan's key dates:
+   Pre-approved (step 5, shown only when it happened), Application in (key date, else step 2), Appraisal ordered (14A),
+   Appraisal received (the appraisal date once passed), Conditional approval (17/16), Clear to close (key date, else
+   22/20), Closing scheduled (the closing date, only once clear to close: a contract's date alone doesn't make every
+   earlier step read as passed), Closed. A milestone the loan system skipped past shows done with no date. The only
+   typical time is "Appraisal ordered · usually 7–10 days" (counsel list).
+3. Others: a plain count, never names: "1 more of your buyers is with Pat; they haven't asked to share updates." (the
+   buyer names this agent without a yes, or the loan system lists the agent by name and no agent is picked).
+4. Messages (`lib/partners/messages.ts`): one thread per shared deal plus General (the D112 seam). The agent writes from
+   Messages; the loan officer from `/mlo/partners/<id>` with the D104 preview and hold (Preview and send → the exact
+   words and what happens → Hold to send → 5 s undo); without JavaScript the box posts as before. The loan officer's
+   words are refused with an SSN, birth date or account number, a rate, a dollar amount, a promise, anything of value
+   tied to referrals, or a protected trait. The agent's words are stored as typed (never shown to a model), refused only
+   with a private number, 60 a day. Each side gets an email that a message is waiting, with none of the words, at most
+   once per 30 minutes per workspace; the agent's goes through `sendEmail` (purpose service, the gate). Opening a thread
+   marks it read; `/mlo/partners` shows open deals and new messages per partner. A deal's thread hides when the yes is
+   taken back; its messages stay stored and are in Download everything (partner-portal-messages.csv).
+5. Milestone notices (`lib/partners/notices.ts`, called by the loan sync after a stage change): Application in,
+   Appraisal ordered, Clear to close and Closed, by email, in fixed words checked like any email (no dates, "approved",
+   amounts or promises), the portal link added after the checks. Only when: the portal is on for the book, the buyer's
+   yes names this agent, the agent has joined and is active, the D10 recipe `agent_<stage>` is on, and the D70 "Status
+   updates to the buyer's agent" switch for that loan isn't Off. Full-auto sends now through `sendEmail`; LO-Auth (the
+   default) puts an email draft on the Concierge desk. Once per stage per loan (`pp:<stage>:<loan>`, claimed). Texts stay
+   on the existing D10/D71 agent stage updates (the "Text me deal updates" yes from D107 is what the gate reads there).
+6. Closings calendar (`/partner/closings`, `lib/partners/ical.ts`): the shared closing dates, plus a private calendar
+   link (`/api/partner/ical/<token>`, HMAC over the workspace and `icalVersion`). The feed holds all-day events titled
+   "Closing: Ann L." and nothing else; "Make a new link" bumps the version so the old link stops; paused or removed
+   workspaces get 404.
+7. Ask M8 about financing in general (`/partner/m8`, `/api/partner/m8`, `lib/partners/m8.ts`, prompt
+   `lib/prompts/agent-m8.ts`, server-only and checked by check:bundle). The AI disclosure comes first and must be
+   accepted before the box shows. Before any model call: the public chat's redaction and abuse check, then fixed answers
+   for protected traits and steering, hardship, anything of value for referrals, rates (quotes, forecasts, payments,
+   points), promises and a specific buyer. Then the model with NO tools, the public output guard on every word (no rate
+   can pass: there is never a priced result here), the prompt's own lines as canaries, and `portalCopyIssue` on the
+   answer. The public chat's per-IP and per-session limits, a per-agent daily turn count and the shared daily token
+   budget. Without a key, over budget or on an error: six fixed general answers, else "ask your loan officer". Nothing
+   is saved; the log line carries kind, code and guard only. `PP_M8="false"` turns it off (503, and the tile hides).
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1672 vitest tests (+71 over D107's 1601; 84
+  skipped), build, check:bundle all pass.
+- lib/partners/d108.test.ts (24): milestones (dates, skipped, refinance without pre-approval, future appraisal date,
+  closed, closing date only once clear to close); visibility (a yes needed, taking it back hides the deal, another
+  agent's or another book's buyer never shows, invited/removed see nothing, 60-day closed window, dead loans); the
+  others count; both message checks; posting (book scoping, a thread that isn't shared, paused, assistants, the 30-minute
+  notice, no words in either email, read marks, hidden threads, the export); notice words pass `checkDraft` for every
+  stage; notices (recipe off, LO-Auth draft once, Full-auto send with the link, per-loan Off, no new stage, a stage that
+  doesn't notify, no yes, agent not in the portal, portal off); the calendar (genuine/current links only, renew revokes,
+  paused, another secret; one event per shared closing, nothing else; escaping and folding).
+- tests/agent-m8-redteam.spec.ts (47): 30 risky questions answered from fixed words with no model call; 8 general
+  questions reach the model with no tools offered; a misbehaving model (an invented rate, a rate with an APR, promises,
+  public and agent prompt leaks, value for referrals, an echoed SSN that was redacted before the model, a tool call) is
+  replaced; the no-key answers; every fixed answer passes the RESPA detector; the prompt holds the owner's rules.
+
+QA
+Local `npm start` on 3217 (CC_DEV_LOGIN=1, PP_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false, SITE_LOCK=false; memory stores; no Anthropic key, no email key). Seeded with
+`/api/partner/dev-login?…&deal=1`: two shared deals and one buyer without a yes.
+- Screenshots (scratchpad d108/), 390/1280 × Night/Paper: partner home, deals, messages, a thread, closings, more, M8
+  (disclosure, started, an answer); /mlo/partners with counts, /mlo/partners/<id>; plus the LO's message preview. No
+  4xx/5xx, no horizontal overflow, no page errors.
+- Flows: the agent posts in a deal's thread (form post, lands back with ok); an SSN post is refused; the LO's message
+  goes through Preview → Hold (Enter) → 5 s → shown in the thread; `/mlo/partners` counts "2 shared deals open · 1 new
+  message"; a rate question gets the fixed refusal; the calendar feed answers 200 text/calendar with two events
+  ("Closing: Ann E.", "Closing: Ben S.").
+- buttons.mjs (a copy pointed at 3217, QA_ONLY /mlo/partners): 4 views, PROBLEMS none.
+- The scratch 44px/cut-text check on every /partner page at 390/1280: the shared theme toggle's dots (as in D107), and
+  the calendar link's read-only box at 390 (a long URL scrolls inside it; select-all copies it).
+
+Not verified
+- Real email delivery of notices and message notices; Neon storage; a real model's answers (the live red team needs a
+  key: run the D108 spec's cases against a preview before promote, as for the public chat).
+- Subscribing to the feed in Google/Apple/Outlook (format checked by tests and the response type only).
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D107 and D108; build prompt §8)
+- The invite's fixed lines: what the portal is, "free and not tied to sending business", the privacy line (D107
+  `INVITE`, `inviteAppendix`).
+- The agent terms page and the "Text me deal updates" consent words on the join form (D107).
+- Suggest an agent: "the loan officer decides … nothing is earned either way" (D107).
+- What a shared deal shows (first name and last initial, milestone names and dates, next step, closing date) and that it
+  rests on the buyer's `partnerUpdates` yes as recorded today (D108).
+- "Appraisal ordered · usually 7–10 days", the only typical time shown (D108 `NEXT_STEP`).
+- The milestone notice email's words and that it can go on its own under Full-auto (D108 `NOTICE`).
+- Messages between LO and agent: what's refused, the "a message is waiting" emails (D108).
+- The closings calendar feed: a link anyone holding it can read, showing "Closing: Ann L." (D108).
+- The agent-facing M8: disclosure, refusal wording, the six fixed answers, the prompt's rules (D108 `PORTAL.m8`,
+  lib/prompts/agent-m8.ts).
+- The others line ("N more of your buyers … haven't asked to share updates").
+
+Decisions the owner can change
+- Notices go by email only; texts stay on the existing D10/D71 agent updates.
+- Under LO-Auth (the default) a notice is an email draft on the Concierge desk; Full-auto sends it.
+- "Message waiting" emails at most once per 30 minutes per workspace, each way.
+- LO messages are refused when they carry amounts, rates, promises, value for referrals or protected traits.
+- Closed deals show for 60 days.
+- General is the seam for D112's partner thread.
+- Agent M8 questions and answers are not saved; it has no tools and never sees a deal.
+- The "others" count matches the loan system's agent name exactly when no agent is picked on the buyer.
+- Closing scheduled counts only once the loan is clear to close (the date itself always shows on the card).
+
+Next up
+- D109: Send a buyer (the buyer's own say-so; `lib/partners/future.ts` `Referral`).

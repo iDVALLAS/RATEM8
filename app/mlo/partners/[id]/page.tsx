@@ -1,0 +1,85 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import PageShell from "@/app/mlo/CcShell";
+import { requireViewer } from "@/lib/mlo/page-auth";
+import { decodeFlash } from "@/lib/mlo/flash";
+import { PARTNERS_PAGE as L, PORTAL as P, PORTAL_NAME } from "@/lib/content/partner-portal";
+import { contactStore } from "@/lib/contacts/store";
+import { partnerBook } from "@/lib/partners/invite";
+import { otherBuyers, sharedDeals } from "@/lib/partners/deals";
+import { GENERAL, MAX_MESSAGE, markRead, threadsFor } from "@/lib/partners/messages";
+import { partnerStore } from "@/lib/partners/store";
+import DealCard from "@/app/partner/DealCard";
+import PageHead from "../../PageHead";
+import { FlashBox } from "../../MloChrome";
+import PortalCompose from "../PortalCompose";
+import { sendPortalMessageAction, sendPortalMessageNowAction } from "../actions";
+import "../../mlo.css";
+import "../partners.css";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: PORTAL_NAME, robots: { index: false, follow: false } };
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" });
+const ID = /^[\w-]{1,80}$/;
+
+/**
+ * /mlo/partners/<id> — D108: one partner, in your own book only. Their shared deals exactly as they see them, a
+ * plain count of your buyers who name them without a yes, and the threads (General plus one per shared deal).
+ * Opening the page marks their messages read.
+ */
+export default async function PartnerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ f?: string }> }) {
+  const [{ id }, { f }] = await Promise.all([params, searchParams]);
+  const v = await requireViewer();
+  const me = v.user;
+  const book = me ? partnerBook(me) : null;
+  const p = ID.test(id) ? await partnerStore().partner(id) : null;
+  if (!me || !book || !p || p.ownerUserId !== book) notFound();
+  const [agent, user, deals, others, t] = await Promise.all([contactStore().get(p.agentContactId), p.partnerUserId ? partnerStore().user(p.partnerUserId) : null, sharedDeals(p), otherBuyers(p), threadsFor(p, "lo")]);
+  const name = agent ? [agent.firstName, agent.lastName].filter(Boolean).join(" ") || p.email : user?.name || p.email;
+  const first = agent?.firstName || (user?.name ?? "").split(/\s+/)[0] || "";
+  if (t.general.unread || t.deals.some((x) => x.unread)) for (const loanId of [GENERAL, ...t.deals.filter((x) => x.unread).map((x) => x.deal.loanId)]) await markRead(p, "lo", loanId);
+  const canWrite = p.status === "active";
+  const threads = [{ id: GENERAL, anchor: "general", title: L.generalHeading, messages: t.general.messages }, ...t.deals.map((x) => ({ id: x.deal.loanId, anchor: `deal-${x.deal.loanId}`, title: x.deal.name, messages: x.messages }))];
+  return (
+    <PageShell>
+      <div className="mlo-wrap">
+        <PageHead eyebrow={<Link href="/mlo/partners">← {L.back}</Link>} title={name} sub={L.detailSub(first)} />
+        <FlashBox flash={decodeFlash(f)} />
+        <p className="mlo-note">{L.statusLabel[p.status] ?? p.status}{agent ? <> · <Link href={`/mlo/contacts/${encodeURIComponent(agent.id)}`}>{name}</Link></> : null}</p>
+
+        <section className="mlo-section" id="deals" aria-labelledby="pp-d-h">
+          <h2 id="pp-d-h">{L.dealsHeading}</h2>
+          {deals.length ? (
+            <div className="pp-deals">
+              {deals.map((d) => <DealCard key={d.loanId} deal={d} messageHref={`#deal-${d.loanId}`} />)}
+            </div>
+          ) : (
+            <p className="mlo-note">{L.noDeals}</p>
+          )}
+          {others ? <p className="mlo-note pp-others">{L.othersLine(others, first)}</p> : null}
+        </section>
+
+        {threads.map((th) => (
+          <section key={th.id} className="mlo-section" id={th.anchor} aria-labelledby={`${th.anchor}-h`}>
+            <h2 id={`${th.anchor}-h`}>{th.title}</h2>
+            {th.messages.length ? (
+              <ol className="pp-msgs">
+                {th.messages.map((m) => (
+                  <li key={m.id} className={`pp-msg${m.from === "lo" ? " pp-msg--mine" : ""}`}>
+                    <span className="pp-msg__who">{m.from === "lo" ? P.messages.you : first || name} · {when(m.at)}</span>
+                    <p className="pp-msg__body">{m.body}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {canWrite ? (
+              <PortalCompose formId={`ppc-${th.anchor}`} hk={`pp-msg:${p.id}:${th.id}`} title={L.messageTitle(first)} label={L.messageBox} preview={L.messagePreview} holdLabel={L.messageHold} foot={L.messageFoot(first)} max={MAX_MESSAGE} action={sendPortalMessageNowAction.bind(null, p.id, th.id)} fallback={sendPortalMessageAction.bind(null, p.id, th.id)} />
+            ) : null}
+          </section>
+        ))}
+      </div>
+    </PageShell>
+  );
+}

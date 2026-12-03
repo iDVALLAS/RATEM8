@@ -24,6 +24,8 @@ const FORBIDDEN = [
   "Provident Funding", "RISE TPO", "HomeXpress", "Newrez Wholesale", "Kind Lending", "Plaza Home Mortgage",
   // C3: the M8 system prompt is server-only.
   "PRICING RULES (hard rules)", "You are M8, the AI loan assistant",
+  // D108: the agent-facing M8 prompt is server-only too.
+  "You are M8 for real estate agents",
 ];
 
 const files = [];

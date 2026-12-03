@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PORTAL as P } from "@/lib/content/partner-portal";
 import { usStateName } from "@/lib/us-states";
 import { formatPhone } from "@/lib/contacts/normalize";
+import { ppM8On } from "@/lib/partners/switch";
 import PortalShell from "../PortalShell";
 import NotAvailable from "../NotAvailable";
 import { requirePortal } from "../session";
@@ -37,6 +38,8 @@ export default async function More() {
         </section>
         <section className="pp-card">
           <div className="mlo-actions">
+            {ppM8On() ? <a className="mlo-btn mlo-btn--ghost" href="/partner/m8">{M.m8}</a> : null}
+            <a className="mlo-btn mlo-btn--ghost" href="/partner/closings">{M.closings}</a>
             <a className="mlo-btn mlo-btn--ghost" href="/partner/terms">{M.terms}</a>
             <a className="mlo-btn mlo-btn--ghost" href="/privacy">{M.privacy}</a>
             <form action="/api/partner/signout" method="post"><button type="submit" className="mlo-btn mlo-btn--ghost">{M.signOut}</button></form>

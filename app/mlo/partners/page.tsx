@@ -8,6 +8,7 @@ import { HOLD_COPY } from "@/lib/content/hold";
 import { invitable, partnersView, waitingRequests } from "@/lib/partners/service";
 import { loPortalOn, partnerBook } from "@/lib/partners/invite";
 import { portalOn } from "@/lib/partners/switch";
+import { partnerCounts } from "@/lib/partners/deals";
 import PageHead from "../PageHead";
 import { FlashBox } from "../MloChrome";
 import { ConfirmHold } from "../hold/ActionPreview";
@@ -39,6 +40,8 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
   const book = partnerBook(me);
   const [rows, people, asks, on] = await Promise.all([partnersView(me), invitable(me), waitingRequests(me), book ? loPortalOn(book) : Promise.resolve(false)]);
   const manage = me.role !== "assistant";
+  // D108: open shared deals and their unread messages, per partner.
+  const counts = await partnerCounts(rows.map((r) => r.partner));
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -86,8 +89,15 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
                         <span>{p.joinedAt ? L.joinedOn(day(p.joinedAt)) : L.invitedOn(day(p.invitedAt))}</span>
                         {p.status === "active" ? <span>{L.lastSeen(p.lastSeenAt ? day(p.lastSeenAt) : null)}</span> : null}
                       </span>
+                      {counts.has(p.id) ? (
+                        <span className="pp-counts">
+                          <span>{L.openDeals(counts.get(p.id)!.open)}</span>
+                          {counts.get(p.id)!.unread ? <span className="pp-counts__new">{L.unread(counts.get(p.id)!.unread)}</span> : null}
+                        </span>
+                      ) : null}
                     </div>
                     <div className="pp-row__acts">
+                      {p.status === "active" || p.status === "paused" ? <Link className="mlo-btn" href={`/mlo/partners/${encodeURIComponent(p.id)}`} aria-label={L.openLabel(name)}>{L.open}</Link> : null}
                       {(p.status === "invited" || p.status === "removed") && contact ? <Link className="mlo-btn mlo-btn--ghost" href={`/mlo/partners/invite?agent=${encodeURIComponent(contact.id)}`}>{p.status === "removed" ? L.inviteAgain : L.resend}</Link> : null}
                       {manage && (p.status === "active" || p.status === "invited") ? (
                         <form action={managePartnerAction.bind(null, p.id, "pause")}><button type="submit" className="mlo-btn mlo-btn--ghost">{L.pause}</button></form>
