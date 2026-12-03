@@ -10272,3 +10272,208 @@ Next up
 - **Real-AI Concierge check:** still 404 on a preview built after the variable was added, so the hosting value doesn't match the runner's key (or isn't set for Preview). The owner was asked to re-check it. Not a promote gate.
 - **Not verified:** the live agent M8 red team (`tests/agent-m8-redteam.spec.ts` live cases need a key; the offline suite passed, so the real model's answers are unchecked), the `cc_finder_*` and `pp_*` Neon tables, real RETR/MMI/Modex deliveries, and real invite emails.
 - **Switches:** Agent Finder's California loan officer file stays off (`FINDER_CA_MLO`). The portal is on (`PP_PORTAL`), and so is agent M8 (`PP_M8`). Set `PP_M8="false"` in Vercel to hold the AI side until its live red team runs.
+## D109 — Agent M8: Send a buyer, and the buyer's own say-so (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D109. The working name still lives only in lib/content/partner-portal.ts.
+
+Files
+- New: lib/partners/{referrals,referral-fields}.ts, lib/partners/d109.test.ts; app/partner/send/SendBuyerForm.tsx,
+  app/partner/connect/page.tsx; app/mlo/partners/buyers/[id]/page.tsx, app/mlo/partners/HomeCards.tsx.
+- Changed: lib/partners/store.ts (`pp_referrals`, `Referral`), lib/partners/future.ts (`COMING.sendBuyer` true; the seam's
+  type now comes from the store), lib/content/partner-portal.ts (`REFERRAL`, `CONNECT`, `CONNECT_EMAIL`, `BUYERS`; the
+  "coming soon" line removed), lib/content/activity.ts (three audit codes), app/partner/{actions.ts,PortalShell.tsx
+  (HoldRoot), page.tsx, send/page.tsx, deals/page.tsx (`#deal-<loan>` anchors), deal.css}, app/mlo/partners/{page.tsx
+  (buyers count), [id]/page.tsx (#buyers), actions.ts (resend), partners.css}, app/mlo/page.tsx (the Home card),
+  app/api/partner/dev-login/route.ts (`&buyer=1`, `&connect=1`, local only), CLAUDE.md.
+
+How it works
+1. The agent's form (`/partner/send`): first and last name, email (required), mobile (optional), the state they're
+   buying in (required; defaults to the agent's license state), when they hope to buy, a price range (optional,
+   information only), a note (optional, 500 characters), and the tick "My buyer asked me to connect them with <LO>",
+   which says plainly it is not the buyer's consent. No SSN, birth date or account-number field exists; a note with one
+   is refused, as is a protected trait (`protectedTopic`, fair housing and fair lending) or anything of value for the
+   referral (`portalCopyIssue`). The agent's own email or phone can't be the buyer's. 10 a day per workspace; a buyer
+   still waiting on their link can't be sent again for 30 days.
+2. "Preview what they'll get" shows the exact email (To, From the LO, Subject, the words, "[their own link]"), then the
+   D104 hold and 5-second undo. Without JavaScript the form posts and the server answers the same way.
+3. The server: the buyer joins the LO's book as a lead (provenance `agent_partner`, tag `lead:agent-<name>`, Lead source
+   "Agent: <name>", Referred by, the facts in notes, the buying state, which is what the gate reads for time zone and
+   state rules) or, when the email/phone already matches, the existing person keeps everything they had and gains the tag
+   and the note (an agent match is refused). One lead event (D83; `namesYou: false`). No consent is written.
+4. The buyer's email goes through `sendEmail` from the LO (purpose service, origin template: checkSubject, checkDraft, the
+   gate, the signature and footer), with the signed 30-day link added after the checks (`opts.after`; the log keeps a
+   note, never the link). If it can't go (no mailbox/Resend, a stop on email), the referral is kept with the reason and
+   the LO can send it again from the buyer's page.
+5. The LO is told by a platform email (first name and last initial only, a link) and a Home card "N buyers from your
+   agents" until they open each one; `/mlo/partners` counts buyers per agent; `/mlo/partners/<id>#buyers` lists them;
+   `/mlo/partners/buyers/<id>` shows the answer, whether the email went, what the agent wrote, "Their page" and "Send
+   their link again" (preview, hold, undo; a new link version retires the old one; once a day; not after an answer).
+6. The buyer's page (`/partner/connect?t=`, public, noindex, no-store, the company's name on top, no portal session or
+   cookies): who the LO is with NMLS numbers, the ways to be reached (email, texts, calls; none ticked), a mobile box when
+   texts or calls are ticked and none is on file, the TCPA words, and "Keep <agent> updated on my loan's milestones" when
+   the agent is active. Yes records the buyer's own `web_form` entries for each ticked channel, service and marketing,
+   with the words they saw as proof (never `ai_call`), sets the D10 `partnerUpdates` yes naming the agent only if they
+   ticked it (which is what D108's shared deals read), and starts new-lead campaigns only for a person the referral added.
+   No thanks writes stops on every channel for a person the referral added; someone already in the book keeps what they
+   had. One answer per link.
+7. What the agent sees in "Buyers you've sent": "Ann L." and "Sent <date>", and nothing more unless the buyer said they
+   may be kept updated: then "Said yes", "Talking with your loan officer" (a reply or a call after the referral), the
+   deal's milestone with a link to it. A no thanks reads as "Sent". No counts, rankings or anything else.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1715 vitest tests (+14 over 1701; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d109.test.ts (14): the form (required fields, US phone and state, own email/phone, SSN/DOB/account,
+  protected topics, value for referrals, note length); every REFERRAL/CONNECT/CONNECT_EMAIL/BUYERS string passes
+  `portalCopyIssue` and carries none of the check:copy words; the buyer email passes `checkDraft`; sending (lead, tag,
+  provenance, state, no consent and the gate refusing texts and calls, one email through the gate with the link after
+  the checks and not in the log, the LO's email without the buyer's email/phone/last name, one lead event with
+  `namesYou: false`, audit without words); merging into an existing person; a waiting duplicate, the daily cap, a paused
+  workspace, another agent; the email failing on a stop; links (genuine, 30 days, forged, resend retires the old one,
+  once a day, another book); the yes (channels, phone, web_form entries with the words, no call or ai_call, the gate now
+  allows texts, partnerUpdates, single use); no thanks (stops only for a person the referral added); the agent's view
+  (only "Sent" without the share yes, then yes → talking → the deal's milestone; no amounts, rates, emails or a no);
+  the LO's side (own book, assistants, another LO, counts, Home until opened).
+
+QA
+Local `next start` on 3219 (CC_DEV_LOGIN=1, PP_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false, SITE_LOCK=false; memory stores; no Anthropic key, no email key).
+- Screenshots (scratchpad d109/), 390/1280 × Night/Paper: partner home, Send a buyer, the buyer's page and its thanks,
+  the Home card, /mlo/partners, /mlo/partners/<id>#buyers, /mlo/partners/buyers/<id>; plus the agent's preview and the
+  LO's resend preview. No 4xx/5xx, no horizontal overflow, one h1, no page errors.
+- Flows: the preview doesn't open without the tick; Preview → Hold (Enter) → 5 s → "Jo P. · Sent Dec 2, 2026" in the
+  list; an SSN note is refused; a buyer's yes (email + text, a mobile, share) lands on the thanks and the link then says
+  "already answered"; another buyer's No thanks; the agent sees "Said yes to hearing from your loan officer" only for the
+  sharer; Home "2 buyers from your agents"; /mlo/partners "3 buyers sent"; resend via preview and hold.
+- buttons.mjs (QA_BASE=3219): 556 page views, PROBLEMS none.
+
+Not verified
+- Real email delivery (no email key locally: the buyer emails read "Email isn't connected yet", as designed); Neon storage.
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D109)
+- The buyer's page: the TCPA consent words (`CONNECT.consent`), "Agreeing isn't a condition of getting a loan", the share
+  line, and recording a yes as `web_form` for both service and marketing on each ticked channel.
+- The email to the buyer: sent from the LO as purpose "service" (it answers the buyer's own request through their agent);
+  its words and the "If you didn't ask … choose No thanks" line.
+- The agent's tick ("My buyer asked me to connect them") and that it is never recorded as consent.
+- RESPA lines: "Nothing is paid, owed or earned for sending anyone" (agent) and "… for this buyer, either way" (LO).
+
+Decisions the owner can change
+- The state they're buying in is required (the gate needs it for time zone and state rules).
+- The LO is told by email plus the Home card, not by the D79 new-lead alert settings.
+- The lead event never reads "you can call" (`namesYou: false`); the buyer's own yes is what the gate reads.
+- A person already in the book keeps their consent and stops; No thanks adds stops only for a person the referral added.
+- New-lead campaigns start only after the buyer's yes.
+- 10 buyers a day per agent workspace; one waiting link per buyer per 30 days; the link lasts 30 days.
+- The buyer's page uses plain buttons (no hold: it's a consumer's own answer).
+- The agent sees status only with the buyer's share yes; never counts.
+
+Next up
+- D110: pre-approval letters on request.
+
+## D110 — Agent M8: pre-approval letters on request (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D110. No AI path (nothing here reaches a model), so no new red-team cases.
+
+Files
+- New: lib/partners/{letters,letter-words}.ts, lib/partners/d110.test.ts; app/partner/letter/{page,AskLetterForm}.tsx,
+  app/api/partner/letter/[id]/route.ts; app/mlo/partners/letters/[id]/page.tsx.
+- Changed: lib/partners/store.ts (`pp_letters`, `pp_preapprovals`, `LetterRequest`, `PreApproval`, `PortalMessage.letterId`),
+  lib/partners/messages.ts (`tellAgent` pulled out of `postLoMessage`, same behavior), lib/partners/future.ts
+  (`COMING.letters` true), lib/forms/service.ts (exports `saveFormDoc`), lib/content/partner-portal.ts (`PP_LETTER`; the
+  "coming soon" line removed), lib/content/activity.ts (four audit codes), app/partner/{actions.ts, DealCard.tsx (`extra`;
+  its buttons now sit in a `.mlo-actions` row), deals/page.tsx ("Ask for a letter"), messages/page.tsx (the PDF link on a
+  letter message), more/page.tsx, deal.css}, app/mlo/partners/{actions.ts, HomeCards.tsx (the letters card first),
+  [id]/page.tsx (letter links in the thread), partners.css}, app/api/partner/dev-login/route.ts (`&deal=1&letter=1`,
+  local only), CLAUDE.md.
+
+How it works
+1. The agent asks (`/partner/letter`, "Ask for a letter" on each shared deal): which buyer (only purchase deals the buyer
+   shares with this agent, read live from `partnerUpdates`), the purchase price for the letter (whole dollars, $10,000 or
+   more), and an optional property address (120 characters; private numbers, protected traits and anything of value for
+   the referral refused). A buyer who hasn't shared is listed by first name with "Ask <first> to share updates with you
+   first." and can't be picked. The preview shows the exact message ("Can I get an updated pre-approval letter at
+   $485,000 for …?"), then the D104 hold and 5-second undo; without JavaScript the form posts and the server answers the
+   same way. One waiting ask per loan; 5 asks a day per workspace.
+2. The ask lands in the deal's thread as the agent's message (with `letterId`), the LO gets the platform's "message
+   waiting" email (no words), the Home card "N letters agents asked for" (until answered) shows "Make the letter", and the
+   thread on `/mlo/partners/<id>` links to the request. Audit `partner.letter_ask {letterId, partnerId, loanId,
+   amountCents}`.
+3. The LO's page (`/mlo/partners/letters/<id>`): the ask; "What you approved" (`#on-file`): the highest purchase price
+   approved and the date it's good through, recorded with the tick "I reviewed this buyer's credit, income and assets in
+   my loan system and approved them up to this price" (`pp_preapprovals`, one per loan; audit `partner.preapproval_set
+   {loanId, maxPriceCents, goodThrough}`). No letter can be made until it's on file.
+4. "The letter" (`#letter`): price (defaults to the lower of the ask and the approval), good-through date (defaults to the
+   approval's) and address, "Update the preview", the letter as it will read, then Preview and send → hold → undo.
+   `checkLetter` (code, not a note) refuses a price above what's on file, a date past it or in the past, or no approval
+   at all, on the page, in the action and again inside `sendLetter`. When the ask is above the approval the page says so
+   and the default is the approval.
+5. The letter: the D66 letterhead (`makeLetterPdf`) from the file (`factsFor`): the LO's name and NMLS, the company. The
+   words (`letterWords`, fixed): the date, "To whom it may concern:", "<buyer> [and <co-borrower>] is/are pre-approved for
+   a mortgage loan to purchase [the home at <address> | a home] at a purchase price of up to $X.", the review basis and
+   the good-through date, the conditions line and "This letter is not a commitment to lend.", then the LO's name and NMLS.
+   No rate, payment, loan amount, program or anything else from the file. Saved as a D66 form (`borrower_letter`, source
+   `letter`, so it's on the loan's Forms list), posted into the thread as the LO's message with the PDF, the agent emailed
+   through the gate (`tellAgent`, the D108 words: no amount, date or "approved"). Audit `partner.letter_sent {letterId,
+   loanId, partnerId, formId, amountCents, goodThrough, by}`. Once per request (`incr` claim); the D66 per-loan file cap.
+6. The agent opens the PDF from the thread or "Letters for your buyers" (`/api/partner/letter/<id>`, no-store): only their
+   own workspace, active, the letter sent, and the buyer still sharing with them (a revoked share closes the link).
+7. "Answer without a letter" (`#close`, preview and hold): a fixed line in the thread ("About the letter for Ann E.: I'll
+   follow up with you directly."), audit `partner.letter_closed`.
+8. Assistants see the page and the PDFs but can't record an approval, send or answer (a licensed act); another LO's
+   requests are never visible.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1731 vitest tests (+16 over 1715; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d110.test.ts (16): price and date parsing; `checkLetter` (no approval, over the cap, past or later date)
+  and `checkOnFile` (the tick, bad price or date); the address checks; the letter words (no %, rate, APR, payment or loan
+  amount; exactly one $ figure; the co-borrower; the address); every PP_LETTER string passes `portalCopyIssue`
+  and carries no check:copy words; activity labels; `letterDeals`/`notSharedBuyers`; the ask (thread message, LO notice,
+  audit), its refusals (not shared, a refinance, a bad price, an SSN in the address, a waiting duplicate) and the daily
+  cap; `setOnFile` (assistant and another LO refused); the cap at send time and `planLetter`; the send (a real `%PDF`, the
+  message, the audit, once only, Home cleared); the agent's download (another agent, a revoked share, a paused workspace
+  refused); not shared at send time; `closeLetter`.
+
+QA
+Local `next start` on 3219 (same env as D109; memory stores; no Anthropic key, no email key).
+- Screenshots (scratchpad d110/), 390/1280 × Night/Paper: /partner/letter, /partner/deals, the agent's deal thread,
+  /partner/more, the Home card, the LO's letter page waiting and sent, /mlo/partners/<id>; plus the agent's ask preview,
+  the LO's send preview and the over-the-cap page (1280 Night). No 4xx/5xx, no horizontal overflow, one h1, no page
+  errors.
+- Flows: a $12 price doesn't open the preview; ask $485,000 + address → Preview → Hold (Enter) → 5 s → "Ann E. · waiting";
+  a second ask is refused ("You've already asked …"); Home "1 letter agents asked for"; no letter section before the
+  approval; record $480,000 / 60 days → "They asked for $485,000. You approved up to $480,000 …", default $480,000; $490,000
+  → refused, no send button; send via preview and hold → "Sent … up to $480,000", the LO's PDF 200 application/pdf; the
+  agent's list "Sent · good through …" and PDF 200 `%PDF`; the agent's thread shows the ask and "Open the letter (PDF)";
+  another agent's session gets 404.
+- buttons.mjs (QA_BASE=3219): 556 page views, PROBLEMS none; its `audit()` also run on the two letter pages, /partner/letter,
+  /partner/deals and /partner/more at 390/1280 × Night/Paper: none.
+- Fixed from QA: "for Ann E.." (the short name ends in a period) now reads "The pre-approval letter for Ann E. is ready."
+
+Not verified
+- Real email delivery (no email key locally) and Neon storage; the PDF's look in a viewer (bytes and type checked only).
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D110)
+- The letter's words (`PP_LETTER.pdf`): "pre-approved for a mortgage loan … at a purchase price of up to $X", the review
+  basis line, the conditions line and "This letter is not a commitment to lend."
+- A property address typed by the agent (and editable by the LO) appearing on the letter.
+- The LO's tick that records the approval, and that the letter can't exceed it.
+- The RESPA line on both sides: letters are part of serving the buyer; nothing is paid, owed or earned for them.
+
+Decisions the owner can change
+- Purchase loans only (`/purchase/i`, not closed or dead); refinances never get a letter.
+- The cap is what the LO records on the request page (no LOS field carries an approved price yet); the D63 loan sync could
+  fill it later.
+- Assistants can't record an approval, send or answer a request.
+- The agent's ask uses the D104 preview and hold, though plain agent messages don't.
+- 5 asks a day per workspace; one waiting ask per loan; the D66 per-loan file cap applies.
+- The agent's PDF link closes when the buyer stops sharing.
+- Shared-deal cards' buttons sit in one `.mlo-actions` row.
+
+Next up
+- D111: co-marketing, done fairly.

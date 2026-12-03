@@ -3,12 +3,13 @@ import Link from "next/link";
 import PageShell from "@/app/mlo/CcShell";
 import { requireViewer } from "@/lib/mlo/page-auth";
 import { decodeFlash } from "@/lib/mlo/flash";
-import { PARTNERS_PAGE as L } from "@/lib/content/partner-portal";
+import { BUYERS, PARTNERS_PAGE as L } from "@/lib/content/partner-portal";
 import { HOLD_COPY } from "@/lib/content/hold";
 import { invitable, partnersView, waitingRequests } from "@/lib/partners/service";
 import { loPortalOn, partnerBook } from "@/lib/partners/invite";
 import { portalOn } from "@/lib/partners/switch";
 import { partnerCounts } from "@/lib/partners/deals";
+import { buyerCounts } from "@/lib/partners/referrals";
 import PageHead from "../PageHead";
 import { FlashBox } from "../MloChrome";
 import { ConfirmHold } from "../hold/ActionPreview";
@@ -42,6 +43,8 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
   const manage = me.role !== "assistant";
   // D108: open shared deals and their unread messages, per partner.
   const counts = await partnerCounts(rows.map((r) => r.partner));
+  // D109: buyers each agent sent (the loan officer's own count; the agent never sees one).
+  const buyers = book ? await buyerCounts(book) : new Map<string, number>();
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -93,6 +96,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
                         <span className="pp-counts">
                           <span>{L.openDeals(counts.get(p.id)!.open)}</span>
                           {counts.get(p.id)!.unread ? <span className="pp-counts__new">{L.unread(counts.get(p.id)!.unread)}</span> : null}
+                          {buyers.get(p.id) ? <span>{BUYERS.count(buyers.get(p.id) ?? 0)}</span> : null}
                         </span>
                       ) : null}
                     </div>

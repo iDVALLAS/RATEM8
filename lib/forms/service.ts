@@ -122,6 +122,9 @@ async function save(user: User, doc: Omit<FormDoc, "id" | "ref" | "bytes" | "cre
   return f;
 }
 
+/** D110: a pre-approval letter from the partner portal is saved on its loan like any other letter. */
+export { save as saveFormDoc };
+
 /** Fields that already hold a Social Security number. */
 const ssnIn = (fields: PdfField[]) => fields.filter((x) => x.kind === "text" && x.value && SSN_VALUE.test(x.value.replace(/\s+/g, " "))).map((x) => x.name);
 

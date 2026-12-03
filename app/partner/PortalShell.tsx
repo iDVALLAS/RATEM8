@@ -3,8 +3,10 @@ import { Icon } from "@/app/mlo/icons";
 import type { IconName } from "@/app/mlo/nav";
 import { PORTAL as P, PORTAL_NAME, portalTitle } from "@/lib/content/partner-portal";
 import type { Workspace } from "@/lib/partners/service";
+import HoldRoot from "@/app/mlo/hold/HoldRoot";
 import "@/app/mlo/cc-shell.css";
 import "@/app/mlo/mlo.css";
+import "@/app/mlo/hold/hold.css";
 import "./portal.css";
 
 export type PortalTab = "home" | "deals" | "send" | "messages" | "more";
@@ -63,7 +65,8 @@ export default function PortalShell({ ws, active, children }: { ws: { current: W
           ))}
         </nav>
       ) : null}
-      <main id="main" className="pp-main">{children}</main>
+      {/* D109: the D104 hold and its "Sending in 5s… Undo" line (no tip: the tip's setting is Command Center's). */}
+      <main id="main" className="pp-main"><HoldRoot tipSeen>{children}</HoldRoot></main>
       {signedIn ? (
         <nav className="pp-tabs" aria-label={`${PORTAL_NAME} tabs`}>
           {TABS.map((t) => (

@@ -9,6 +9,7 @@ import { INVITE_TTL_MS, inviteToken } from "@/lib/partners/invite";
 import { partnerStore, type Partner } from "@/lib/partners/store";
 import { pipelineStore, type Loan } from "@/lib/pipeline/store";
 import { ppDevLogin } from "@/lib/partners/switch";
+import { CONNECT_TTL_MS, connectToken, sendBuyer } from "@/lib/partners/referrals";
 
 /**
  * GET /api/partner/dev-login — LOCAL TESTING ONLY (D107), like /api/cc/dev-login. Off unless PP_DEV_LOGIN="1",
@@ -17,6 +18,9 @@ import { ppDevLogin } from "@/lib/partners/switch";
  *   ?email=agent@x&lo=owner@x&join=1     a fresh invite for that agent; lands on its join page
  *   ?email=agent@x&lo=owner@x&deal=1     D108: also two example buyers with loans going, one who said yes to this
  *                                        agent (a shared deal) and one who named them without a yes
+ *   ?email=agent@x&lo=owner@x&buyer=1    D109: also sends one example buyer (the real path); lands on Send a buyer
+ *   …&buyer=1&connect=1                  and opens that buyer's own link instead (no portal session)
+ *   …&deal=1&letter=1                    D110: also asks for a pre-approval letter on Ann's shared deal (the real path)
  */
 async function seedDeals(owner: string, by: string, agent: Contact, now: Date) {
   const at = now.toISOString();
@@ -77,8 +81,26 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL(`/partner/join?t=${encodeURIComponent(t ?? "")}`, url), 303);
   }
   if (url.searchParams.get("deal") === "1") await seedDeals(lo.id, lo.email, c, now);
+  // D110: &letter=1 (with deal=1) asks for a letter on Ann's shared deal through the real path; lands on Letters.
+  if (url.searchParams.get("deal") === "1" && url.searchParams.get("letter") === "1") {
+    const { askLetter } = await import("@/lib/partners/letters");
+    const loanId = `L_dev-ann_${c.id}`.slice(0, 60);
+    const prev = (await store.lettersOf(p.id)).find((x) => x.loanId === loanId && x.status === "waiting");
+    if (!prev) await askLetter(user!, { partner: p, lo, loFirst: (lo.name || "").split(/\s+/)[0] ?? "" }, { loanId, amount: "485000", address: "123 Example St, Seattle, WA 98101" }, url.origin, now);
+  }
+  // D109: ?buyer=1 sends one example buyer through the real Send a buyer path; &connect=1 then opens that buyer's own link.
+  let landing = "/partner";
+  if (url.searchParams.get("buyer") === "1") {
+    const n = (await store.referralsOf(p.id)).length + 1;
+    const r = await sendBuyer(user!, { partner: p, lo, loFirst: (lo.name || "").split(/\s+/)[0] ?? "" }, { first: "Dana", last: `Buyer${n}`, email: `dev-buyer-${n}-${p.id.slice(-6).toLowerCase()}@example.com`, state: user!.licenseState ?? c.state ?? "WA", timeline: "three_months", price: "300_500", notes: "Prefers evenings.", asked: "yes" }, url.origin, now);
+    if (r.ok && url.searchParams.get("connect") === "1") {
+      const t = connectToken(r.referral, now.getTime() + CONNECT_TTL_MS);
+      return NextResponse.redirect(new URL(`/partner/connect?t=${encodeURIComponent(t ?? "")}`, url), 303);
+    }
+    landing = "/partner/send";
+  }
   const session = await openPortalSession(user!, now.getTime(), true);
-  const out = NextResponse.redirect(new URL("/partner", url), 303);
+  const out = NextResponse.redirect(new URL(landing, url), 303);
   out.cookies.set(PP_SESSION, session, { httpOnly: true, sameSite: "lax", path: "/", maxAge: Math.floor(REMEMBER_TTL_MS / 1000) });
   return out;
 }

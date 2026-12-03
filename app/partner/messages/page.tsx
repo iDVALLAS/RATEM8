@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { PORTAL as P } from "@/lib/content/partner-portal";
+import { PORTAL as P, PP_LETTER } from "@/lib/content/partner-portal";
 import { GENERAL, MAX_MESSAGE, markRead, threadsFor } from "@/lib/partners/messages";
+import { lettersForAgent } from "@/lib/partners/letters";
 import PortalShell from "../PortalShell";
 import NotAvailable from "../NotAvailable";
 import { requirePortal } from "../session";
@@ -23,7 +24,9 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const ws = v.current;
   if (!ws) return <NotAvailable signedIn />;
   const { d, ok, err } = await searchParams;
-  const t = await threadsFor(ws.partner, "agent");
+  const [t, letters] = await Promise.all([threadsFor(ws.partner, "agent"), lettersForAgent(ws.partner)]);
+  // D110: a letter's PDF opens from the message that sent it (only while the deal is shared).
+  const pdf = new Set(letters.filter((x) => x.download).map((x) => x.id));
   const open = d === GENERAL ? t.general : t.deals.find((x) => x.deal.loanId === d) ?? null;
   const openId = open ? ("deal" in open ? open.deal.loanId : GENERAL) : null;
   if (open && openId && open.unread) await markRead(ws.partner, "agent", openId);
@@ -60,6 +63,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
                   <li key={m.id} className={`pp-msg${m.from === "agent" ? " pp-msg--mine" : ""}`}>
                     <span className="pp-msg__who">{m.from === "agent" ? M.you : ws.loFirst} · {when(m.at)}</span>
                     <p className="pp-msg__body">{m.body}</p>
+                    {m.letterId && m.from === "lo" && pdf.has(m.letterId) ? <a className="pp-msg__file" href={`/api/partner/letter/${encodeURIComponent(m.letterId)}`}>{PP_LETTER.messageLink}</a> : null}
                   </li>
                 ))}
               </ol>

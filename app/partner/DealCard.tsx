@@ -9,7 +9,7 @@ export const fmtDay = (ymd: string | null | undefined) => (ymd && /^\d{4}-\d{2}-
  * D108: one shared deal as the agent sees it (and as the loan officer previews it): first name and last initial,
  * the milestones with their dates, the next step and the closing date. Nothing else about the loan.
  */
-export default function DealCard({ deal, unread = 0, messageHref, compact = false, id }: { deal: SharedDeal; unread?: number; messageHref?: string | null; compact?: boolean; id?: string }) {
+export default function DealCard({ deal, unread = 0, messageHref, compact = false, id, extra }: { deal: SharedDeal; unread?: number; messageHref?: string | null; compact?: boolean; id?: string; extra?: React.ReactNode }) {
   const D = P.deals;
   const h = `deal-h-${deal.loanId}`;
   return (
@@ -30,11 +30,16 @@ export default function DealCard({ deal, unread = 0, messageHref, compact = fals
           ))}
         </ol>
       )}
-      {messageHref ? (
-        <a className="mlo-btn mlo-btn--ghost" href={messageHref}>
-          {D.message}
-          {unread ? <span className="pp-count" aria-label={D.unread(unread)}>{unread}</span> : null}
-        </a>
+      {messageHref || extra ? (
+        <div className="mlo-actions">
+          {messageHref ? (
+            <a className="mlo-btn mlo-btn--ghost" href={messageHref}>
+              {D.message}
+              {unread ? <span className="pp-count" aria-label={D.unread(unread)}>{unread}</span> : null}
+            </a>
+          ) : null}
+          {extra}
+        </div>
       ) : null}
     </section>
   );

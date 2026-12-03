@@ -126,11 +126,18 @@ export async function postLoMessage(actor: User, partnerId: string, loanId: stri
   const m: PortalMessage = { id: id(), partnerId: p.id, loanId, from: "lo", by: actor.email, body: clean(raw), at: now.toISOString(), readAt: null };
   await partnerStore().putMessage(m);
   await accountStore().audit({ at: m.at, actor: actor.email, action: "partner.message", detail: { partnerId: p.id, thread: loanId === GENERAL ? "general" : "deal", from: "lo" } });
+  return { ok: true, ...(await tellAgent(actor, p, loanId, deal?.name ?? null, firstOf(lo?.name), origin, now, send)) };
+}
+
+/**
+ * The email that says a message is waiting (none of its words): at most one every 30 minutes per agent, and only
+ * through the gate. D110's letter replies use it too.
+ */
+export async function tellAgent(actor: User, p: Partner, loanId: string, dealName: string | null, loFirst: string, origin: string | null, now = new Date(), send?: (m: ResendMsg) => Promise<{ ok: boolean; id: string | null }>): Promise<{ emailed: boolean; why: string | null; first: string }> {
+  const agentUser = p.partnerUserId ? await partnerStore().user(p.partnerUserId) : null;
   const first = firstOf(agentUser?.name) || "They";
-  // The email notice: at most one every 30 minutes per agent, and only through the gate.
-  if ((await incr(`pp:msg:agentnote:${p.id}:${Math.floor(now.getTime() / 1_800_000)}`, 2000)) > 1) return { ok: true, emailed: false, why: null, first };
-  const loFirst = firstOf(lo?.name);
+  if ((await incr(`pp:msg:agentnote:${p.id}:${Math.floor(now.getTime() / 1_800_000)}`, 2000)) > 1) return { emailed: false, why: null, first };
   const link = `${base(origin)}/partner/messages${loanId === GENERAL ? "" : `?d=${encodeURIComponent(loanId)}`}`;
-  const r = await sendEmail(actor, p.agentContactId, MESSAGE_NOTICE.subject(loFirst), MESSAGE_NOTICE.body(first === "They" ? "" : first, loFirst, deal?.name ?? null), "service", now, send, { origin: "human", after: { text: NOTICE.after(link), note: NOTICE.logNote } }).catch(() => ({ ok: false as const, error: "the email couldn't go" }));
-  return { ok: true, emailed: r.ok, why: r.ok ? null : "error" in r ? r.error : null, first };
+  const r = await sendEmail(actor, p.agentContactId, MESSAGE_NOTICE.subject(loFirst), MESSAGE_NOTICE.body(first === "They" ? "" : first, loFirst, dealName), "service", now, send, { origin: "human", after: { text: NOTICE.after(link), note: NOTICE.logNote } }).catch(() => ({ ok: false as const, error: "the email couldn't go" }));
+  return { emailed: r.ok, why: r.ok ? null : "error" in r ? r.error : null, first };
 }

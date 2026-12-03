@@ -12,7 +12,7 @@ import { currentUser } from "@/lib/accounts/auth";
 import { encodeFlash } from "@/lib/mlo/flash";
 import { sendPortalInvite, sendPortalInvites } from "@/lib/partners/invite";
 import { decideRequest, setLoPortal, setPartnerStatus, type Manage } from "@/lib/partners/service";
-import { INVITE, PARTNERS_PAGE as L } from "@/lib/content/partner-portal";
+import { BUYERS, INVITE, PARTNERS_PAGE as L, PP_LETTER } from "@/lib/content/partner-portal";
 import type { WriteResult } from "@/lib/concierge/write";
 import type { HoldResult } from "../hold/types";
 
@@ -114,6 +114,72 @@ export async function sendPortalMessageNowAction(partnerId: string, loanId: stri
   const href = `/mlo/partners/${encodeURIComponent(partnerId)}`;
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, message: r.emailed || !r.why ? L.messageSent(r.first) : L.messageSentNoEmail(r.first, r.why), href };
+}
+
+/** D109: "Send their link again" to a buyer an agent sent, after the hold (a new link; the old one stops working). */
+export async function resendConnectNowAction(referralId: string): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  if (!ID.test(referralId)) return { ok: false, error: "No such buyer." };
+  const { resendConnect } = await import("@/lib/partners/referrals");
+  const r = await resendConnect(u, referralId, await origin());
+  return r.ok ? { ok: true, message: BUYERS.resent(r.first), href: `/mlo/partners/buyers/${encodeURIComponent(referralId)}` } : { ok: false, error: r.error };
+}
+
+/** The same, without JavaScript. */
+export async function resendConnectAction(referralId: string): Promise<void> {
+  const r = await resendConnectNowAction(referralId);
+  back([r.ok ? r.message : r.error], r.ok, `/mlo/partners/buyers/${encodeURIComponent(referralId)}`);
+}
+
+// ---- D110: pre-approval letters ----
+
+const letterPath = (id: string, hash = "") => `/mlo/partners/letters/${encodeURIComponent(id)}${hash}`;
+const OnFileIn = z.object({ maxPrice: z.string().min(1).max(20), goodThrough: z.string().max(10), reviewed: z.enum(["yes"]).optional() });
+const LetterIn = z.object({ amount: z.string().min(1).max(20), goodThrough: z.string().max(10), address: z.string().max(200) });
+
+/** What the loan officer approved in their loan system (a settings-like save: one tap). */
+export async function setOnFileAction(letterId: string, fd: FormData): Promise<void> {
+  const u = await currentUser();
+  if (!u) redirect("/sign-in");
+  const p = OnFileIn.safeParse({ maxPrice: str(fd, "maxPrice", 21), goodThrough: str(fd, "goodThrough", 11), reviewed: str(fd, "reviewed", 4) || undefined });
+  if (!ID.test(letterId) || !p.success) back([p.success ? PP_LETTER.lo.errors.none : p.error.issues[0]?.path[0] === "reviewed" ? PP_LETTER.lo.errors.reviewed : p.error.issues[0]?.path[0] === "goodThrough" ? PP_LETTER.lo.errors.date : PP_LETTER.lo.errors.maxPrice], false, letterPath(letterId));
+  const { setOnFile } = await import("@/lib/partners/letters");
+  const r = await setOnFile(u, letterId, p.data!);
+  back([r.ok ? PP_LETTER.onFileSaved : r.error], r.ok, letterPath(letterId, "#letter"));
+}
+
+/** The letter, after the preview and the hold (the server checks the price and date against what's on file again). */
+export async function sendLetterNowAction(letterId: string, fd: FormData): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  const p = LetterIn.safeParse({ amount: str(fd, "amount", 21), goodThrough: str(fd, "goodThrough", 11), address: str(fd, "address", 201) });
+  if (!ID.test(letterId) || !p.success) return { ok: false, error: PP_LETTER.lo.errors.amount };
+  const { sendLetter } = await import("@/lib/partners/letters");
+  const r = await sendLetter(u, letterId, p.data, await origin());
+  return r.ok ? { ok: true, message: PP_LETTER.sent(r.agentName), href: letterPath(letterId) } : { ok: false, error: r.error };
+}
+
+/** The same, without JavaScript. */
+export async function sendLetterAction(letterId: string, fd: FormData): Promise<void> {
+  const r = await sendLetterNowAction(letterId, fd);
+  back([r.ok ? r.message : r.error], r.ok, letterPath(letterId));
+}
+
+/** "Answer without a letter", after the hold. */
+export async function closeLetterNowAction(letterId: string): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return SIGN_IN;
+  if (!ID.test(letterId)) return { ok: false, error: PP_LETTER.lo.errors.none };
+  const { closeLetter } = await import("@/lib/partners/letters");
+  const r = await closeLetter(u, letterId, await origin());
+  return r.ok ? { ok: true, message: PP_LETTER.closedDone, href: letterPath(letterId) } : { ok: false, error: r.error };
+}
+
+/** The same, without JavaScript. */
+export async function closeLetterAction(letterId: string): Promise<void> {
+  const r = await closeLetterNowAction(letterId);
+  back([r.ok ? r.message : r.error], r.ok, letterPath(letterId));
 }
 
 /** The same, without JavaScript. */

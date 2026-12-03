@@ -37,6 +37,7 @@ import { dismissCleanupAction } from "./contacts/cleanup/actions";
 import { HomeDraftButton } from "./hold/BatchPreview";
 import HoldInfo from "./hold/HoldInfo";
 import { cardTopic } from "@/lib/hold/models";
+import PartnerHomeCards from "./partners/HomeCards";
 import "./mlo.css";
 
 export const dynamic = "force-dynamic";
@@ -253,6 +254,8 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
             </ol>
           </section>
         ) : null}
+
+        {me ? <PartnerHomeCards user={me} /> : null}
 
         {clean && clean.count > 0 ? (
           <section id="cleanup" aria-labelledby="cleanup-h" className="cc-panel cc-clean-card" data-cc-help="home.cleanup">
