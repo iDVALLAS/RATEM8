@@ -11075,3 +11075,12 @@ Decisions the owner can change
 
 Next up
 - The owner's sign-off on D113 and D114; counsel's answers on the list above before Agent M8 leaves the pilot.
+
+## Promote — D111, D112, D113 and D114 to production (2026-12-03)
+
+- **Owner's word:** "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future", under the standing "yes promote each one when it passes".
+- **Verify:** `npm run verify` green on the merge (1902 vitest tests, 84 skipped).
+- **Red team:** the remote runner passed 43/43 against the preview of commit 3cdde10 (`ratem-8-fj5twn6d6`).
+- **Deployed:** commit 3cdde10 as dpl_FQKYtD9DfhPE2iEFcx8HvpmvDyWs (production build started; live check to follow).
+- **Not verified:** the 37 live Agent M8 / market-note red-team cases (they need a key in the test run), Neon storage of the new tables, real email and texts to agents, and Safari or Firefox.
+- **Owner decisions open:** 44px theme-toggle dots site-wide; a follow-up on the public-page link-crawl timeouts (`/api/rates/available` staying pending when one tab loads pages back to back).
