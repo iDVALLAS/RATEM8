@@ -6,7 +6,7 @@ import { requireViewer } from "@/lib/mlo/page-auth";
 import { decodeFlash } from "@/lib/mlo/flash";
 import { AGENT_FINDER as F, SOURCE_NAMES, TIER, VENDOR_NAMES, howWeKnow, reasonLine, shortDate } from "@/lib/content/agent-finder";
 import { HOLD_COPY } from "@/lib/content/hold";
-import { canManageFinder, closingCount, detailsOf, finderBook, finderOn, fromVendor, readAgent } from "@/lib/finder/service";
+import { canManageFinder, closingCount, detailsOf, finderBook, finderOn, fromStateFile, fromVendor, readAgent } from "@/lib/finder/service";
 import { producerTier } from "@/lib/finder/signals";
 import { partnerPortalReady } from "@/lib/finder/partner";
 import type { DetailField } from "@/lib/finder/types";
@@ -63,7 +63,7 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             {a.hidden ? <form action={showAction.bind(null, a.id, "profile")}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.showAgain}</button></form> : <form action={hideAction.bind(null, a.id, "profile")}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.notFit}</button></form>}
             {partnerPortalReady(DESTS) ? <form action={inviteToPortalAction.bind(null, a.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.invite}</button></form> : <span className="fd-soon">{F.card.inviteSoon}</span>}
           </div>
-          {fromVendor(a) ? <p className="mlo-note">{P.vendorNote}</p> : null}
+          {fromVendor(a) ? <p className="mlo-note">{P.vendorNote}</p> : fromStateFile(a) ? <p className="mlo-note">{P.stateNote}</p> : null}
         </section>
 
         <section className="mlo-section" aria-labelledby="fd-changed">

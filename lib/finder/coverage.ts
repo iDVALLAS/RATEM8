@@ -9,7 +9,8 @@
  * A state is never left blank: the row says what's used instead.
  *
  * ROSTER is how each state's real estate licensee list can be had (research of 2026-12-02;
- * "unknown" means not confirmed, not "none"). D106.1 adds the adapters for the free files.
+ * "unknown" means not confirmed, not "none"). D106.1 adds the adapters for the free files: a state is
+ * good only while one of its real estate license lists (sources.ts, role "re_roster") is switched on.
  */
 import { US_STATES } from "@/lib/us-states";
 import { SOURCES, coversState, sourceSwitchOn } from "./sources";
@@ -25,7 +26,7 @@ export const ROSTER: Record<string, RosterAccess> = {
   SC: "unknown", SD: "unknown", TN: "unknown", TX: "free", UT: "purchase", VT: "unknown", VA: "free", WA: "barred", WV: "free", WI: "purchase", WY: "unknown",
 };
 
-/** States that publish a loan officer list of their own (the next adapters, D106.1). */
+/** States that publish a loan officer list of their own (D106.1: DE and HI are PDFs, reserved). */
 export const LO_FILE_STATES = ["CA", "CT", "FL", "DE", "HI", "NY"] as const;
 
 /** States where no lawful bulk list of individual agents is available to us, so coverage is partial at best. */
@@ -39,21 +40,28 @@ export type StateCoverage = {
   rosterOn: boolean;
   /** A loan officer list for this state is running. */
   loFileOn: boolean;
+  /** D106.1: a real estate license list / a loan officer list for this state is built (it may be switched off). */
+  rosterReady: boolean;
+  loReady: boolean;
   vendor: boolean;
 };
 
 export function coverageFor(state: string, ctx: { vendorConnected: boolean; env?: Record<string, string | undefined> }): StateCoverage {
   const st = state.toUpperCase();
   const env = ctx.env ?? process.env;
-  const on = (kind: "re" | "lo") =>
-    SOURCES.some((s) => s.kind === "state_file" && coversState(s, st) && sourceSwitchOn(s, env) && (kind === "lo" ? s.events.some((e) => e.startsWith("lo_")) : s.events.includes("new_licensee") && !s.events.some((e) => e.startsWith("lo_"))));
-  const rosterOn = !NO_BULK_LIST.has(st) && on("re");
-  const loFileOn = on("lo");
+  // Only a real estate license list (role "re_roster") makes a state good; a new-licensee feed or a loan officer list adds to it.
+  const files = (roles: string[]) => SOURCES.filter((s) => s.kind === "state_file" && !s.reserved && s.file && roles.includes(s.file.role) && coversState(s, st));
+  const on = (roles: string[]) => files(roles).some((s) => sourceSwitchOn(s, env));
+  const rosterOn = !NO_BULK_LIST.has(st) && on(["re_roster"]);
+  const loFileOn = on(["lo_roster", "lo_feed"]);
+  const feedOn = on(["re_feed"]);
+  const rosterReady = !NO_BULK_LIST.has(st) && files(["re_roster"]).length > 0;
+  const loReady = files(["lo_roster", "lo_feed"]).length > 0;
   const roster = ROSTER[st] ?? "unknown";
   let level: Coverage = "own";
   if (rosterOn) level = "good";
-  else if (NO_BULK_LIST.has(st) || ctx.vendorConnected || loFileOn) level = "partial";
-  return { state: st, level, roster, rosterOn, loFileOn, vendor: ctx.vendorConnected };
+  else if (NO_BULK_LIST.has(st) || ctx.vendorConnected || loFileOn || feedOn) level = "partial";
+  return { state: st, level, roster, rosterOn, loFileOn, rosterReady, loReady, vendor: ctx.vendorConnected };
 }
 
 /** Every jurisdiction's row, or only the given states (the loan officer's licenses), in list order. */

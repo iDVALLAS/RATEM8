@@ -15,7 +15,22 @@ export const SOURCE_IDS = [
   "vendor_mmi",
   "vendor_modex",
   "ca_dre_mlo",
+  // D106.1 public state files: real estate license lists, new-licensee feeds and loan officer lists.
+  "tx_trec",
+  "tx_trec_apps",
+  "ca_dre",
+  "ca_dre_new",
+  "ny_dos",
+  "co_dre",
+  "ct_dcp",
+  "de_dpr",
+  "fl_dbpr",
+  "ct_dob_mlo",
+  "fl_ofr_mlo",
+  "ny_dfs_mlo",
   // Reserved (D106.1 and later): off until a key, contract or counsel says yes.
+  "de_osbc_mlo",
+  "hi_dfi_mlo",
   "state_re_files",
   "nmls_b2b",
   "recorded_loans",
@@ -62,7 +77,26 @@ export type FinderEvent = {
   at: string;
   source: SourceId;
   origin: "derived" | "delivery" | "platform";
-  detail: { from?: string | null; to?: string | null; count?: number; days?: number; loName?: string | null; state?: string | null };
+  detail: {
+    from?: string | null;
+    to?: string | null;
+    count?: number;
+    days?: number;
+    loName?: string | null;
+    state?: string | null;
+    /** D106.1 public files: the licensee's name as the file has it (for matching by name, state and firm). */
+    name?: string | null;
+    /** D106.1 public files: the brokerage or sponsoring company on the record when it changed (for matching by name and firm). */
+    firm?: string | null;
+    /** D106.1: the business city, only where the file gives a business address (New York). */
+    city?: string | null;
+    /** D106.1 `new_in_state`: the license in the other state ("<ST>:<number>"), matched by name. */
+    fromKey?: string | null;
+    /** D106.1: "applied" (a license application, not yet a license) or "withdrawn" (a New York loan officer application withdrawn). */
+    note?: "applied" | "withdrawn" | null;
+    /** D106.1: joined to this agent by name, state and firm (or a loan officer by name and company), not by license number. */
+    matched?: "name" | null;
+  };
 };
 
 /** A business contact detail, with where and when it was seen. Home addresses and family details are never kept. */
@@ -111,6 +145,10 @@ export type FinderAgent = {
   vendorRaw: Record<string, string> | null;
   sources: SourceId[];
   contactId: string | null;
+  /** D106.1: the public-file records (platform event subjects) this agent was found through. */
+  publicKeys?: string[];
+  /** D106.1: public-file records joined to this agent by name, state and brokerage (no license in common); their facts say "Matched by name". */
+  nameKeys?: string[];
   hidden: boolean;
   createdAt: string;
   updatedAt: string;

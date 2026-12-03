@@ -6,10 +6,10 @@ import { decodeFlash } from "@/lib/mlo/flash";
 import { AGENT_FINDER as F, SOURCE_NAMES, shortDate } from "@/lib/content/agent-finder";
 import { HOLD_COPY } from "@/lib/content/hold";
 import { canManageFinder, finderBook, finderOn, licensedStates } from "@/lib/finder/service";
-import { SOURCES, sourceSwitchOn, type Source } from "@/lib/finder/sources";
+import { SOURCES, STATE_FILES, sourceSwitchOn, type Source } from "@/lib/finder/sources";
 import { coverageMap, LO_FILE_STATES, type StateCoverage } from "@/lib/finder/coverage";
 import { finderStore } from "@/lib/finder/store";
-import { lastChecked } from "@/lib/finder/state-run";
+import { fileStatus } from "@/lib/finder/state-run";
 import { usStateName } from "@/lib/us-states";
 import { FlashBox } from "../../MloChrome";
 import PageHead from "../../PageHead";
@@ -26,12 +26,15 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Where Agent Finder's data comes from", robots: { index: false, follow: false } };
 
 const D = F.data;
+const FILES = D.files;
 
 /**
  * /mlo/finder/data — "Where the data comes from" (D106): every source with what it keeps, how often and what it
  * costs; coverage for the loan officer's states (and all 51, folded), never blank; the connection link for their
  * own RETR, MMI or Modex (#connect); how agents can ask to be removed, with the owner's review (#removals); how
  * agents can be reached; and what Agent Finder never does. Technical names sit in the owner's TechSteps.
+ * D106.1: the public state files have their own section (#files): on/off, last read, people on it, the terms
+ * summary and what the state says, with the owner's steps for each switch.
  */
 export default async function FinderData({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const sp = await searchParams;
@@ -45,7 +48,8 @@ export default async function FinderData({ searchParams }: { searchParams: Promi
   const mine = coverageMap(states.length ? states : "all", { vendorConnected });
   const all = coverageMap("all", { vendorConnected });
   const removals = v.owner ? (await finderStore().removals().catch(() => [])).filter((r) => r.status === "review") : [];
-  const checked = await lastChecked("ca_dre_mlo").catch(() => null);
+  const fileList = SOURCES.filter((s) => s.kind === "state_file");
+  const statuses = new Map(await Promise.all(STATE_FILES.map(async (s) => [s.id, await fileStatus(s.id).catch(() => null)] as const)));
   const now = new Date();
 
   const status = (s: Source) => {
@@ -57,8 +61,8 @@ export default async function FinderData({ searchParams }: { searchParams: Promi
   const row = (c: StateCoverage) => (
     <tr key={c.state}>
       <th scope="row">{usStateName(c.state) ?? c.state}</th>
-      <td>{c.rosterOn ? D.ownOn : D.roster[c.roster]}</td>
-      <td>{c.loFileOn ? D.loList.on : (LO_FILE_STATES as readonly string[]).includes(c.state) ? D.loList.later : D.loList.none}</td>
+      <td>{c.rosterOn ? D.ownOn : c.rosterReady ? <Link href="#files">{D.rosterReady}</Link> : D.roster[c.roster]}</td>
+      <td>{c.loFileOn ? D.loList.on : c.loReady ? <Link href="#files">{D.loList.ready}</Link> : (LO_FILE_STATES as readonly string[]).includes(c.state) ? D.loList.later : D.loList.none}</td>
       <td>{c.vendor ? D.vendor.on : <Link href="#connect">{D.vendor.off}</Link>}</td>
       <td>{D.ownOn}</td>
       <td><span className={`fd-level fd-level--${c.level}`}>{D.level[c.level]}</span></td>
@@ -99,7 +103,7 @@ export default async function FinderData({ searchParams }: { searchParams: Promi
         <section className="mlo-section" aria-labelledby="fd-src">
           <h2 id="fd-src">{D.sourcesTitle}</h2>
           <ul className="fd-sources">
-            {SOURCES.map((s) => (
+            {SOURCES.filter((s) => s.kind !== "state_file").map((s) => (
               <li key={s.id} className="fd-source">
                 <div className="fd-source__head">
                   <h3>{SOURCE_NAMES[s.id].name}</h3>
@@ -111,14 +115,56 @@ export default async function FinderData({ searchParams }: { searchParams: Promi
                   <div className="fd-dl__row"><dt>{D.refresh}</dt><dd>{s.terms.refresh}</dd></div>
                   <div className="fd-dl__row"><dt>{D.cost}</dt><dd>{s.terms.cost}</dd></div>
                 </dl>
-                {s.id === "ca_dre_mlo" && checked ? <p className="mlo-note">{D.checked(shortDate(checked.slice(0, 10), now))}</p> : null}
-                {s.envSwitch && !s.reserved ? (
-                  <TechSteps owner={v.owner}>
-                    <p>Turn this source on with the environment setting <code>{s.envSwitch}</code>=&quot;true&quot; and redeploy. The morning run fetches the file once a day (45-second limit), compares it with the day before and adds the changes; a file that shrinks by more than half is set aside rather than read.</p>
-                  </TechSteps>
-                ) : null}
               </li>
             ))}
+          </ul>
+        </section>
+
+        <section className="mlo-section" id="files" aria-labelledby="fd-files">
+          <h2 id="fd-files">{FILES.title}</h2>
+          <p className="mlo-note">{FILES.sub}</p>
+          <ul className="fd-sources">
+            {fileList.map((s) => {
+              const st = statuses.get(s.id) ?? null;
+              const label = status(s);
+              return (
+                <li key={s.id} className="fd-source" id={`file-${s.id}`}>
+                  <div className="fd-source__head">
+                    <h3>{SOURCE_NAMES[s.id].name}</h3>
+                    <span className={`fd-state${label === D.status.on ? " fd-state--on" : ""}`}>{label}</span>
+                  </div>
+                  <p>{SOURCE_NAMES[s.id].what}</p>
+                  {s.reserved && s.file ? <p className="mlo-note">{FILES.reserved}</p> : null}
+                  {s.file && !s.reserved ? (
+                    <p className="mlo-note">
+                      {st?.checked ? FILES.read(shortDate(st.checked.slice(0, 10), now)) : FILES.notRead}
+                      {st?.checked && st.rows !== null ? ` · ${FILES.people(st.rows)}` : ""}
+                    </p>
+                  ) : null}
+                  {st?.status && FILES.lastTry[st.status] ? <p className="mlo-note">{FILES.lastTry[st.status]}</p> : null}
+                  <dl className="fd-dl fd-dl--inline">
+                    <div className="fd-dl__row"><dt>{D.keeps}</dt><dd>{s.terms.contactFields}</dd></div>
+                    <div className="fd-dl__row"><dt>{D.refresh}</dt><dd>{s.terms.refresh}</dd></div>
+                    <div className="fd-dl__row"><dt>{D.cost}</dt><dd>{s.terms.cost}</dd></div>
+                    {s.terms.stated ? <div className="fd-dl__row"><dt>{FILES.stated}</dt><dd>{s.terms.stated}</dd></div> : null}
+                    {s.file ? (
+                      <div className="fd-dl__row">
+                        <dt>{FILES.publisher}</dt>
+                        <dd>
+                          <a href={s.file.page} rel="noopener noreferrer" target="_blank">{s.file.publisher}</a> · {FILES.format}: {s.file.format}. {FILES.layout[s.file.layout]}
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  {s.envSwitch && s.file && !s.reserved ? (
+                    <TechSteps owner={v.owner}>
+                      <p>{FILES.tech(s.envSwitch, s.file.everyDays)}</p>
+                      <p><code>{s.envSwitch}=&quot;true&quot;</code></p>
+                    </TechSteps>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </section>
 

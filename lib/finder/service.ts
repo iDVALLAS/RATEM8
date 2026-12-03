@@ -15,10 +15,13 @@ import { contactStore, listAll, type Contact } from "@/lib/contacts/store";
 import { splitName } from "@/lib/contacts/normalize";
 import { pipelineStore } from "@/lib/pipeline/store";
 import { mloById } from "@/lib/config";
-import { deriveEvents, firmKey, vendorEvents } from "./signals";
+import { deriveEvents, firmKey, publicKeysOf, vendorEvents } from "./signals";
 import { finderStore, SUPPRESSING, type Removal } from "./store";
 import { readVendorAgent, vendorRecords } from "./vendor";
-import { emailHashOf, licenseKeyOf } from "./keys-pure";
+import { coreOfKey, emailHashOf, licenseKeyOf } from "./keys-pure";
+import { STATE_FILES, isStateFile } from "./sources";
+import { publicLeads, type PublicLead } from "./public-leads";
+import { nameMatch, nameParts } from "./table";
 import type { Closing, Detail, DetailField, FinderAgent, FinderEvent, LoanAgent, SourceId, VendorId } from "./types";
 
 /** CC_FINDER="false" turns Agent Finder off everywhere (pages, actions, the connection link and the morning run). */
@@ -40,6 +43,10 @@ export async function licensedStates(owner: string): Promise<string[]> {
 }
 
 const DAY = 86400000;
+/** How far back a book reads public-file events about its own agents, and about anyone in its states (D106.1). */
+export const FIND = { lookbackDays: 400, recentDays: 90 } as const;
+/** The states with a loan officer file (where a partner loan officer known only by name and company can be matched). */
+const LO_STATES = [...new Set(STATE_FILES.filter((s) => s.file?.role.startsWith("lo_") && !s.reserved && s.states !== "all").flatMap((s) => s.states as readonly string[]))];
 const idFor = (owner: string, key: string) => `fa_${createHash("sha256").update(`${owner}|${key}`).digest("base64url").slice(0, 18)}`;
 const nameKey = (first: string, last: string) => `${first} ${last}`.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
 
@@ -55,7 +62,9 @@ function identity(p: { licenseKey: string | null; email: string | null; name: st
 export function findAgent(agents: FinderAgent[], p: Incoming): FinderAgent | undefined {
   const lic = licenseKeyOf(p.licenseState ?? p.state ?? null, p.license);
   if (lic) {
-    const hit = agents.find((a) => a.licenseKey === lic);
+    // D106.1: the same license written two ways ("860834-SA", "860834") is the same agent.
+    const core = coreOfKey(lic);
+    const hit = agents.find((a) => a.licenseKey === lic) ?? agents.find((a) => publicKeysOf(a).has(core));
     if (hit) return hit;
   }
   if (p.email) {
@@ -132,7 +141,7 @@ export function mergeInto(a: FinderAgent, p: Incoming): FinderAgent {
   if (p.city && add("city", p.state ? `${p.city}, ${p.state}` : p.city)) {
     a.city = p.city;
     a.state = p.state ?? a.state;
-  }
+  } else if (p.state && !a.state) a.state = p.state; // D106.1: a state without a city still places them (for joins by name and state)
   if (p.contactId) a.contactId ??= p.contactId;
   if (!a.sources.includes(p.source)) a.sources.push(p.source);
   a.details = a.details.slice(-60);
@@ -143,9 +152,28 @@ export function mergeInto(a: FinderAgent, p: Incoming): FinderAgent {
 export async function suppressed(): Promise<{ lic: Set<string>; em: Set<string> }> {
   const list: Removal[] = await finderStore().removals();
   const on = list.filter((r) => SUPPRESSING.includes(r.status));
-  return { lic: new Set(on.map((r) => r.licenseKey).filter((x): x is string => !!x)), em: new Set(on.map((r) => r.emailHash)) };
+  // D106.1: each license also as its core, so "860834-SA" on a state file matches "860834" typed on the removal page.
+  const lic = on.map((r) => r.licenseKey).filter((x): x is string => !!x);
+  return { lic: new Set([...lic, ...lic.map(coreOfKey)]), em: new Set(on.map((r) => r.emailHash)) };
 }
-export const isSuppressed = (a: Pick<FinderAgent, "licenseKey" | "emailHashes">, s: { lic: Set<string>; em: Set<string> }) => (!!a.licenseKey && s.lic.has(a.licenseKey)) || a.emailHashes.some((h) => s.em.has(h));
+export const isSuppressed = (a: Pick<FinderAgent, "licenseKey" | "emailHashes"> & { publicKeys?: string[] }, s: { lic: Set<string>; em: Set<string> }) =>
+  (!!a.licenseKey && (s.lic.has(a.licenseKey) || s.lic.has(coreOfKey(a.licenseKey)))) || (a.publicKeys ?? []).some((k) => s.lic.has(k)) || a.emailHashes.some((h) => s.em.has(h));
+
+/** D106.1: the agent a public-file lead is: the same license, else the same name in that state with a brokerage in common. */
+export function findPublic(agents: FinderAgent[], l: PublicLead): { a: FinderAgent; by: "key" | "name" } | undefined {
+  const byKey = agents.find((a) => publicKeysOf(a).has(l.key) || (a.nameKeys ?? []).includes(l.key));
+  if (byKey) return { a: byKey, by: (byKey.nameKeys ?? []).includes(l.key) ? "name" : "key" };
+  const me = nameParts(`${l.first} ${l.last}`);
+  const want = [l.firm, l.from].map(firmKey).filter(Boolean);
+  if (!me || !want.length) return undefined;
+  const a = agents.find((a) => {
+    if (a.licenseKey && a.licenseState === l.state) return false;
+    if (a.licenseState !== l.state && a.state !== l.state) return false;
+    const firms = new Set([a.firm, ...a.details.filter((d) => d.field === "firm").map((d) => d.value), ...a.closings.map((c) => c.firm)].map(firmKey));
+    return nameMatch(me, nameParts(`${a.firstName} ${a.lastName}`)) && want.some((f) => firms.has(f));
+  });
+  return a ? { a, by: "name" } : undefined;
+}
 
 /** Every agent on the book's own loans, one entry per loan and side. */
 async function ownLoanAgents(owner: string): Promise<{ agent: LoanAgent; closing: Closing }[]> {
@@ -205,7 +233,9 @@ export async function syncBook(owner: string, now = new Date()): Promise<{ agent
   const store = finderStore();
   const sup = await suppressed();
   const existing = await store.agents(owner);
-  const agents = existing.map((a) => ({ ...a, closings: [] as Closing[], sources: a.sources.filter((s) => s !== "own_loans" && s !== "own_contacts"), details: a.details.filter((d) => d.source !== "own_loans" && d.source !== "own_contacts") }));
+  // Own files and public state files are rebuilt every time; vendor deliveries stay as delivered.
+  const rebuilt = (s: SourceId) => s === "own_loans" || s === "own_contacts" || isStateFile(s);
+  const agents = existing.map((a) => ({ ...a, closings: [] as Closing[], publicKeys: [] as string[], nameKeys: [] as string[], sources: a.sources.filter((s) => !rebuilt(s)), details: a.details.filter((d) => !rebuilt(d.source)) }));
   const fresh: FinderAgent[] = [];
   const upsert = (p: Incoming) => {
     let a = findAgent([...agents, ...fresh], p);
@@ -230,7 +260,33 @@ export async function syncBook(owner: string, now = new Date()): Promise<{ agent
     a.contactId = c.id;
     for (const cl of linked.get(c.id) ?? []) if (!a.closings.some((x) => x.contactId === cl.contactId)) a.closings.push(cl);
   }
-  // An agent who no longer comes from anywhere (no own data, no vendor record) is dropped.
+  // D106.1: agents in your licensed states whom a public state file shows moving, new to the state or newly licensed.
+  const licensed = await licensedStates(owner);
+  const bookStates = new Set<string>(licensed);
+  for (const a of [...agents, ...fresh]) for (const st of [a.licenseState, a.state]) if (st) bookStates.add(st);
+  const recentSince = new Date(now.getTime() - FIND.recentDays * DAY).toISOString().slice(0, 10);
+  const recent = bookStates.size ? await store.platformEventsFor({ since: recentSince, states: [...bookStates] }) : [];
+  for (const l of publicLeads(recent, licensed, now)) {
+    if (isSuppressed({ licenseKey: l.license ? licenseKeyOf(l.state, l.license) : null, emailHashes: [], publicKeys: [l.key] }, sup)) continue;
+    const pool = [...agents, ...fresh];
+    const inc: Incoming = { first: l.first, last: l.last, firm: l.firm, license: l.license, licenseState: l.state, email: null, phone: null, city: l.city, state: l.state, source: l.source, at: l.at };
+    const found = findPublic(pool, l);
+    let a: FinderAgent;
+    if (!found) {
+      a = blankAgent(owner, inc);
+      a.createdAt = at;
+      fresh.push(a);
+    } else {
+      a = found.a;
+      // Their license elsewhere stays the one on the card (this one is in publicKeys); a name match never adds a license number.
+      if (a.licenseKey || found.by === "name") inc.license = null;
+    }
+    mergeInto(a, inc);
+    a.state ??= l.state;
+    if (found?.by === "name") a.nameKeys = [...new Set([...(a.nameKeys ?? []), l.key])];
+    else a.publicKeys = [...new Set([...(a.publicKeys ?? []), l.key])];
+  }
+  // An agent who no longer comes from anywhere (no own data, no vendor record, no recent public fact) is dropped.
   const all = [...agents, ...fresh].filter((a) => a.sources.length > 0 && !isSuppressed(a, sup));
   for (const a of all) {
     a.updatedAt = at;
@@ -240,8 +296,22 @@ export async function syncBook(owner: string, now = new Date()): Promise<{ agent
   const keep = new Set(all.map((a) => a.id));
   for (const a of existing) if (!keep.has(a.id)) await store.deleteAgent(owner, a.id);
   await store.putAgents(all);
-  const since = new Date(now.getTime() - 400 * DAY).toISOString().slice(0, 10);
-  const platform = await store.platformEvents(since);
+  // Public-file events about these agents' licenses (and moves from them) and their partner loan officers, plus the recent ones in your states.
+  const since = new Date(now.getTime() - FIND.lookbackDays * DAY).toISOString().slice(0, 10);
+  const keys = new Set<string>();
+  let namedLos = false;
+  for (const a of all) {
+    for (const k of [...publicKeysOf(a), ...(a.nameKeys ?? [])]) keys.add(k);
+    for (const lo of a.vendor?.partnerLos ?? []) {
+      if (lo.nmls) keys.add(lo.nmls);
+      else if (lo.company) namedLos = true;
+    }
+  }
+  const byKey = keys.size ? await store.platformEventsFor({ since, keys: [...keys] }) : [];
+  // Partner loan officers your feed names without an NMLS ID are matched by name and company, so the states' loan officer changes are read too.
+  const loFiles = namedLos ? await store.platformEventsFor({ since, loStates: LO_STATES }) : [];
+  const seen = new Set<string>();
+  const platform = [...byKey, ...loFiles, ...recent].filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
   const events = all.flatMap((a) => deriveEvents(a, platform, now));
   await store.replaceDerived(owner, events);
   await store.setMeta(`sync:${owner}`, at);
@@ -384,6 +454,8 @@ export const detailsOf = (a: FinderAgent, field: DetailField): Detail[] =>
 
 /** Whether any of this agent's facts came from a vendor feed (then nothing about them goes to AI). */
 export const fromVendor = (a: Pick<FinderAgent, "sources">) => a.sources.some((s) => s.startsWith("vendor_"));
+/** D106.1: whether any of this agent's facts came from a public state file (then nothing about them goes to AI either). */
+export const fromStateFile = (a: Pick<FinderAgent, "sources">) => a.sources.some((s) => isStateFile(s));
 
 /**
  * "Add to my contacts": an agent contact in this book (or the one already there with the same phone
@@ -409,14 +481,15 @@ export async function addToContacts(actor: User, id: string, now = new Date()): 
   if (dup) contactId = dup.id;
   else {
     const vendor = a.sources.find((s) => s.startsWith("vendor_"));
+    const stateFile = a.sources.find((s) => isStateFile(s));
     const c: Contact = {
       id: `c_${createHash("sha256").update(`${owner}|${a.id}|${at}`).digest("base64url").slice(0, 12)}`,
       ownerUserId: owner,
       kind: "agent",
       provenance: a.closings.length ? "own_closings" : "unknown",
       locked: false,
-      // D106: where this agent came from; a vendor source keeps every AI path away from them (lib/finder/vendor-guard.ts).
-      source: vendor ? `finder:${vendor.replace("_", ":")}` : "finder:own",
+      // D106: where this agent came from; a vendor or (D106.1) state-file source keeps every AI path away from them (lib/finder/vendor-guard.ts).
+      source: vendor ? `finder:${vendor.replace("_", ":")}` : stateFile ? `finder:state:${stateFile}` : "finder:own",
       createdAt: at,
       updatedAt: at,
       firstName: a.firstName.slice(0, 60),

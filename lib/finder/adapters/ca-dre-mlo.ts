@@ -9,6 +9,7 @@
  */
 import { readXls, type Cell } from "../xls";
 import { titleCase, type Snapshot, type SnapshotEntry, type StateAdapter } from "../engine";
+import { download } from "../fetch-files";
 
 export const CA_DRE_MLO_URL = "https://secure.dre.ca.gov/datafile/mlo_list.xls";
 
@@ -62,10 +63,9 @@ export function caMloSnapshot(rows: CaMloRow[], takenAt: string): Snapshot {
 
 export const caDreMloAdapter: StateAdapter = {
   source: "ca_dre_mlo",
-  url: CA_DRE_MLO_URL,
-  maxBytes: 40 * 1024 * 1024,
-  parse(buf, takenAt) {
-    const rows = parseCaMloRows(buf);
+  fetch: async (f) => [await download(CA_DRE_MLO_URL, 40 * 1024 * 1024, f)],
+  parse(files, takenAt) {
+    const rows = parseCaMloRows(files[0]);
     if (!rows) throw new Error("not the DRE loan officer list");
     return caMloSnapshot(rows, takenAt);
   },
