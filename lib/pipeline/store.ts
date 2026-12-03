@@ -4,6 +4,7 @@
  */
 import { neon } from "@neondatabase/serverless";
 import { databaseUrl } from "@/lib/m8/server";
+import type { LoanAgent } from "@/lib/finder/types";
 
 export type KeyDates = { application: string | null; lockExpires: string | null; appraisal: string | null; clearToClose: string | null; closing: string | null };
 
@@ -25,6 +26,8 @@ export type Loan = {
   history: { milestone: string; at: string }[];
   keyDates: KeyDates;
   agentName: string | null;
+  /** D106: the buyer's and seller's agents the loan system names (Closing Disclosure contact page). */
+  agents?: LoanAgent[] | null;
   closed: boolean;
   dead: boolean;
   updatedAt: string;

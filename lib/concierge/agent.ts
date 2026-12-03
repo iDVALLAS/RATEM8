@@ -36,6 +36,7 @@ import { todayFor } from "@/lib/today/facts";
 import type { CardKind, TodayCard } from "@/lib/today/rank";
 import { checkDraft, checkMemory, checkNote, isHardship, protectedTopic, type ScanContext } from "./guard";
 import { cleanData, dataBlock, dataRule, newNonce } from "./data";
+import { isVendorSourced } from "@/lib/finder/vendor-guard";
 import { conciergeStore, MEMORY_KINDS, type ConciergeSettings, type MemoryNote, type Proposal } from "./store";
 
 export const MAX_PER_SWEEP = 12;
@@ -379,7 +380,8 @@ export async function sweep(user: User, opts: { now?: Date; call?: ModelCall | n
     const b = await briefFor(user, c, card, now);
     out.people++;
     try {
-      if (call) await runModel(call, user, b, s, now, out);
+      // D106: an agent from the loan officer's vendor feed never goes to a model (plain templates only).
+      if (call && !isVendorSourced(c)) await runModel(call, user, b, s, now, out);
       else await runTemplates(user, b, s, now, out);
     } catch (e) {
       out.errors++;
@@ -420,7 +422,7 @@ export async function draftReply(user: User, contactId: string, opts: { now?: Da
   const out: SweepResult = { people: 1, proposals: 0, tasks: 0, remembered: 0, personal: 0, refused: [], mode: "template", models: [], errors: 0 };
   const call = opts.call !== undefined ? opts.call : await aiCall(user, "concierge", anthropicModelCall, now);
   let used: DraftReplyResult["kind"] = "template";
-  if (call) {
+  if (call && !isVendorSourced(c)) {
     out.mode = "model";
     try {
       await runModel(call, user, b, s, now, out);

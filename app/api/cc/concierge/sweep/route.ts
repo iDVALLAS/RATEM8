@@ -22,6 +22,8 @@ import { makeMonthlyDrafts, monthlyStore } from "@/lib/leads/spend";
 import { planStore } from "@/lib/leads/plan-store";
 import { advancePlan } from "@/lib/leads/plan-service";
 import { weeklyScan } from "@/lib/contacts/cleanup-service";
+import { finderOn, syncBook } from "@/lib/finder/service";
+import { runStateFiles } from "@/lib/finder/state-run";
 
 /**
  * GET /api/cc/concierge/sweep — the morning run for every loan officer who
@@ -35,6 +37,8 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const given = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
   if (!secret || given.length !== secret.length || !timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return new Response("Not found", { status: 404 });
+  // D106: Agent Finder's public state files (each at most once a day, only when its own switch is on).
+  if (finderOn()) await runStateFiles().catch((e) => report("error", e, { route: "concierge-sweep", stage: "finder-files" }));
   // D10: loan officers with the Concierge on, or with any after-closing / new-contact recipe on.
   const owners = [...new Set([...(await conciergeStore().enabledOwners()), ...(await conciergeStore().digestOwners()), ...(await automationStore().owners()), ...(teamOn() ? await teamStore().enabledOwners() : []), ...(await loaStore().activeOwners().catch(() => [])), ...(await prefsStore().heldOwners().catch(() => []))])];
   let done = 0;
@@ -53,6 +57,8 @@ export async function GET(req: Request) {
       if (user.role !== "assistant") await advancePlan(user).catch((e) => report("error", e, { route: "concierge-sweep", stage: "lead-plan" }));
       // D88: "Clean up my contacts", once per ISO week (before the email, which carries its count).
       await weeklyScan(user).catch((e) => report("error", e, { route: "concierge-sweep", stage: "cleanup" }));
+      // D106: Agent Finder's book worked out again (with this morning's state-file changes).
+      if (finderOn() && user.role !== "assistant") await syncBook(user.id).catch((e) => report("error", e, { route: "concierge-sweep", stage: "finder" }));
       await runDaily(user);
       // D54: the Concierge team plans the day (its sends go out in the midday run).
       if (teamOn()) await runTeam(user);

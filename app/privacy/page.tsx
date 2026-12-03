@@ -4,6 +4,7 @@ import LegalPage from "@/components/legal/LegalPage";
 import LegalSection from "@/components/legal/LegalSection";
 import CounselReview from "@/components/legal/CounselReview";
 import { privacyContent as c, privacyNoticeStates, LEGAL_STATUS } from "@/lib/content/legal";
+import { AGENT_FINDER } from "@/lib/content/agent-finder";
 
 /**
  * /privacy — v1 privacy statement, consistent with what the site does:
@@ -206,6 +207,10 @@ export default function PrivacyPage() {
         </dl>
         <p>
           Licensing and regulator contacts are on the <Link href="/disclosures">disclosures page</Link>.
+        </p>
+        {/* D106: real estate agents can ask to be left out of Agent Finder. */}
+        <p>
+          {AGENT_FINDER.remove.privacyLine} <Link href="/agents/remove">{AGENT_FINDER.remove.title}</Link>.
         </p>
       </LegalSection>
     </LegalPage>

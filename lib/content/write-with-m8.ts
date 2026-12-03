@@ -69,6 +69,8 @@ export const writeCopy = {
   byTemplate: (why: string) => `A plain starting draft from your Marketing assistant (${why}). Check it and make it yours before you send.`,
   noAiWhy: "the AI isn't available right now",
   heldWhy: "M8's draft didn't pass the message checks",
+  // D106: agents whose facts came from a vendor feed are written without AI.
+  vendorWhy: "this agent came from your vendor feed, and vendor data never goes to AI",
   pickOrType: "Pick a topic or type a few words first.",
   failed: "That didn't work. Try again.",
   replaces: "The draft replaces what's in the boxes; you can put it back.",

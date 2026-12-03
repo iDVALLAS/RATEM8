@@ -64,6 +64,11 @@ const OPEN_EXACT = new Set([
   "/api/cc/concierge/sweep",
   // D51: the campaign run checks CRON_SECRET.
   "/api/cc/campaigns/tick",
+  // D106: real estate agents can ask to be left out of Agent Finder (a public page; the confirm link too).
+  "/agents/remove",
+  "/agents/remove/confirm",
+  // D106: a loan officer's vendor feed checks its own per-loan-officer key.
+  "/api/finder/inbound",
 ]);
 // D4: Twilio webhooks are verified by signature, so they stay reachable while locked.
 // D6: the loan intake checks its own per-loan-officer key.

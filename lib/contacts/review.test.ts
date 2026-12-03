@@ -155,7 +155,10 @@ describe("column cards (D74)", () => {
     const smart = smartMap(t, "contacts");
     const flags = matchFlags(t, byName, smart, { fields: ["fullName", "phone", "referredBy", "none", "none", "none"], unsure: [2] });
     expect(flags).toEqual({ 2: "unsure" });
-    const mapping = { ...smart, referredBy: 2 };
+    // D106: "Listing Agent" now reads as the seller's agent on their loan; here the loan officer picked "Referred by" instead.
+    expect(smart.sellerAgentName).toBe(2);
+    const mapping: typeof smart = { ...smart, referredBy: 2 };
+    delete mapping.sellerAgentName;
     const cards = columnCards(t, mapping, "contacts", {}, { flags });
     const by = (h: string) => cards.find((c) => c.header === h)!;
     expect(by("Full Name").status).toBe("sure");
@@ -167,7 +170,7 @@ describe("column cards (D74)", () => {
     // Confirmed by the loan officer: Sure.
     expect(columnCards(t, mapping, "contacts", {}, { flags, ok: [2] })[2].status).toBe("sure");
     // M8 and the name match disagree.
-    expect(matchFlags(t, byName, smart, { fields: ["fullName", "phone2", "none", "none", "none", "none"], unsure: [] })).toEqual({ 1: "disagree" });
+    expect(matchFlags(t, byName, smart, { fields: ["fullName", "phone2", "none", "none", "none", "none"], unsure: [] })).toEqual({ 1: "disagree", 2: "disagree" }); // D106: the rules read "Listing Agent" as the seller's agent; M8 said none.
     // Notes get "Header: value"; a tag column adds tags; private data is never read.
     const { records } = buildRecords(t, mapping, "contacts", { columns: extraColumns(t, mapping, { 3: "tag" }) });
     expect(records[0].notes).toBe("Stage: Nurture");

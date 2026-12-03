@@ -86,6 +86,10 @@ export const QUESTION_BANK: BankRow[] = [
   ...rows("/mlo/partners", "typo", ["invite my realtrs to the partner portl", "agent m8 invites"]),
   ...rows("/mlo/contacts?kind=agent", "plain", ["which agents should I call", "show me my realtors", "the real estate agents I work with", "my realtor list"]),
   ...rows("/mlo/contacts?kind=agent", "typo", ["show my realters", "my realtor lsit"]),
+  // D106: Agent Finder and its vendor feed.
+  ...rows("/mlo/finder", "plain", ["open agent finder", "find new real estate agents to work with", "which agents moved brokerages", "agents whose loan officer left", "show me top producing realtors"]),
+  ...rows("/mlo/finder", "typo", ["open agent findr", "find new realters"]),
+  ...rows("/mlo/finder/data#connect", "plain", ["connect my RETR account", "where do I paste my MMI link"]),
   ...rows("/mlo/leads", "plain", ["what does each lead source cost me", "How do I plan my lead budget?", "is Zillow worth it", "add a lead vendor", "my lead scorecard", "set up a web form for leads"]),
   ...rows("/mlo/leads", "typo", ["my lead scorcard", "add a lead vender"]),
   ...rows("/mlo/campaigns", "plain", ["start a drip campaign for new leads", "set up a follow-up sequence", "make a newsletter campaign", "nurture my past clients with a campaign"]),

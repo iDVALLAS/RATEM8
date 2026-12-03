@@ -13,6 +13,8 @@ import { report } from "@/lib/monitoring";
 import { accountStore } from "@/lib/accounts/store";
 import { contactStore } from "@/lib/contacts/store";
 import { cleanEmail, isoDate, splitName, toE164 } from "@/lib/contacts/normalize";
+import { loanAgentsFromPayload } from "@/lib/finder/cd-fields";
+import type { LoanAgent } from "@/lib/finder/types";
 import { pipelineStore, type KeyDates, type Loan } from "./store";
 
 const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -48,6 +50,8 @@ export type LoanUpdate = {
   noteRate: number | null;
   keyDates: KeyDates;
   agentName: string | null;
+  /** D106: the buyer's and seller's agents (Closing Disclosure page 5 / file contacts), read in lib/finder/cd-fields.ts. */
+  agents?: LoanAgent[];
 };
 
 const CLOSED = /\b(closed|funded|purchased|complete(d)?|disbursed)\b/i;
@@ -75,6 +79,9 @@ export function readPayload(raw: unknown): LoanUpdate | null {
     return s && Number.isFinite(v) ? v : null;
   };
   const rate = money(get("noteRate"));
+  // D106: the agents on the loan, all read in one place.
+  const agents = loanAgentsFromPayload(raw, flat);
+  const buyerAgent = agents.find((a) => a.side === "buyer");
   return {
     externalId,
     borrowerName: `${first} ${last}`.trim().slice(0, 120) || "Borrower",
@@ -86,7 +93,8 @@ export function readPayload(raw: unknown): LoanUpdate | null {
     amount: money(get("amount")),
     noteRate: rate !== null && rate > 0 && rate < 20 ? rate : null,
     keyDates: { application: isoDate(get("application")), lockExpires: isoDate(get("lockExpires")), appraisal: isoDate(get("appraisal")), clearToClose: isoDate(get("clearToClose")), closing: isoDate(get("closing")) },
-    agentName: get("agentName").slice(0, 120) || null,
+    agentName: get("agentName").slice(0, 120) || buyerAgent?.name || null,
+    ...(agents.length ? { agents } : {}),
   };
 }
 
@@ -114,7 +122,7 @@ export async function ingest(ownerUserId: string, u: LoanUpdate, source: string,
     if (closed) {
       contact.relationship = "past_client";
       // D80: the loan type and purpose read the same way as an import's (program, fixed or ARM, term, purpose).
-      contact.loan = { ...(contact.loan ?? {}), closedOn: u.keyDates.closing ?? at.slice(0, 10), amount: u.amount, noteRate: u.noteRate, ...loanFromPipeline(u.loanType, u.purpose) };
+      contact.loan = { ...(contact.loan ?? {}), closedOn: u.keyDates.closing ?? at.slice(0, 10), amount: u.amount, noteRate: u.noteRate, ...loanFromPipeline(u.loanType, u.purpose), ...(u.agents?.length ? { agents: u.agents } : {}) };
     }
     contact.email ??= u.email;
     contact.phone ??= u.phone;
@@ -139,6 +147,7 @@ export async function ingest(ownerUserId: string, u: LoanUpdate, source: string,
     history: changed ? [...(prev?.history ?? []), { milestone: u.milestone, at }].slice(-50) : prev!.history,
     keyDates: { ...(prev?.keyDates ?? { application: null, lockExpires: null, appraisal: null, clearToClose: null, closing: null }), ...Object.fromEntries(Object.entries(u.keyDates).filter(([, v]) => v)) } as KeyDates,
     agentName: u.agentName ?? prev?.agentName ?? null,
+    agents: u.agents?.length ? u.agents : (prev?.agents ?? null),
     closed,
     dead,
     updatedAt: at,

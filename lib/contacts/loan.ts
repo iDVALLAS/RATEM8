@@ -20,6 +20,7 @@
  */
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import type { Address } from "./property";
+import type { LoanAgent } from "@/lib/finder/types";
 
 export const LOAN_PROGRAMS = ["conventional", "fha", "va", "usda", "jumbo", "heloc", "non_qm", "other"] as const;
 export type LoanProgram = (typeof LOAN_PROGRAMS)[number];
@@ -56,6 +57,11 @@ export type LoanDetails = {
    * mailing state, never this one).
    */
   subject?: Address | null;
+  /**
+   * D106: the buyer's and seller's agents on this loan (the Closing Disclosure's contact page), from the
+   * loan system or an import. Business details only; read by Agent Finder (lib/finder/cd-fields.ts).
+   */
+  agents?: LoanAgent[] | null;
 };
 
 const has = (v: unknown) => v !== null && v !== undefined && v !== "";
