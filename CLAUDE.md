@@ -569,6 +569,24 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     letterhead, saved as a D66 form, posted in the thread, agent told via `tellAgent`; once per request (`incr`). Agent PDF only own workspace,
     active, still shared. Audit `partner.letter_ask`/`preapproval_set`/`letter_sent {letterId, loanId, partnerId, formId, amountCents, goodThrough,
     by}`/`letter_closed`. Dev: `/api/partner/dev-login?…&deal=1&letter=1`.
+    D111 co-marketing (owner §7.4; `lib/partners/comarketing.ts`, `respa.ts` `splitOf`/`coMarketingIssue`, `pp_comarketing`, `/mlo/partners/<id>#marketing`,
+    `/mlo/partners/marketing/<id>`, `/partner/marketing[/<id>]`, copy `PP_MARKETING`): six ideas (open house from the D38 flyer, buyer class, mailer, post,
+    joint email, event); cost lines shared/mine/the agent's; shared lines split by `loPct` (50 default; else a reason about the piece, never buyers,
+    loans or referrals: `SPLIT_BY_BUSINESS`; 0/100 with shared lines refused); listing marketing only the agent's (`AGENT_ONLY`), nothing of value to
+    the agent (`VALUE_TO_AGENT`), audience by place only, words through `checkTemplate` (fields only); Save one tap, Send to agree = preview + hold,
+    email via the gate without numbers; the agent sees it only once sent, agrees to the terms fingerprint bound to the button (`termsOf`) or Not this
+    one; agree = the LO's share as a DRAFT expense (`source: "partner"`, advertising, per-kind lead source); any later change → draft, expense out,
+    agree again; both sign-offs (`cardSignoff` + agent name/brokerage/license) and EHO on the piece; `log` = the record; assistants read only.
+    Audit `partner.comarketing_*`. Dev `&marketing=1`.
+    D112 stay in touch (`lib/partners/{notes,checkins,learn}.ts`, `pp_notes`, copy `lib/content/partner-learn.ts`, `/partner/learn[/<id>]`,
+    `/mlo/partners/notes`, `/mlo/partners#check-in`): `tellAgent` also texts "message waiting" (no words) only with `textUpdates`, through
+    `sendText` (service), same 30-min claim. Learn: 8 LoanM8-written lessons (no rates/payments/promises), "Ask <LO> about this" → General via
+    D108 checks. Market note: one per book per Pacific month; `marketNoteIssue` (private, rates/Fed/payments/%, promises, pressure/forecasts,
+    fair housing with the area scrubbed, protected, value for referrals, lead advice, hardship); "Draft it with M8" disclosure first, checks
+    before any call, 10/day, "concierge" route, nonce blocks, zod strict, kept only if rules + `figuresOk` pass, else the LO's words; Share =
+    preview + hold, shows on active agents' Learn, first share emails each once a month (marketing, gate, no words, link after checks), never
+    texted; Take it down; assistants read only. Check-ins: active agents with no LO message in 30 days (Home + `#check-in`), "Remind me in 2
+    weeks" (`checkInAfter`); nothing drafted. Red team `tests/market-note-redteam.spec.ts`. Dev `&note=1`, `&quiet=1`.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:

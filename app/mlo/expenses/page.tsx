@@ -108,7 +108,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                 <ol className="ex-drafts">
                   {drafts.map((d) => (
                     <li key={d.id} className="cc-card">
-                      <p className="cc-card__title">{d.source === "receipt" ? "From a receipt" : d.source === "monthly" ? LEAD_SPEND.monthly(d.leadSource ? sourceLabel(d.leadSource, d.vendor) : d.vendor) : "From what you told M8"}{d.receiptId ? <> · <a href={`/api/cc/expenses/receipt/${d.receiptId}`} target="_blank" rel="noopener noreferrer">see the receipt</a></> : null}</p>
+                      <p className="cc-card__title">{d.source === "receipt" ? "From a receipt" : d.source === "partner" ? LEAD_SPEND.partner : d.source === "monthly" ? LEAD_SPEND.monthly(d.leadSource ? sourceLabel(d.leadSource, d.vendor) : d.vendor) : "From what you told M8"}{d.receiptId ? <> · <a href={`/api/cc/expenses/receipt/${d.receiptId}`} target="_blank" rel="noopener noreferrer">see the receipt</a></> : null}</p>
                       <form action={saveEntryAction.bind(null, d.id)} className="mlo-grid">
                         <EntryFields e={d} today={today} options={options} />
                         <div className="mlo-row-form">

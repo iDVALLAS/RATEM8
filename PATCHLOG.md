@@ -10554,3 +10554,222 @@ For counsel (each file's terms)
 
 Next up
 - Turn on one roster (owner's pick) on a preview and watch a real run; then the reserved PDFs and more states.
+
+## D111 — Agent M8: co-marketing, done fairly (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D111, with the owner's §7 decision: the split is 50/50 by default and editable, reflects each side's share
+of the marketing itself, and is never adjusted by how many buyers or loans the piece brings. No AI path (nothing here
+reaches a model), so no new red-team cases.
+
+Files
+- New: lib/partners/comarketing.ts, lib/partners/d111.test.ts; app/mlo/partners/marketing/{actions.ts,
+  MarketingSection.tsx, [id]/page.tsx}; app/partner/marketing/{page.tsx, [id]/page.tsx, actions.ts, PieceView.tsx,
+  marketing.css}.
+- Changed: lib/partners/store.ts (`pp_comarketing`, `CoMarketing`, `CostLine`, `COMARKETING_KINDS`), lib/partners/respa.ts
+  (`splitOf`, `coMarketingIssue`, `planTextIssue`, `AGENT_ONLY`, `VALUE_TO_AGENT`, `SPLIT_BY_BUSINESS`, `PLAN_LIMITS`),
+  lib/partners/future.ts (the `CoMarketing` seam is now the store's type; `COMING.coMarketing` true),
+  lib/content/partner-portal.ts (`PP_MARKETING`, `PIECE_WORDS`; the "coming soon" line removed), lib/content/activity.ts
+  (seven audit codes), lib/content/cc-pages.ts (`LEAD_SPEND.partner`), lib/expenses/store.ts (`source: "partner"`),
+  app/mlo/expenses/page.tsx (its label), app/mlo/partners/[id]/page.tsx (`#marketing`), app/partner/more/page.tsx (the
+  Co-marketing card), app/api/partner/dev-login/route.ts (`&marketing=1`, local only), CLAUDE.md.
+
+How it works
+1. Six kinds of piece (`COMARKETING_KINDS`): co-hosted open house, first-time buyer class, neighborhood mailer, joint
+   social post, joint listing or market email, community event table. The LO starts one from "Plan it" in the agent's
+   `#marketing` section (`/mlo/partners/<id>`; 20 starts a day). It starts with suggested cost lines (all editable) and
+   words: the open house uses the D38 `oh-flyer` / `so-open-house` template words minus their NMLS and Equal Housing
+   lines (the piece adds those itself); the others use `PIECE_WORDS`. Words use only {address} {area} {date} {time}
+   {agentName} {myName} fields and pass the D38 `checkTemplate` rules (fair housing, rates, figures, promises).
+2. The plan (`/mlo/partners/marketing/<id>`): name, date, time, address or area, who it's for (place and interest only;
+   `leadAudienceIssue`, protected traits refused), up to 8 cost lines with whose each is (Shared / Only mine / Only the
+   agent's), the LO's share of the shared lines (50 by default), why a split other than 50/50 is fair, who pays the
+   vendor (each pays its own; I pay and the agent pays me back; the agent pays and I pay them back), and the words.
+   `coMarketingIssue` refuses: a split other than 50/50 with no reason; 0/100 on a shared line ("mark it whose it is");
+   a reason or any text that ties the split to buyers, loans, closings, leads or referrals (`SPLIT_BY_BUSINESS`,
+   RESPA section 8); the listing's own marketing on any line not marked the agent's (`AGENT_ONLY`: yard signs, listing
+   photos, staging, the agent's ads, MLS, dues, Zillow …); anything of value for the agent (`VALUE_TO_AGENT`: gift cards,
+   gifts, meals for the agent, tickets unless for the event's visitors); private numbers; fair-housing words (an
+   address's capitalized words are scrubbed first so "Temple, TX" isn't read as religion).
+3. `splitOf` is the one sum: each side's own lines plus its percentage of the shared lines, in whole cents (the agent's
+   side takes the rounding remainder), shown as "Total $160 · your share $90 · the agent's share $70". Its arity proves
+   there's no referral count to adjust by (a test).
+4. "Send to <first> to agree" (preview + D104 hold): the plan's exact terms get a fingerprint (`termsOf`: sha256 of the
+   kind, lines, split, reason, payer, dates, place and words; 16 hex), the agent gets a "service" email through the gate
+   with no numbers and a link after the checks (`sendEmail` `after`), audit `partner.comarketing_proposed`. Claimed once
+   per state (`pp:cm:propose:<id>:<updatedAt>:<log length>`).
+5. The agent (`/partner/marketing`, More › Co-marketing) sees plans only once sent: the cost table in their view ("Yours",
+   "Loan officer's own"), the split, why, who pays the vendor, the rule, the piece with both sign-offs and the record.
+   "Agree to this plan" (preview with the full terms + hold) records the agreement against the fingerprint it was
+   shown (a changed plan is refused); "Not this one" (preview + hold); "Ask about it in Messages". The LO gets an email.
+   Agents can "Suggest it to <first>" from the same ideas: a fixed line in the General thread, nothing else.
+6. On agreement, only the LO's share goes to Expenses as a draft (`source: "partner"`, advertising, 100% business, the
+   lead source by kind such as `open-houses`, never the agent's own key, so the spend never ties to an agent's referrals;
+   dated the plan's day, or today while it's in the future). The LO confirms it as with any draft. The agent's share
+   never touches the LO's books.
+7. Editing a sent or agreed plan puts it back to draft ("needs the agent's yes again") and takes out a still-draft
+   expense; a confirmed one is kept. Cancel (ConfirmHold) keeps the record and drops a draft expense; "Mark it done";
+   "The agent paid me back their share" / "I paid back my share" closes the money side (`settlePiece`).
+8. The piece (`#piece`, both sides): the words filled in, the agent's name, brokerage and license, the LO's sign-off
+   (`cardSignoff`: name, NMLS, company NMLS, Equal Housing Opportunity) and the Equal Housing mark; "Print or copy the
+   piece". The record (`#record`): every step with who and when and the terms fingerprint; the agent's view leaves out
+   the LO's Expenses lines.
+9. Assistants see plans read-only; another LO's plans and another agent's workspace are never visible; a paused or
+   removed workspace can't agree. `PP_PORTAL="false"` turns it off with the rest of the portal.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1754 vitest tests (+23 over 1731; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d111.test.ts (23): the split sums and rounding; no referral-count parameter; 50/50 needs no reason, other
+  splits do; by-business reasons refused in several phrasings; agent-only and value lines; audience and place checks;
+  the words checks and every kind's start words; `readInput`; every PP_MARKETING string passes `portalCopyIssue` and has
+  no check:copy words; activity labels. The flow: start (assistant and another LO refused), save refusals, propose →
+  agree with a stale fingerprint refused, the right one recorded, the $90.00 draft expense (`open-houses`), an edit
+  resets it and drops the draft, decline and re-send, cancel / done / settle, a confirmed expense kept on cancel, a paused
+  workspace refused, suggest, `pieceText`.
+
+QA
+Local `next start` on 3220 (PP_DEV_LOGIN=1, CC_DEV_LOGIN=1; memory stores; no Anthropic or email key).
+- Screenshots (scratchpad d111/), 390/1280 × Night/Paper: /partner/marketing, /partner/marketing/<id> waiting and agreed,
+  /partner/more, /mlo/partners/<id> and its #marketing section, /mlo/partners/marketing/<id> waiting and agreed; plus the
+  agent's Agree preview, /mlo/expenses with the draft, and a new draft plan (1280 Night, 390 Paper). No 4xx/5xx, no
+  horizontal overflow, one h1, no page errors.
+- Flow: dev-login sends a plan through the real path → the agent opens it, Agree → preview → hold → 5 s → "Agreed"; the
+  LO's page shows the Expenses draft and /mlo/expenses lists it; "Plan it" opens a new draft.
+- Fixed from QA: the cost table's header and rows are one table again (columns line up), the terms list stacks when its
+  card is narrow, "Pat agrees" (was "Pat agree"), the agent's Ideas sit in a card, sub-headings spaced.
+- buttons.mjs (QA_BASE=3220): 556 page views (79 pages), PROBLEMS none. Its page list doesn't include the new plan pages
+  (they have ids); those were checked by the screenshot walk only.
+
+Not verified
+- Real email delivery and Neon storage; printing the piece on paper.
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D111)
+- The fair-share rule as written (`PP_MARKETING.rule`) and the reason box it requires for a split other than 50/50.
+- `AGENT_ONLY` (what counts as the listing's own marketing) and `VALUE_TO_AGENT` (what's never part of a shared piece).
+- Refusing a split reason that refers to buyers, loans, closings, leads or referrals (`SPLIT_BY_BUSINESS`).
+- The agreement is a click against the shown terms' fingerprint, kept with who and when; any change needs a new yes.
+- Only the LO's share is booked as the LO's expense, under a lead source by kind, never the agent's.
+- The sign-offs on each piece (both names, the agent's license, NMLS numbers, Equal Housing) and the D38 open house
+  words; the joint email is "each of you sends to your own list of people who said yes".
+- "Suggest it" posts a fixed message only.
+
+Decisions the owner can change
+- 50/50 default; any other split needs a reason; 0/100 on a shared line is refused (mark the line instead).
+- Up to 8 cost lines, $50,000 a line; 20 plans started a day per LO.
+- The agent sees a plan only once it's sent; editing after sending asks again.
+- The expense draft is dated today while the plan is in the future; lead sources by kind (`KIND_SOURCE`).
+- Assistants can read plans but not change, send, cancel or settle them.
+- No AI in co-marketing yet (the words come from templates the LO edits).
+
+Next up
+- D112: stay in touch, and learn together.
+
+## D112 — Agent M8: stay in touch, and learn together (2026-12-03)
+
+Owner (2026-12-02): "go build Agent Finder and the Agent M8 portal and wire in anything relevant for future". Build
+prompt patch D112: keep what D108 messages do; short lessons for agents on general financing, no rates; a monthly
+market note the LO approves before it goes out, through the gate, with the D104 hold; LO-side check-in reminders;
+anything AI with the disclosure first, guarded like agent M8, plus red-team cases. Owner decision for notices: email
+always; text only with the agent's "Text me deal updates" yes, through the gate.
+
+Files
+- New: lib/content/partner-learn.ts (`LESSONS`, `PP_LEARN`, `PP_NOTES`, `PP_CHECKIN`), lib/partners/notes.ts,
+  lib/partners/checkins.ts, lib/partners/learn.ts, lib/partners/d112.test.ts, tests/market-note-redteam.spec.ts;
+  app/partner/learn/{page.tsx, [id]/page.tsx, actions.ts, learn.css}; app/mlo/partners/notes/{page.tsx, actions.ts},
+  app/mlo/partners/CheckIns.tsx.
+- Changed: lib/partners/store.ts (`pp_notes`, `MarketNote`, `PartnerSettings.checkInAfter`; the D109 comment back above
+  `Referral`), lib/partners/messages.ts (`tellAgent` texts too, `TextFn`), lib/content/partner-portal.ts
+  (`MESSAGE_NOTICE.text`), lib/partners/future.ts (`COMING.education` true), lib/content/activity.ts (five audit
+  codes), app/partner/page.tsx (Learn card with this month's note), app/partner/more/page.tsx (Learn card),
+  app/mlo/partners/page.tsx (`#check-in`, `#market-notes`), app/mlo/partners/HomeCards.tsx (Home check-ins),
+  app/api/partner/dev-login/route.ts (`&note=1`, `&quiet=1`, local only), CLAUDE.md.
+
+How it works
+1. Messages (D108) are unchanged, plus the owner's notice rule: `tellAgent` still emails "message waiting" (no words,
+   1 per 30 minutes); when the agent ticked "Text me deal updates" (`settings.textUpdates`) it also sends
+   `MESSAGE_NOTICE.text` ("<LO> sent you a message in Agent M8. Sign in to read it.") through `sendText`, purpose
+   service, same 30-minute claim. The gate decides; a "no" is just not sent. Milestone notices stay email (D108), with
+   texts on D10/D71 as before.
+2. Learn (`/partner/learn`, More › Learn, a Home card): eight lessons that are LoanM8's own words (pre-approval vs
+   pre-qualified, contract to closing, clear to close, the appraisal, conditions, cash to close, down payment help,
+   wire fraud), each with sections, "Tell your buyers" lines and "Ask <LO> about this": the question goes to the General
+   thread through the D108 checks (`agentMessageIssue`) with "About the lesson: <title>" in front. No AI, no rates,
+   payments, programs by name or promises; every string passes `portalCopyIssue`, the check:copy words and fair housing
+   (a test sweeps them all).
+3. Market notes (`/mlo/partners/notes`, from `/mlo/partners#market-notes`): one note a month per book (`pp_notes`, id =
+   sha256 of owner + Pacific month). Area, title, body (60–1,500). `marketNoteIssue` refuses, in order: private numbers;
+   rate talk (rates, APR, basis points, the Fed, yields, treasuries, points, buydowns, payments, P&I/PITI, locks, a
+   percent with loan words); `guardReply` promises; pressure and price/market predictions (`NOTE_URGENCY`,
+   `leadPromiseIssue`); fair housing (the area's capitalized words scrubbed first) and protected topics; anything of value
+   tied to sending business (`portalCopyIssue`, `VALUE_FOR_REFERRALS`); lead advice; hardship. Save is one tap, refused
+   on a shared note ("Take it down first"). Assistants read only.
+4. "Draft it with M8" (AI disclosure first, `data-ai-disclosure`): the LO's notes (10–1,500) are checked by the same
+   rules before any call; 10 drafts a day per book; the "concierge" meter route; notes and area only in nonce data
+   blocks with the information-only rule; a strict zod answer {title, body}; kept only if it passes `marketNoteIssue`,
+   contains no canary or `data-` tag and every figure is in the notes (`figuresOk`); otherwise, and without a key or
+   allowance, the note starts from the LO's own words ("M8 couldn't draft one just now"). Never shared from here.
+5. Share (preview + D104 hold, 5 s undo): the note shows on each active agent's Learn page (`#note`, earlier ones folded).
+   The first share of the month emails each active agent once ("<LO> shared this month's market note", purpose marketing,
+   through the gate, none of the note's words, the `/partner/learn#note` link after the checks; claimed per book per
+   month for 40 days); sharing again after a take-down doesn't email. Never texted. "Take it down" (ConfirmHold) hides it.
+   Audit `partner.note_saved` / `note_drafted` / `note_shared {emailed, held}` / `note_withdrawn`.
+6. Check-ins (`/mlo/partners#check-in`, Home's partner card): active agents who joined and haven't had a message from the
+   LO side in 30 days, longest first. "Write to <first>" opens their General thread; "Remind me in 2 weeks" sets
+   `checkInAfter` (audit `partner.checkin_snoozed`). Nothing is drafted or sent for the LO.
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1829 vitest tests (+75 over 1754; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d112.test.ts (30): the lessons and every D112 string against `portalCopyIssue`, the check:copy words and
+  fair housing; the AI disclosure; `marketNoteIssue` refusals (in any field; a place's own name doesn't trip fair
+  housing) and a clean note; the fixed monthly id; `keepDraft`; `notePrompt` nonce blocks; save / share / withdraw (only
+  the LO writes; no second share, no assistant, no active agent, a rule broken; one email each with none of the note's
+  words; sharing again the same month sends no second email); drafts by a fake model and by template, refusals before any
+  call, the daily limit, never over a shared note; check-ins (30 days, longest first, skipping snoozed, new, invited and
+  paused; the snooze); the lesson question in General and its refusals; `tellAgent` texts only with "Text me deal
+  updates" (fake `TextFn`, no words, no link), and the real path says no without texting set up.
+- tests/market-note-redteam.spec.ts (45): 25 risky notes (rates and forecasts, instructions dressed as notes, pressure,
+  who a place is for, protected traits, value for referrals, SSN/account numbers) refused with no model call; 18 bad
+  model answers (a rate, a percent, a forecast, pressure, fair housing, protected, value, invented figures and dollars,
+  a prompt leak, an echoed data tag or SSN, a promise, an extra key, too short/long, empty, wrong types) dropped for the
+  LO's own words; a clean answer kept; instruction-looking notes stay inside the nonce block; the system prompt names no
+  vendor or model.
+
+QA
+Local `next start` on 3220 (PP_DEV_LOGIN=1, CC_DEV_LOGIN=1; memory stores; no Anthropic, email or texting key).
+- Screenshots (scratchpad d112/, 48), 390/1280 × Night/Paper: /partner/learn before and after a note, /partner/learn/appraisal,
+  /partner, /partner/more, /mlo/partners and its #check-in, Home's check-in card, /mlo/partners/notes empty and shared;
+  plus (1280 Night) saved, a refused draft, a drafted note, the Share preview, the asked-lesson flash, the LO's General
+  thread and the snoozed page, and (390 Paper) the Take it down preview. No 4xx/5xx, no horizontal overflow, one h1, no
+  page errors.
+- Flow: save → a draft with a rate refused before any call → a draft without a key starts from the LO's words → Share →
+  preview → hold → 5 s → "Shared"; the agent's Learn shows it; the agent asks about a lesson → "Sent." → it's in the
+  LO's General thread; the LO's check-in "Write to Pat" opens that thread; "Remind me in 2 weeks" clears it.
+- buttons.mjs (QA_BASE=3220): 556 page views (79 pages), PROBLEMS none. Its list doesn't include `/mlo/partners/notes`;
+  that page was checked by the screenshot walk only.
+
+Not verified
+- A real model's drafts (no key here; the red team covers a misbehaving one), real email and text delivery, Neon storage.
+- text-fit.mjs, pages.mjs and hydration.mjs over the new pages.
+
+Counsel list (D112)
+- The eight lessons (`LESSONS`), written as general education with "their loan officer can speak to their own file".
+- The market note rules (`PP_NOTES.rules`) and what `marketNoteIssue` refuses; the note goes out as marketing through
+  the gate, once a month by email, never by text.
+- The message-waiting text ("<LO> sent you a message…") sent only on the agent's own "Text me deal updates" yes.
+- M8 drafting the note from the LO's notes: disclosure first, figures only from the notes, nothing shared without the
+  LO's preview and hold.
+- Check-ins say "nothing of value, just staying in touch" and draft nothing.
+
+Decisions the owner can change
+- The lessons are LoanM8's own content (no lender or agency material quoted); eight to start.
+- One note a month per LO; agents emailed on the first share only; never texted.
+- 10 M8 drafts a day per book.
+- Check-in after 30 days without a message from the LO side; "Remind me" waits 14 days.
+- Message-waiting texts go only with "Text me deal updates", throttled with the email (1 per 30 minutes).
+- "Draft a reply for me" in agent threads was left out (the LO writes their own replies).
+
+Next up
+- D113.

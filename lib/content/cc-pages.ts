@@ -506,6 +506,8 @@ export const LEAD_SPEND = {
   hint: "Which lead source this spend is for, so the scorecard on Lead sources can count it.",
   /** Where a draft came from, on Expenses' "To confirm". */
   monthly: (label: string) => `Your monthly amount for ${label}`,
+  /** D111: the loan officer's fair share of a co-marketing plan an agent agreed to. */
+  partner: "Your share of a co-marketing plan",
 };
 
 /** D81: the reusable "i" pop-up's own words (app/mlo/InfoTip.tsx). */

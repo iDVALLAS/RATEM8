@@ -1,0 +1,49 @@
+/* D111: co-marketing on both sides (the portal and Command Center). Tokens only; 44px targets; nothing wider than
+   the screen (the cost table scrolls inside its own box). */
+.pp-sub { margin: 18px 0 0; font-size: 1.05rem; font-weight: 600; color: var(--fg); }
+.pp-ideas { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin: 10px 0 0; padding: 0; list-style: none; }
+.pp-idea { min-width: 0; display: grid; gap: 6px; align-content: start; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--rule); background: var(--cc-card-2, var(--bg-sunken)); }
+.pp-idea__name { margin: 0; font-weight: 600; color: var(--fg); }
+.pp-idea__what { margin: 0; color: var(--fg-soft); font-size: 14px; overflow-wrap: anywhere; }
+.pp-idea form { margin-top: 4px; }
+.pp-plans { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.pp-plan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--rule); }
+.pp-plan__main { min-width: 0; display: grid; gap: 2px; }
+.pp-plan__name { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.pp-plan__meta { color: var(--muted); font-size: 13.5px; }
+.pp-plan__go { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pp-terms { display: grid; gap: 10px; min-width: 0; container-type: inline-size; }
+.pp-costs-wrap { max-width: 100%; overflow-x: auto; }
+.pp-costs { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.pp-costs th, .pp-costs td { padding: 8px 10px 8px 0; text-align: left; border-bottom: 1px solid var(--rule); color: var(--fg); vertical-align: top; overflow-wrap: anywhere; }
+.pp-costs thead th { color: var(--muted); font-weight: 500; font-size: 13px; }
+.pp-costs tbody th { font-weight: 500; }
+.pp-costs__amt { text-align: right !important; white-space: nowrap; padding-right: 0 !important; }
+.pp-split { margin: 0; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.pp-terms__facts { display: grid; gap: 8px; margin: 0; }
+.pp-terms__facts > div { display: grid; grid-template-columns: minmax(8em, 12em) minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.pp-terms__facts dt { color: var(--muted); }
+.pp-terms__facts dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 640px) { .pp-terms__facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+@container (max-width: 34rem) { .pp-terms__facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.pp-piece { max-width: 640px; padding: 20px 22px; border-radius: 12px; border: 1px solid var(--rule-strong); background: var(--bg-sunken); color: var(--fg); }
+.pp-piece__words { margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 15px; }
+.pp-piece__signs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); padding-top: 12px; border-top: 1px solid var(--rule); }
+.pp-piece__role { margin: 0 0 2px; color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+.pp-piece__sign { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.45; }
+.pp-piece__eho { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--fg-soft); font-size: 13px; }
+.pp-log { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.pp-log li { display: grid; gap: 2px; padding-left: 12px; border-left: 2px solid var(--rule-strong); }
+.pp-log__what { color: var(--fg); }
+.pp-log__meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.pp-cm-form { display: grid; gap: 12px; }
+.pp-cm-row { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.pp-cm-line { display: grid; gap: 8px 10px; grid-template-columns: minmax(0, 2fr) minmax(7rem, 1fr) minmax(9rem, 1fr); align-items: end; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.pp-cm-line legend { padding: 0; color: var(--muted); font-size: 13px; }
+.pp-cm-form textarea { min-height: 10rem; }
+.pp-cm-status { margin: 0; }
+@media (max-width: 640px) {
+  .pp-cm-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pp-cm-line > :first-of-type { grid-column: 1 / -1; }
+  .pp-piece { padding: 16px; }
+}

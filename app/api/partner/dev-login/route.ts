@@ -21,6 +21,9 @@ import { CONNECT_TTL_MS, connectToken, sendBuyer } from "@/lib/partners/referral
  *   ?email=agent@x&lo=owner@x&buyer=1    D109: also sends one example buyer (the real path); lands on Send a buyer
  *   …&buyer=1&connect=1                  and opens that buyer's own link instead (no portal session)
  *   …&deal=1&letter=1                    D110: also asks for a pre-approval letter on Ann's shared deal (the real path)
+ *   …&marketing=1                        D111: also an open house plan sent to this agent to agree (the real path)
+ *   …&note=1                             D112: also this month's market note, saved and shared (the real path); lands on Learn
+ *   …&quiet=1                            D112: the agent joined 40 days ago (a check-in reminder shows for the loan officer)
  */
 async function seedDeals(owner: string, by: string, agent: Contact, now: Date) {
   const at = now.toISOString();
@@ -70,7 +73,8 @@ export async function GET(req: Request) {
     status: join ? "invited" : "active",
     invitedAt: prev?.invitedAt ?? at,
     invitedBy: lo.email,
-    joinedAt: join ? null : (prev?.joinedAt ?? at),
+    // D112: &quiet=1 dates the join 40 days back, so a check-in reminder shows.
+    joinedAt: join ? null : url.searchParams.get("quiet") === "1" ? new Date(now.getTime() - 40 * 86_400_000).toISOString() : (prev?.joinedAt ?? at),
     lastSeenAt: prev?.lastSeenAt ?? null,
     inviteVersion: (prev?.inviteVersion ?? 0) + 1,
     settings: prev?.settings ?? { textUpdates: false, icalVersion: 1 },
@@ -90,6 +94,28 @@ export async function GET(req: Request) {
   }
   // D109: ?buyer=1 sends one example buyer through the real Send a buyer path; &connect=1 then opens that buyer's own link.
   let landing = "/partner";
+  // D111: &marketing=1 starts an open house plan through the real path, fills it in and sends it to this agent to agree.
+  if (url.searchParams.get("marketing") === "1") {
+    const { proposePiece, savePiece, startPiece } = await import("@/lib/partners/comarketing");
+    const s = await startPiece(lo, p.id, "open_house", now);
+    if (s.ok) {
+      const x = (await store.piece(s.id))!;
+      const day = new Date(now.getTime() + 9 * 86_400_000).toISOString().slice(0, 10);
+      await savePiece(lo, s.id, { title: x.title, date: day, time: "1 to 3 PM", place: "123 Example St, Seattle, WA 98101", audience: "", loPct: "50", basis: "", paidBy: "lo_first", words: x.words, ...Object.fromEntries(x.lines.flatMap((l, i) => [[`label${i}`, l.label], [`amount${i}`, String(l.cents / 100)], [`whose${i}`, l.whose]])) }, now);
+      await proposePiece(lo, s.id, url.origin, now);
+      landing = `/partner/marketing/${encodeURIComponent(s.id)}`;
+    }
+  }
+  // D112: &note=1 saves and shares this month's market note through the real path; lands on Learn.
+  if (url.searchParams.get("note") === "1") {
+    const { saveNote, shareNote } = await import("@/lib/partners/notes");
+    const cur = (await store.notesOf(lo.id)).find((n) => n.month === now.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).slice(0, 7));
+    if (!cur || cur.status !== "shared") {
+      await saveNote(lo, { area: "North Seattle", title: "This month in North Seattle", body: "Open house traffic picked up over the last two weekends, and more sellers are listing before the holidays.\n\nBuyers keep asking about down payment help programs. I'm glad to walk any of your buyers through the options and what each one asks for." }, now);
+      await shareNote(lo, url.origin, now);
+    }
+    landing = "/partner/learn#note";
+  }
   if (url.searchParams.get("buyer") === "1") {
     const n = (await store.referralsOf(p.id)).length + 1;
     const r = await sendBuyer(user!, { partner: p, lo, loFirst: (lo.name || "").split(/\s+/)[0] ?? "" }, { first: "Dana", last: `Buyer${n}`, email: `dev-buyer-${n}-${p.id.slice(-6).toLowerCase()}@example.com`, state: user!.licenseState ?? c.state ?? "WA", timeline: "three_months", price: "300_500", notes: "Prefers evenings.", asked: "yes" }, url.origin, now);
