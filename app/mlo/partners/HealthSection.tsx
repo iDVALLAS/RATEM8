@@ -74,7 +74,7 @@ export default function HealthSection({ view, canInvite }: { view: HealthView; c
             {rows.map((f) => (
               <li key={f.partnerId} className="pp-row pp-row--health" data-health={f.partnerId}>
                 <div className="pp-row__main">
-                  <span className="pp-row__name"><Link href={partnerHref(f.partnerId)}>{f.name}</Link></span>
+                  <span className="pp-row__name"><Link className="cc-tap" href={partnerHref(f.partnerId)}>{f.name}</Link></span>
                   <HealthFactsList f={f} />
                 </div>
               </li>
@@ -93,7 +93,7 @@ export default function HealthSection({ view, canInvite }: { view: HealthView; c
             {view.producers.map((a) => (
               <li key={a.agentId} className="pp-row" data-producer={a.agentId}>
                 <div className="pp-row__main">
-                  <span className="pp-row__name"><Link href={`/mlo/finder/${encodeURIComponent(a.agentId)}`}>{a.name}</Link></span>
+                  <span className="pp-row__name"><Link className="cc-tap" href={`/mlo/finder/${encodeURIComponent(a.agentId)}`}>{a.name}</Link></span>
                   <span className="pp-row__meta"><span>{TIER[a.tier]}</span>{a.firm ? <span>{a.firm}</span> : null}</span>
                 </div>
                 <div className="pp-row__acts">
@@ -104,7 +104,7 @@ export default function HealthSection({ view, canInvite }: { view: HealthView; c
               </li>
             ))}
           </ul>
-          <p className="mlo-note"><Link href="/mlo/finder">{H.producersMore}</Link></p>
+          <p className="mlo-note"><Link className="cc-tap" href="/mlo/finder">{H.producersMore}</Link></p>
         </>
       ) : null}
     </section>

@@ -11,27 +11,30 @@
 //     Other #anchor links that end at the bottom of a page (Text → the text box) are listed as notes.
 // Ids in paths count as one route, and each route is read with at most 3 different queries.
 // Vercel Analytics' script only exists on Vercel, so its 404 here is ignored.
+// D114: then the same again signed in as a real estate agent on Agent M8 (the partner portal), from /partner, when the
+// server also has PP_DEV_LOGIN=1 (the agent is seeded once with a shared deal, a letter request, a co-marketing plan and
+// a market note; QA_PARTNER=0 skips it). Agent pages follow /partner links only.
 // Exits 1 on any problem. Env: QA_CHROME = a Chromium binary (optional), QA_MAX = most pages (default 400).
 import { chromium } from 'playwright';
 
 const B = process.env.QA_BASE || 'http://localhost:3100'; // D106: QA_BASE for a server on another port
 const MAX = Number(process.env.QA_MAX || 400);
 const SKIP = [/^\/api\//, /signout/i, /download/i, /\.(csv|zip|pdf|png|jpe?g|webp|svg|ico|txt|md|xml|json|mp4|webm|wav)$/i, /^\/_next\//, /^\/v\//, /^\/my\//];
-const START = ['/', '/mlo', '/sign-in', '/sign-up', '/licensing', '/privacy', '/terms', '/disclosures', '/chat'];
+const START = ['/', '/mlo', '/sign-in', '/sign-up', '/licensing', '/privacy', '/terms', '/disclosures', '/chat', '/mlo/partners', '/mlo/finder'];
+// D114: the agent's side. Seeded once; later sign-ins only sign in.
+const AGENT = 'qa-agent@example.com';
+const PP_SEED = `/api/partner/dev-login?email=${AGENT}&lo=owner@example.com&deal=1&letter=1&marketing=1&note=1&health=1&buyer=1`;
+const PP_LOGIN = `/api/partner/dev-login?email=${AGENT}&lo=owner@example.com`;
+const PARTNER = process.env.QA_PARTNER !== '0';
 // "Failed to load resource" names no file; the response listener reports those with their address instead.
 const IGNORE_CONSOLE = [/_vercel\/insights/, /_vercel\/speed-insights/, /^Failed to load resource/];
 const IGNORE_RESPONSE = [/\/_vercel\//];
 const VARIANTS = 3;
-const route = (path) => path.replace(/\/(c|l|u|imp|v|tpl|cmp|p|e|r|s)_[A-Za-z0-9_-]{6,}/g, '/:id');
-const perRoute = new Map();
+const route = (path) => path.replace(/\/(c|l|u|imp|v|tpl|cmp|p|e|r|s|pp|ppb|ppl|ppk|ppn|ppm|fa|L)_[A-Za-z0-9_-]{6,}/g, '/:id');
 const notes = [];
 
 const b = await chromium.launch({ executablePath: process.env.QA_CHROME || undefined });
 const problems = [];
-const seen = new Set();
-const queue = [...START];
-
-const hashes = new Map(); // "path?query#hash" -> { from, text }
 let loads = 0;
 
 const norm = (href, from) => {
@@ -43,10 +46,10 @@ const norm = (href, from) => {
   } catch { return null; }
 };
 
-async function context(w) {
+async function context(w, who = 'owner') {
   const ctx = await b.newContext({ viewport: { width: w, height: 900 } });
   const p = await ctx.newPage();
-  await p.goto(B + '/api/cc/dev-login?email=owner@example.com');
+  await p.goto(B + (who === 'agent' ? PP_LOGIN : '/api/cc/dev-login?email=owner@example.com'));
   return { ctx, p };
 }
 
@@ -87,18 +90,24 @@ async function check(p, url, w, where) {
 }
 
 // 1) Crawl at 1280, collecting links; 2) every page again at 390; 3) every #anchor link at both widths.
-const desk = await context(1280);
+async function scan(who, starts, keep) {
+const seen = new Set();
+const queue = [...starts];
+const hashes = new Map(); // "path?query#hash" -> { from, text }
+const perRoute = new Map();
+const label = (url) => (who === 'agent' ? `agent ${url}` : url);
+const desk = await context(1280, who);
 while (queue.length && seen.size < MAX) {
   const url = queue.shift();
   if (seen.has(url)) continue;
   seen.add(url);
-  const r = await check(desk.p, url, 1280, url);
+  const r = await check(desk.p, url, 1280, label(url));
   if (!r) continue;
-  if (r.y !== 0) problems.push(`[${url} @1280] opens scrolled ${r.y}px down (no #anchor)`);
+  if (r.y !== 0) problems.push(`[${label(url)} @1280] opens scrolled ${r.y}px down (no #anchor)`);
   for (const [href, text] of r.links) {
     if (!href || /^(mailto|tel|sms|javascript):/i.test(href)) continue;
     const n = norm(href, r.path);
-    if (!n) continue;
+    if (!n || !keep(n.page)) continue;
     if (n.hash && n.hash !== 'main' && n.hash !== 'content') {
       const k = `${n.page}#${n.hash}`;
       const rk = `${route(n.page.split('?')[0])}#${n.hash}`;
@@ -114,15 +123,15 @@ while (queue.length && seen.size < MAX) {
 }
 await desk.ctx.close();
 
-const phone = await context(390);
+const phone = await context(390, who);
 for (const url of seen) {
-  const r = await check(phone.p, url, 390, url);
-  if (r && r.y !== 0) problems.push(`[${url} @390] opens scrolled ${r.y}px down (no #anchor)`);
+  const r = await check(phone.p, url, 390, label(url));
+  if (r && r.y !== 0) problems.push(`[${label(url)} @390] opens scrolled ${r.y}px down (no #anchor)`);
 }
 await phone.ctx.close();
 
 for (const w of [390, 1280]) {
-  const { ctx, p } = await context(w);
+  const { ctx, p } = await context(w, who);
   for (const [k, { from, text }] of hashes) {
     const [page, hash] = [k.slice(0, k.indexOf('#')), k.slice(k.indexOf('#') + 1)];
     if (!seen.has(page)) continue;
@@ -138,9 +147,26 @@ for (const w of [390, 1280]) {
   }
   await ctx.close();
 }
+return { seen, hashes };
+}
+
+// Seed the agent first, so the owner's crawl also reaches the agent's page, the letter, the plan and the buyers.
+let partnerOn = false;
+if (PARTNER) {
+  const seed = await b.newContext();
+  const res = await seed.request.get(B + PP_SEED, { maxRedirects: 0 });
+  await seed.close();
+  partnerOn = res.status() !== 404;
+  if (!partnerOn) console.log('Agent M8 pages skipped: start the server with PP_DEV_LOGIN=1 too (or QA_PARTNER=0).');
+}
+const owner = await scan('owner', START, () => true);
+const agent = partnerOn
+  ? await scan('agent', ['/partner'], (page) => page === '/partner' || page.startsWith('/partner/') || page.startsWith('/partner?'))
+  : { seen: new Set(), hashes: new Map() };
 
 await b.close();
-console.log(`scanned ${seen.size} pages (${loads} page loads at 390/1280, ${hashes.size} #anchor links)${seen.size >= MAX ? ` — stopped at QA_MAX=${MAX}` : ''}`);
+const total = owner.seen.size + agent.seen.size;
+console.log(`scanned ${total} pages (${owner.seen.size} as the owner, ${agent.seen.size} as an Agent M8 agent; ${loads} page loads at 390/1280, ${owner.hashes.size + agent.hashes.size} #anchor links)${owner.seen.size >= MAX ? ` — stopped at QA_MAX=${MAX}` : ''}`);
 if (notes.length) console.log(`NOTES (intended jumps to a section near the bottom; check the words fit): ${notes.length}\n${notes.join('\n')}`);
 console.log(problems.length ? `PROBLEMS: ${problems.length}\n${problems.join('\n')}` : 'PROBLEMS: none');
 process.exit(problems.length ? 1 : 0);

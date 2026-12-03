@@ -69,9 +69,9 @@ export const NOTE_URGENCY: RegExp[] = [
 ];
 
 /** Something of value in the same sentence as sending, referring or bringing business (RESPA section 8), either order. */
-const VALUE = "lunch(es)?|dinners?|coffee|drinks|meals?|gifts?|gift\\s*cards?|tickets?|cash|bonus(es)?|swag|treats?|prizes?|rewards?|thank[- ]you\\s+gifts?|credits?";
+const VALUE = "lunch(es)?|dinners?|coffee|drinks|meals?|gifts?|gift\\s*cards?|tickets?|cash|bonus(es)?|swag|treats?|prizes?|rewards?|thank[- ]you\\s+gifts?|credits?|cover(s|ing)?\\s+(your|their|the)\\s+(costs?|signs?|ads?|marketing|fees?|open\\s+house)|pick(s|ing)?\\s+up\\s+the\\s+(tab|check|bill)|on\\s+(me|us)";
 const SENDING = "send|sends|sent|sending|refer\\w*|bring|brings|brought|introduce\\w*|pass\\s+along|buyers?\\s+(you|to me)";
-export const VALUE_FOR_REFERRALS = new RegExp(`\\b(${SENDING})\\b[^.!?\\n]{0,60}\\b(${VALUE})\\b|\\b(${VALUE})\\b[^.!?\\n]{0,60}\\b(${SENDING})\\b`, "i");
+export const VALUE_FOR_REFERRALS = new RegExp(`\\b(${SENDING})\\b[^.!?\\n]{0,100}\\b(${VALUE})\\b|\\b(${VALUE})\\b[^.!?\\n]{0,100}\\b(${SENDING})\\b`, "i");
 
 export type NoteField = "area" | "title" | "body";
 export type NoteIssue = { field: NoteField; error: string };

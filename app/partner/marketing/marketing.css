@@ -11,7 +11,7 @@
 .pp-plan__main { min-width: 0; display: grid; gap: 2px; }
 .pp-plan__name { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
 .pp-plan__meta { color: var(--muted); font-size: 13.5px; }
-.pp-plan__go { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pp-plan__go { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .pp-terms { display: grid; gap: 10px; min-width: 0; container-type: inline-size; }
 .pp-costs-wrap { max-width: 100%; overflow-x: auto; }
 .pp-costs { width: 100%; border-collapse: collapse; font-size: 14.5px; }

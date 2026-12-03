@@ -125,7 +125,7 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
 
         <section className="mlo-section" aria-labelledby="fd-conn">
           <h2 id="fd-conn">{P.connection}</h2>
-          <p>{a.contactId ? <Link href={`/mlo/contacts/${encodeURIComponent(a.contactId)}`}>{P.inContacts}</Link> : P.notInContacts}</p>
+          <p>{a.contactId ? <Link className="cc-tap" href={`/mlo/contacts/${encodeURIComponent(a.contactId)}`}>{P.inContacts}</Link> : P.notInContacts}</p>
           {/* D113: their Agent M8 status, from your own portal. */}
           <p className="fd-portal" data-portal={portal?.status ?? "none"}>
             {PP_HEALTH.portal[portal?.status ?? "none"]}

@@ -131,7 +131,8 @@ export default async function CommandCenterHome({ searchParams }: { searchParams
       card.next === "reply" || card.next === "text" ? { href: `${href}#conversation`, label: card.next === "reply" ? "Reply" : texting ? "Text" : HOME.openWord }
       : card.next === "call" && tel ? { href: tel, label: `Call ${formatPhone(phones[i])}` }
       : card.next === "record_permission" ? { href: `${href}#permission`, label: "Record what they said" }
-      : card.loanId ? { href: `/mlo/pipeline/${card.loanId}${card.kind === "journey" ? "#clocks" : ""}`, label: "Open the journey" }
+      : card.loanId && card.kind === "journey" ? { href: `/mlo/pipeline/${card.loanId}#clocks`, label: "See the dates" }
+      : card.loanId ? { href: `/mlo/pipeline/${card.loanId}`, label: "Open the journey" }
       : { href, label: "Open" };
     return (
       <li key={`${card.contactId}-${card.kind}-${i}`} className="cc-row">

@@ -35,7 +35,7 @@ export default async function AgentFinder({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const v = await requireViewer();
   const flash = decodeFlash(sp.f);
-  const head = <PageHead k="agentfinder" title={F.title} sub={F.sub} how={<>{F.how.map((p) => <p key={p}>{p}</p>)}<p><Link href="/mlo/finder/data">{F.dataLink}</Link></p></>} />;
+  const head = <PageHead k="agentfinder" title={F.title} sub={F.sub} how={<>{F.how.map((p) => <p key={p}>{p}</p>)}<p><Link className="cc-tap" href="/mlo/finder/data">{F.dataLink}</Link></p></>} />;
 
   if (!finderOn()) {
     return (

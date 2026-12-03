@@ -58,7 +58,7 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
       <div className="mlo-wrap">
         <PageHead eyebrow={<Link href="/mlo/partners">← {L.back}</Link>} title={name} sub={L.detailSub(first)} />
         <FlashBox flash={decodeFlash(f)} />
-        <p className="mlo-note">{L.statusLabel[p.status] ?? p.status}{agent ? <> · <Link href={`/mlo/contacts/${encodeURIComponent(agent.id)}`}>{name}</Link></> : null}</p>
+        <p className="mlo-note">{L.statusLabel[p.status] ?? p.status}{agent ? <> · <Link className="cc-tap" href={`/mlo/contacts/${encodeURIComponent(agent.id)}`}>{name}</Link></> : null}</p>
 
         {facts ? (
           <section className="mlo-section" id="health" aria-labelledby="pp-h-h">

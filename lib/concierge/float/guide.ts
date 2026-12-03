@@ -204,6 +204,8 @@ export const INTENTS: Intent[] = [
   { id: "pbbrainstorm", key: "agents", member: "marketing", href: "/mlo/agents/setup?focus=pb-brainstorm#pb-brainstorm", signals: [[PB_BRAINSTORM, 16]] },
   { id: "pbpreview", key: "agents", member: "compliance", href: "/mlo/agents/setup#playbooks", signals: [[PB_PREVIEW, 16]] },
   { id: "pbedit", key: "agents", member: "marketing", href: "/mlo/agents/setup#playbooks", signals: [[PB_EDIT, 16]] },
+  // D114: how Agent Finder and Agent M8 work together, and partnership health (the LO's own view). Ahead of both.
+  { id: "agentshowto", key: "partners", member: "partner", href: "/mlo/partners#health", signals: [[/\bpartnership health\b|\bhealth of my (agent |realtor )?partnerships?\b|\b(agent|realtor) partnerships?\b/i, 22], [/\bagent ?finder\b[^.?!]{0,40}\bagent ?m8\b|\bagent ?m8\b[^.?!]{0,40}\bagent ?finder\b/i, 26], [/\b(agents?|realtors?|partners?)\b[^.?!]{0,30}\b(gone|went|going|gotten) quiet\b/i, 18]] },
   // D106: Agent Finder (agents to meet: their loan partner left, they moved, producers) and its vendor feed.
   { id: "agentdata", key: "agentfinder", member: "partner", href: "/mlo/finder/data#connect", signals: [[/\b(retr|mmi|modex)\b/i, 12]] },
   { id: "agentfinder", key: "agentfinder", member: "partner", href: "/mlo/finder", signals: [[/\bagent ?finder\b/i, 20], [/\b(find|meet|discover|new|more|top|producing|producers?|prospect\w*)\b[^.?!]{0,20}\b(real estate agents?|agents|realtors?)\b/i, 15], [/\b(agents?|realtors?) (who |that )?(moved|switched|changed|left|relocated)\b/i, 15], [/\b(their|whose) (loan officer|lender|lo) (left|moved|changed)\b/i, 10]] },
@@ -306,6 +308,8 @@ const VOCAB = [
   "birthday", "birthdays", "playbook", "approve", "brainstorm", "preview", "version", "versions", "wording",
   // D106
   "finder", "brokerage", "brokerages", "relocated", "producers",
+  // D114
+  "partnership", "partnerships", "health", "quiet",
 ];
 /** Words that are fine as they are (never "corrected"). */
 const KNOWN = new Set<string>([

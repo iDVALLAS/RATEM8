@@ -6,6 +6,8 @@
 // Run it on a fresh server first: Lead sources is audited in example mode before it seeds a small book
 // (an import, a loan, leads, a reply, a campaign) and then audits every page with real data.
 //
+// D114: with PP_DEV_LOGIN=1 on the server too, every Agent M8 page (/partner, as a seeded agent) and the loan officer's
+// Agent M8 and Agent Finder pages are crawled and audited the same way.
 // Pages: the public site, /sign-in and /sign-up (and their sub-pages), /chat, and every Command Center page
 // signed in as the owner (a crawl of every same-site link from the seed list, ids counted as one route, at most
 // 3 queries per route), plus the contact tabs, the import's steps, Lead sources in example and real mode, the
@@ -44,7 +46,7 @@ const SKIP = [/^\/api\//, /signout/i, /download/i, /\.(csv|zip|pdf|png|jpe?g|web
 const PUBLIC = ['/', '/second-look', '/join', '/agents', '/investors', '/calculators', '/calculators/points-breakeven', '/calculators/refinance-breakeven', '/calculators/rent-vs-buy', '/calculators/affordability', '/states/washington', '/states/oregon', '/states/texas', '/principles', '/rates', '/loan-estimate', '/sample-brief', '/chat', '/chat?prep=1', '/ai', '/privacy', '/terms', '/disclosures', '/licensing', '/licensing/texas', '/tools', '/tools/points', '/design', '/agents/remove'];
 const AUTH = ['/sign-in', '/sign-in/code', '/sign-in/link', '/sign-up', '/sign-up/confirm'];
 const CC = ['/mlo', '/mlo/campaigns?new=1', '/mlo/connections?sys=arive', '/mlo/academy', '/mlo/agents', '/mlo/agents/setup', '/mlo/automations', '/mlo/calls', '/mlo/campaigns', '/mlo/cards', '/mlo/concierge', '/mlo/connections', '/mlo/contacts', '/mlo/contacts?kind=agent', '/mlo/contacts?select=all', '/mlo/contacts?rmin=7.2&rmax=9&closed=1&asked=words', '/mlo/contacts/import', '/mlo/contacts/import/history', '/mlo/contacts/permission', '/mlo/contacts/cleanup', '/mlo/email', '/mlo/expenses', '/mlo/expenses/report', '/mlo/export', '/mlo/inbox', '/mlo/inbox?tab=all', '/mlo/settings', '/mlo/launch', '/mlo/leads', '/mlo/leads/plan', '/mlo/leads/plan?budget=3000', '/mlo/loa', '/mlo/messages', '/mlo/network', '/mlo/pilot', '/mlo/pipeline', '/mlo/pricing', '/mlo/pricing/receive', '/mlo/refi', '/mlo/report', '/mlo/rules', '/mlo/scripts', '/mlo/security', '/mlo/setup', '/mlo/setup-help', '/mlo/signature', '/mlo/signups', '/mlo/team', '/mlo/templates', '/mlo/text-setup', '/mlo/texting', '/mlo/training', '/mlo/videos', '/mlo/voice', '/mlo/voicemail', '/mlo/welcome', '/mlo/finder', '/mlo/finder/data'];
-const route = (p) => p.replace(/\/(c|l|u|imp|v|tpl|cmp|p|e|r|s)_[A-Za-z0-9_-]{6,}/g, '/:id');
+const route = (p) => p.replace(/\/(c|l|u|imp|v|tpl|cmp|p|e|r|s|pp|ppb|ppl|ppk|ppn|ppm|fa|L)_[A-Za-z0-9_-]{6,}/g, '/:id');
 const anonPath = (p) => /^\/(sign-in|sign-up|my\/)/.test(p);
 
 const CSV = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cc-fit-')), 'book.csv');
@@ -331,6 +333,14 @@ try {
   CC.push(contact, contact + '?tab=details', contact + '?tab=loan', contact + '?tab=permission', `/mlo/inbox?tab=all&c=${annId}`);
   if (their) AUTH.push(their);
 } catch (e) { notes.push(`seeding the book: ${e.message.split('\n')[0]}`); }
+// D114: Agent M8. With PP_DEV_LOGIN=1 too, an agent is seeded through the real paths and signed in in the same
+// browser: the portal cookie and the Command Center cookie sit side by side, and middleware drops each on the other
+// door (lib/partners/doors.ts), so /partner pages read as the agent and /mlo pages as the owner.
+try {
+  const r = await sp.goto(B + '/api/partner/dev-login?email=qa-agent@example.com&lo=owner@example.com&deal=1&letter=1&marketing=1&note=1&health=1&buyer=1');
+  if (r && r.status() < 400 && new URL(sp.url()).pathname.startsWith('/partner')) CC.push('/partner', '/partner/deals', '/partner/learn/pre-approval', '/partner/terms', '/partner/invite', '/partner/sign-in', '/mlo/partners', '/mlo/partners/notes');
+  else notes.push('Agent M8 pages not audited: start the server with PP_DEV_LOGIN=1 too.');
+} catch (e) { notes.push(`seeding Agent M8: ${e.message.split('\n')[0]}`); }
 cookies = await seedCtx.cookies();
 
 // Phase 3: find every page (crawl at 1280, signed in; the sign-in pages signed out).

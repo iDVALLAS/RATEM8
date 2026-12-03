@@ -420,7 +420,7 @@ export const REFERRAL = {
   sentNoEmail: (first: string, lo: string) => `Sent to ${lo || "your loan officer"}. The email to ${first} couldn't go yet, so ${lo || "your loan officer"} will follow up.`,
   mineHeading: "Buyers you've sent",
   mineEmpty: "None yet.",
-  mineNote: "You'll see more than \"Sent\" only for buyers who said you may be kept updated.",
+  mineNote: "A buyer shows more than \"Sent\" only once they say you may be kept updated.",
   status: {
     sent: (d: string) => `Sent ${d}`,
     yes: "Said yes to hearing from your loan officer",
@@ -818,7 +818,7 @@ export const PP_MARKETING = {
     allOne: "A shared line is split between you. If a line is only yours or only theirs, mark it that way.",
     agentOnly: (label: string) => `"${label}" is the listing's or the agent's own marketing. Only the agent pays for it (RESPA section 8).`,
     value: (label: string) => `"${label}" reads as something of value for the agent. Co-marketing covers the shared piece only (RESPA section 8).`,
-    byBusiness: "The split follows each side's part of the piece, never how many buyers, loans or referrals it brings. That would be paying for referrals (RESPA section 8).",
+    byBusiness: "The split follows each side's part of the piece, never how many buyers, loans or referrals it brings: paying for referrals is never allowed (RESPA section 8).",
     words: (why: string) => `The words can't be used: ${why}.`,
     field: (field: string, why: string) => `${field}: ${why}.`,
     audience: "Aim it by place and interest in homes only, never by who people are (fair housing).",
@@ -872,7 +872,7 @@ export const PP_HEALTH = {
   needAnchor: { notSignedIn: "general", unread: "general", waiting: "deals", settle: "marketing", moved: "health", quiet: "health" },
   eachHeading: "Each partner",
   eachNote: "In alphabetical order. Open a partner for their deals, buyers, marketing and messages.",
-  noPartners: "Once agents join, their health shows here.",
+  noPartners: "Once agents join, each one shows here with what you have done together.",
   facts: {
     shared: "Deals shared now",
     buyers: "Buyers they sent",

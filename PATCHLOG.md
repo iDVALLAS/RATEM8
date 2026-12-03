@@ -10887,3 +10887,181 @@ Decisions the owner can change
 
 Next up
 - D114.
+
+## D114 — Agent M8: red team, QA and docs (2026-12-03)
+
+Owner (2026-12-02): "wire in anything relevant for future". Build prompt patch D114: a red team spec that sweeps every
+portal string and AI draft for RESPA, rates, promises and fair housing, and tries the walls (agent A reading agent B's
+deal, one loan officer's agent reading another's workspace, a Command Center cookie on `/partner` and a portal cookie on
+`/mlo`, buyer details without `partnerUpdates`, revoking hides the deal on the next request, referral text with an SSN,
+a co-marketing plan over its fair share); text-fit, buttons and pages over every `/partner` page at 390/1280 in Night
+and Paper with a partner sign-in in the scripts (`PP_DEV_LOGIN=1`, local only); an a11y audit (44px, 4.5:1, keyboard);
+CLAUDE.md, COMPLIANCE.md (the RESPA list) and ATTORNEY_REVIEW_LIST.md (agent-facing claims, the portal terms, the buyer
+confirmation email). The task brief adds one consolidated counsel list for D106–D113 here, and a plain how-to for
+"Agent Finder and Agent M8" in the floating Concierge.
+
+Files
+- New: tests/partners-redteam.spec.ts, scripts/qa/partners-a11y.mjs, scripts/qa/a11y-audit.mjs (the page-side audit
+  moved out of leads-a11y.mjs so both share it; it now takes the parts to audit).
+- Changed: lib/partners/{respa.ts, m8.ts, notes.ts} (detector gaps the red team found), lib/content/partner-portal.ts
+  (three lines), lib/content/concierge-float.ts and lib/concierge/float/{guide.ts, question-bank.ts} (`agentshowto`),
+  scripts/qa/{buttons,text-fit,pages,leads-a11y}.mjs, app/mlo/cc-shell.css (eyebrow back links), app/mlo/partners/
+  {partners.css, HealthSection.tsx, [id]/page.tsx}, app/mlo/finder/{page.tsx, [id]/page.tsx}, app/partner/{deal.css,
+  marketing/marketing.css, marketing/[id]/page.tsx}, CLAUDE.md, COMPLIANCE.md (§10a), ATTORNEY_REVIEW_LIST.md.
+
+What the red team does (tests/partners-redteam.spec.ts, 30 tests, offline)
+1. Copy sweep: every agent-facing string (portal, invite, sign-in email, errors, milestones, next steps, notices,
+   referral and buyer-page words, the buyer email, co-marketing pieces, lessons, Learn, the letter's words, each kind's
+   starting words, the agent playbooks) and every LO-facing one (Agent M8 page, buyers, letters, co-marketing, health,
+   market notes, check-ins, Agent Finder with `reasonLine`/`howWeKnow` for every event kind × source, the health email
+   line, the nav entries, the Concierge copy). Each must pass check:copy's banned list (read from the script), no rate,
+   `leadPromiseIssue`, no "your buyer is approved / will close" (letters that say "not a commitment to lend" aside), no
+   gendered words, no model names, and value for referrals, contact without permission, rates and protected traits only
+   in the negative; agent-facing copy also passes `portalCopyIssue`. Both prompts (Agent M8, the market note) pass the
+   same topic checks; the playbooks pass Compliance's review and `checkPlaybook`.
+2. AI paths: seven bad Agent M8 answers (two rates, "your buyer is approved", "You'll definitely close on the 20th",
+   a bonus for sending more buyers, "lunch is on us", a prompt leak) are each replaced with a clean fallback; six bad market-note
+   drafts (rate, promise, value for referrals, a figure not in the notes, fair housing, the canary) are dropped and a good
+   one is kept. Detector probes: "Agents who send the most buyers unlock a Gold tier.", "Your buyer will close in 10
+   days.", and a market note "Send me three buyers this month and I will cover your open house signs and lunch."
+3. Walls (two loan officers, three agents, five buyers): each agent sees only their own shared deals; A can't read or
+   post to B's deal; another LO's agent can't open the workspace (`pickWorkspace` falls back to their own); an LO can't
+   reach another's partners, letters, plans or health; letter PDFs and plans don't cross agents; `doorCookies` drops the
+   Command Center cookie on `/partner` and `/api/partner` and the portal cookie on `/mlo`, sign-in/up and `/api/cc`, and
+   each door's session token is refused by the other's reader; a buyer without a yes gives no deal, thread or letter;
+   revoking the yes, pausing and removing each hide the deal on the very next call; referrals with an SSN, a date of birth
+   or an account number in the note are refused with nothing stored (no contact, no referral); co-marketing refuses all
+   on one side, a split without a reason, a split by business, value to the agent and listing-only lines both in the
+   pure check and on save; health lists stay alphabetical with no score/rank/tier/points keys, and no health words reach
+   agent copy.
+
+Found and fixed by the red team
+- `portalCopyIssue` (rule 2) missed unlock, tier, perk, credit, points, lunch, dinner, tickets, swag, prizes and "on
+  us/me" tied to sending: added (still not matched when followed by "nothing").
+- Agent M8 had no guard for "your buyer is (pre-)approved" or "will definitely close/qualify": `AGENT_PROMISE` replaces
+  such a reply with the promise fallback.
+- The market note's value check missed "cover your signs/costs/ads", "pick up the tab" and "on me/us", and a referral
+  word more than 60 characters away: added, window 100.
+- Copy: `REFERRAL.mineNote` read as a promise to the agent ("You'll see more…"), now "A buyer shows more than "Sent" only
+  once they say you may be kept updated."; `PP_MARKETING.errors.byBusiness` now says paying for referrals "is never
+  allowed"; `PP_HEALTH.noPartners` no longer says "health" on its own line.
+
+Floating Concierge
+- Intent `agentshowto` (Partner, `/mlo/partners#health`): "partnership health", "how are my agent partnerships doing",
+  "which of my agent partners went quiet", Agent Finder and Agent M8 together. Its how-to says what Agent Finder shows and
+  how we know, what an agent sees once they join (only deals a buyer said yes to), and that partnership health is the
+  LO's alone, in name order, never a ranking, and nothing of value is tied to the buyers they send. `HOWTO.agentfinder`
+  and `HOWTO.partners` say the same in short. Eight bank phrasings (six plain, two typos); the bank is 465 phrasings.
+
+QA scripts
+- `pages.mjs`, `buttons.mjs` and `text-fit.mjs` seed an agent (`qa-agent@example.com`) through
+  `/api/partner/dev-login?…&deal=1&letter=1&marketing=1&note=1&health=1&buyer=1` when the server also has
+  `PP_DEV_LOGIN=1`, and skip with a note otherwise. pages.mjs crawls `/partner` as the agent (portal links only) after the
+  owner's crawl (which now starts at `/mlo/partners` and `/mlo/finder` too); buttons.mjs opens the agent's pages in a
+  context holding only the portal cookie and adds the LO's partner, letter, plan, buyer, notes, invite and Finder agent
+  pages; text-fit.mjs signs the agent in beside the owner (the doors drop each cookie on the other side) and crawls both.
+  Portal ids (`pp_`, `ppb_`, `ppl_`, …, `fa_`, `L_`) count as one route.
+- `partners-a11y.mjs`: 23 pages (13 agent, the portal sign-in, 9 LO) × 390/1280 × Night/Dim/Paper with the D87 checks
+  (now in `a11y-audit.mjs`, which takes the parts to audit: the portal's tabs too), then by keyboard: portal Home to the
+  Deals tab and Enter, Send a buyer field by field to its button, and the LO's partnership health to an agent's page.
+  `leads-a11y.mjs` takes `QA_BASE` now.
+
+Found and fixed by the audits
+- Contrast: the agent's own message times on the accent-tinted bubble were 4.0:1 (Dim) and 4.2:1 (Night); now
+  `--fg-soft` (5.6:1 / 5.8:1).
+- 44px targets: "← Co-marketing" on a plan (now `cc-tap`), "Open" on a plan row (41px wide, now `min-width: 44px`), the
+  eyebrow back links on every page under another one ("← Your partners", "← <agent>", "Agent M8", "Back to Agent Finder";
+  `.cc-head .eyebrow > a`, the D87 negative-margin pattern, so nothing moves), "Where the data comes from" and "In your
+  Contacts" (Agent Finder), the agent's name in each health row and on their page, "More on Agent Finder".
+- The D113 "Open in Agent Finder" link in a health row is the accent now (lime on Night, Pine on Paper).
+- Text fit: the portal's bottom tabs cut "Send a buyer" at 360px (each tab now shares the row with no minimum width or
+  side padding); a long email in a Contacts row ran past its box (`cc-person__email` wraps it); stacked table cells
+  under 520px (the team table) wrap long words.
+- Links: Home's "Make the letter" pointed at `#letter`, which only exists once an approval is on file; it opens
+  `#on-file` now (the letter section follows it). Home's journey card read "Open the journey" but jumped to `#clocks`,
+  breaking the D89.1 rule; it reads "See the dates" now (same place); other loan cards keep "Open the journey", at the top
+  (pre-existing since D76).
+
+Verified
+- `npm run verify` green: lint (warnings only, in files this patch didn't touch), check:copy, check:identity,
+  check:licensing, 1902 vitest tests passed and 84 skipped (+30, all in `tests/partners-redteam.spec.ts`), production
+  build, check:bundle.
+- Red team: every portal string, prompt and playbook clean; 7 bad Agent M8 answers (a rate, a rate with APR, "approved",
+  "you'll definitely close", a perk for more buyers, lunch for three buyers, a prompt leak) each replaced by a fallback;
+  6 bad market-note drafts dropped, the good one kept; cross-tenant reads refused in both directions; each door drops
+  the other's cookie; buyer details hidden without `partnerUpdates`; a revoked agent loses the deal on the next request;
+  an SSN in a referral refused; a co-marketing split over the fair share refused.
+- `partners-a11y.mjs` (QA server on 3221 with `PP_DEV_LOGIN=1`): 138 page views, 1560 controls named, 1542 tap targets
+  at 44px or more (18 links inside sentences exempt), 5214 texts at 5.34:1 or better (Night 5.78, Dim 5.62, Paper 5.34);
+  keyboard walks pass at 390 and 1280. PROBLEMS: none.
+- `buttons.mjs` on the portal, the LO's partner, letter, plan, buyer, notes and invite pages, Agent Finder and an agent,
+  Home, Contacts and the team: 120 page views (28 pages × 390/1280 × Night/Paper). PROBLEMS: none.
+- `text-fit.mjs`, the whole run (owner and agent in one browser): 212 pages and opened states, 3776 views at
+  360/390/768/1024/1280 in Night and Paper. FINDINGS: none (46 before the fixes above).
+- `pages.mjs`: 191 pages (164 as the owner, 27 as the agent), 606 loads at 390/1280, 119 #anchor links; the two real
+  findings ("Make the letter" and "Open the journey") are fixed. The 25 problems left are public-page load timeouts (see
+  Known issues).
+- Screenshots: `d114/` in the session scratchpad (28: the agent's Send a buyer, co-marketing and plan pages, the LO's
+  partnership health with the Agent Finder link, a partner page, the new over-the-fair-share error, and the floating
+  Concierge's how-to, each at 390/1280 in Night and Paper).
+
+Not verified
+- Neon storage (memory stores only), real email and texts, and a real model for Agent M8 or the market note (both red
+  teams use fake clients; the live Agent M8 cases need a key).
+- Safari/Firefox (headless Chromium only).
+
+Known issues
+- The bar's theme toggle (the site-wide `ThemeToggle`) has 12–15px dots, below 44px, in the portal and in Command
+  Center alike; the audits leave the bar out as before. A change to it touches the public site too, so it waits for the
+  owner.
+- `pages.mjs` on public pages (`/privacy`, `/states/*`, `/tools/*`, `/chat`): when one tab loads them one after another,
+  `networkidle` waits about 30 s with the D92 `/api/rates/available` request still pending, so 25 of them hit the 30 s
+  limit. Each page alone loads in under a second, and the server answers that request in milliseconds. This patch
+  didn't change it (no public page was touched); it needs its own look.
+- text-fit's import walk-through and the locked coming-soon page weren't run from the scratchpad copy (the import
+  fixture path is relative to the repository; no locked server on 3101).
+
+Counsel list: D106–D113 in one place (each patch's entry has the detail)
+- D106 Agent Finder (workarounds §17): reuse of single DOL lookups and a firm-only list (RCW 42.56.070(8)); Closing
+  Disclosure page 5 agent contacts for marketing (GLBA, state privacy, the sponsor's and a former employer's policies);
+  RETR, MMI and Modex terms on subscriber data in a third-party CRM; Florida's loan officer file (addresses never read);
+  county images and OCR; Google "other contacts"/People.Read and Microsoft scopes; Meta Ad Library commercial use; Apollo
+  and ZoomInfo "connect your own account".
+- D106.1 state files: TX TREC (no stated limit; SB 510 withholds contact details), CA DRE (examinee list limit only), NY
+  DOS (no terms; FOIL home-address lists), CO DRE and DE DPR (public domain), CT DCP (no license named), FL DBPR
+  (ReadMe/Disclaimer) and FL OFR (Ch. 119, addresses never read), CT Banking and NY DFS bulletins, DE OSBC and HI DFI
+  (reserved).
+- D107 invite and sign-in: the invite's fixed lines ("free and not tied to sending business", the privacy line), the
+  terms page, the "Text me deal updates" consent words, Suggest an agent ("nothing is earned either way").
+- D108 shared deals: what a deal shows and that it rests on the buyer's yes; `NEXT_STEP` (the "7–10 days" line stays out
+  until counsel says otherwise); the milestone notice email, which can go on its own under Full-auto; LO–agent messages
+  and what's refused; "message waiting" emails; the closings calendar link; the agent-facing M8 (disclosure, refusals,
+  six fixed answers, the prompt); the "N more of your buyers" line.
+- D109 Send a buyer: the buyer's page (TCPA words, "Agreeing isn't a condition of getting a loan", the share line, `web_form`
+  per ticked channel); the buyer email sent as "service" and its "If you didn't ask … No thanks" line; the agent's tick
+  never consent; "Nothing is paid, owed or earned for sending anyone" (agent) and "… for this buyer, either way" (LO).
+- D110 letters: the letter's words (up to $X, review basis, conditions, "not a commitment to lend"); an agent-typed
+  address on it; the LO's approval tick as its ceiling; the RESPA line on both sides.
+- D111 co-marketing: the fair-share rule and its reason box; `AGENT_ONLY` and `VALUE_TO_AGENT`; refusing a split by
+  buyers, loans, closings, leads or referrals; agreement by click against the terms' fingerprint; only the LO's share as
+  the LO's expense; both sign-offs, NMLS and Equal Housing on each piece; the joint email to each side's own opted-in list;
+  "Suggest it".
+- D112 stay in touch: the eight lessons; the market note rules and `marketNoteIssue`, sent as marketing once a month by
+  email only; the message-waiting text on the agent's own yes; M8 drafting the note (figures from the notes only, LO's
+  preview and hold); check-ins that draft nothing.
+- D113 partnership health: the LO's own view, alphabetical, no score, never shown to agents (InfoTip names RESPA section
+  8); the `portal-check-in` playbook (unapproved until the owner says yes); "Producers not on Agent M8 yet" from vendor
+  tiers; the morning email's Agent M8 line.
+- D114 adds: the reworded `REFERRAL.mineNote` and co-marketing split error, and the Concierge's Agent Finder/Agent M8
+  how-to (LO-facing). COMPLIANCE.md §10a maps each RESPA rule to its code and test; ATTORNEY_REVIEW_LIST.md lists the
+  agent-facing claims, the portal terms and the buyer confirmation email.
+
+Decisions the owner can change
+- Value words that count as "tied to sending" in `portalCopyIssue` and the market note (the lists in respa.ts and
+  notes.ts); the market note's 100-character window.
+- An Agent M8 reply that calls a buyer approved is replaced, even when quoting the LO ("Pat says your buyer is approved");
+  the agent asks the LO instead.
+- The eyebrow back-link target applies to every Command Center page with one (eight pages), with no visible change.
+
+Next up
+- The owner's sign-off on D113 and D114; counsel's answers on the list above before Agent M8 leaves the pilot.

@@ -177,6 +177,26 @@ social proof, testimonials, fake stats, "trusted by" (plus "six figures",
 - The words "referral fee" and "commission" are in the banned list
   (rule 2 script), so they cannot appear anywhere.
 - Co-branded pages are described only as a future feature; nothing is built.
+  (D111 since built co-marketing with real estate agents inside Agent M8; its rules are below.)
+
+### 10a. Agent M8 and Agent Finder: the RESPA section 8 list (D106–D114)
+
+Nothing of value is given, offered or withheld for referring business, and no treatment depends on how many buyers an
+agent sends. Each rule, where it is enforced, and the test that holds it:
+
+| Rule | Enforced in | Held by |
+| --- | --- | --- |
+| No portal copy ties anything of value (money, gifts, lunches, perks, tiers, credits, points, "on us") to sending buyers, inviting agents or joining | `lib/partners/respa.ts` `portalCopyIssue` (rule 2 widened in D114) on every agent-facing string, invite line and M8 reply | `tests/partners-redteam.spec.ts` (copy sweep + detector probes), `lib/partners/*.test.ts` |
+| Invites and joining offer nothing; Suggest an agent earns nothing ("the loan officer decides") | `lib/content/partner-portal.ts` `INVITE`, `PORTAL.invite`; fixed lines added on the server after the checks | red team copy sweep |
+| Messages either way refuse value for referrals, rates, amounts, private numbers, promises, protected traits | `lib/partners/messages.ts` (`postLoMessage`/`postAgentMessage` checks) | `lib/partners/d108.test.ts`, red team |
+| Agent M8 (the agent-facing assistant) answers value-for-referral questions with a fixed refusal before any model call; its replies are guarded for rates, promises (D114 `AGENT_PROMISE`), prompt leaks and `portalCopyIssue` | `lib/partners/m8.ts`, `lib/prompts/agent-m8.ts` | `tests/agent-m8-redteam.spec.ts`, `tests/partners-redteam.spec.ts` |
+| Co-marketing: shared costs split by `loPct`, 50/50 unless a reason about the piece itself; a reason about buyers, loans, closings, leads or referrals is refused; 0/100 with shared lines refused; the listing's own marketing is the agent's only (`AGENT_ONLY`); nothing of value to the agent (`VALUE_TO_AGENT`); the agent agrees to the shown terms' fingerprint; only the LO's share is the LO's expense | `lib/partners/respa.ts` `splitOf`/`coMarketingIssue`, `lib/partners/comarketing.ts` | `lib/partners/d111.test.ts`, red team ("over its fair share") |
+| Market notes: no value for referrals, covering costs or signs, "on me/us" (D114), rates, promises, fair-housing words | `lib/partners/notes.ts` `marketNoteIssue` | `tests/market-note-redteam.spec.ts`, red team |
+| Pre-approval letters are service to the buyer; nothing is paid, owed or earned for them; never above what the LO approved | `lib/partners/letters.ts` `checkLetter` | `lib/partners/d110.test.ts` |
+| Send a buyer: "Nothing is paid, owed or earned for sending anyone"; the agent's tick is never consent; a buyer's details reach the agent only with the buyer's own yes | `lib/partners/referrals.ts`, `lib/partners/deals.ts` `sharesWith` | `lib/partners/d109.test.ts`, red team walls |
+| Partnership health is the LO's own planning view: alphabetical, no score/rank/tier/points, never shown to agents, never deciding what an agent gets | `lib/partners/health.ts` (no score field), not imported by `app/partner` or `app/api/partner` | `lib/partners/d113.test.ts`, red team |
+| The Partner assistant's check-ins and list check-ins offer nothing of value; playbooks are unapproved until the owner says yes and send only their exact approved words | `lib/agents/playbooks.ts`, `lib/agents/playbook-rules.ts` `AGENT_VALUE`, `sendDueMoves` `exactlyApproved` | `lib/agents/*.test.ts`, red team |
+| Agent Finder ranks openings for the LO to approach, never pays or rewards agents; vendor and state-file facts never reach a model | `lib/finder/*` (`isVendorSourced`, templates only) | `lib/finder/*.test.ts` |
 
 ## 11. MLO recruiting addresses licensed MLOs only
 

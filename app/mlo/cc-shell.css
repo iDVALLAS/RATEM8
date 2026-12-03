@@ -445,6 +445,9 @@
   .cc-app .mlo-table--stack tr { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content); align-items: center; column-gap: 8px; border-bottom: 1px solid var(--rule); }
   .cc-app .mlo-table--stack th { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 2px; }
   .cc-app .mlo-table--stack td { border-bottom: 0; padding-top: 2px; }
+  /* D114: a word longer than the second cell's room ("co-marketing" beside an email at 360px) breaks there instead of
+     running past the row; it only applies when the word doesn't fit, so rows that fit look the same. */
+  .cc-app .mlo-table--stack td + td { overflow-wrap: break-word; }
 }
 
 /* ---- D73: tags ---- */
@@ -1015,6 +1018,8 @@
 .cc-app a.cc-person__name:hover { text-decoration: underline; }
 /* D91: the "phone · state · relationship" line wraps between its parts on a narrow phone (it was cut to "(206) 555-…"). */
 .cc-person__line { margin: 0; color: var(--muted); font-size: 13.5px; }
+/* D114: an email longer than the row (30 characters at 360px) moves to its own line, then breaks only if it still doesn't fit. */
+.cc-person__email { overflow-wrap: break-word; }
 .cc-nowrap { white-space: nowrap; }
 .cc-person__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; min-width: 0; }
 .cc-person__acts { display: flex; gap: 6px; }
@@ -1406,6 +1411,8 @@
 /* ─── D87: a link standing on its own (not inside a sentence) gets a 44px tap target; the negative margin keeps the
    line its own height, so nothing moves. ─── */
 .cc-app .cc-tap { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-block: -12px; margin-block: calc((1lh - 44px) / 2); }
+/* D114: a back link in a page's eyebrow ("← Your partners") is the same kind of link standing on its own. */
+.cc-app .cc-head .eyebrow > a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -14px; margin-block: calc((1lh - 44px) / 2); }
 
 /* ─── D88: Clean up your contacts. Suggestions in cards, a review list of people with tick boxes, and the Home card. ─── */
 .cc-clean__never { margin: 12px 0 0; }

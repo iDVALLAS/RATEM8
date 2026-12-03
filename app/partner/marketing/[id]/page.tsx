@@ -34,7 +34,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
   const hk = `pp-cm-agent:${pc.id}`;
   return (
     <PortalShell ws={v} active="more">
-      <p className="pp-note"><Link href="/partner/marketing">← {M.title}</Link></p>
+      <p className="pp-note"><Link className="cc-tap" href="/partner/marketing">← {M.title}</Link></p>
       <h1>{pc.title}</h1>
       <p className="pp-lede" data-status={pc.status}>{M.statusAgentView[pc.status]}</p>
       {ok ? <div className="mlo-flash mlo-flash--ok" role="status">{ok.slice(0, 200)}</div> : null}
