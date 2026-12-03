@@ -569,6 +569,15 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     letterhead, saved as a D66 form, posted in the thread, agent told via `tellAgent`; once per request (`incr`). Agent PDF only own workspace,
     active, still shared. Audit `partner.letter_ask`/`preapproval_set`/`letter_sent {letterId, loanId, partnerId, formId, amountCents, goodThrough,
     by}`/`letter_closed`. Dev: `/api/partner/dev-login?…&deal=1&letter=1`.
+    D111 co-marketing (owner §7.4; `lib/partners/comarketing.ts`, `respa.ts` `splitOf`/`coMarketingIssue`, `pp_comarketing`, `/mlo/partners/<id>#marketing`,
+    `/mlo/partners/marketing/<id>`, `/partner/marketing[/<id>]`, copy `PP_MARKETING`): six ideas (open house from the D38 flyer, buyer class, mailer, post,
+    joint email, event); cost lines shared/mine/the agent's; shared lines split by `loPct` (50 default; else a reason about the piece, never buyers,
+    loans or referrals: `SPLIT_BY_BUSINESS`; 0/100 with shared lines refused); listing marketing only the agent's (`AGENT_ONLY`), nothing of value to
+    the agent (`VALUE_TO_AGENT`), audience by place only, words through `checkTemplate` (fields only); Save one tap, Send to agree = preview + hold,
+    email via the gate without numbers; the agent sees it only once sent, agrees to the terms fingerprint bound to the button (`termsOf`) or Not this
+    one; agree = the LO's share as a DRAFT expense (`source: "partner"`, advertising, per-kind lead source); any later change → draft, expense out,
+    agree again; both sign-offs (`cardSignoff` + agent name/brokerage/license) and EHO on the piece; `log` = the record; assistants read only.
+    Audit `partner.comarketing_*`. Dev `&marketing=1`.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -688,7 +697,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1731 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1754 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { PORTAL as P, PP_LETTER } from "@/lib/content/partner-portal";
+import Link from "next/link";
+import { PORTAL as P, PP_LETTER, PP_MARKETING } from "@/lib/content/partner-portal";
 import { usStateName } from "@/lib/us-states";
 import { formatPhone } from "@/lib/contacts/normalize";
 import { ppM8On } from "@/lib/partners/switch";
@@ -35,7 +36,11 @@ export default async function More() {
           <h2 id="pp-links-h">{PP_LETTER.title}</h2>
           <p>{PP_LETTER.tileNote}</p>
           <div className="mlo-actions"><a className="mlo-btn mlo-btn--ghost" href="/partner/letter">{PP_LETTER.ask}</a></div>
-          <p className="pp-note">{P.coming.marketing}</p>
+        </section>
+        <section className="pp-card" aria-labelledby="pp-cm-h">
+          <h2 id="pp-cm-h">{PP_MARKETING.title}</h2>
+          <p>{PP_MARKETING.marketingNote}</p>
+          <div className="mlo-actions"><Link className="mlo-btn mlo-btn--ghost" href="/partner/marketing">{PP_MARKETING.title}</Link></div>
         </section>
         <section className="pp-card">
           <div className="mlo-actions">

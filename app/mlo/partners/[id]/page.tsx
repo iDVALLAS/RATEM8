@@ -15,6 +15,7 @@ import DealCard from "@/app/partner/DealCard";
 import PageHead from "../../PageHead";
 import { FlashBox } from "../../MloChrome";
 import PortalCompose from "../PortalCompose";
+import MarketingSection from "../marketing/MarketingSection";
 import { sendPortalMessageAction, sendPortalMessageNowAction } from "../actions";
 import "../../mlo.css";
 import "../partners.css";
@@ -83,6 +84,8 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
             <p className="mlo-note">{BUYERS.sectionEmpty}</p>
           )}
         </section>
+
+        <MarketingSection actor={me} partnerId={p.id} first={first} removed={p.status === "removed"} />
 
         {threads.map((th) => (
           <section key={th.id} className="mlo-section" id={th.anchor} aria-labelledby={`${th.anchor}-h`}>

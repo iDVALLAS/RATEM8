@@ -27,8 +27,8 @@ export type Entry = {
   /** Who received a gift (for the $25-per-person rule), else null. */
   recipient: string | null;
   receiptId: string | null;
-  /** D83: "monthly" = made from a monthly amount set on Lead sources (a draft to confirm, like the others). */
-  source: "typed" | "m8" | "receipt" | "monthly";
+  /** D83: "monthly" = made from a monthly amount set on Lead sources (a draft to confirm, like the others). D111: "partner" = the loan officer's fair share of a co-marketing plan an agent agreed to. */
+  source: "typed" | "m8" | "receipt" | "monthly" | "partner";
   /**
    * D83: the lead source this spend was for (`sourceKey()`: "zillow", "past-clients-sphere"), or null when it isn't
    * lead spend. Spend and leads join on it (the scorecard, D84).

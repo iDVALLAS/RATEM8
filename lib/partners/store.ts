@@ -14,8 +14,9 @@
  *  pp_referrals    D109: a buyer an agent sent, and the buyer's own answer (a = partner id, b = loan officer's user id)
  *  pp_letters      D110: an agent asking for a pre-approval letter, and the letter sent (a = partner id, b = loan officer's user id)
  *  pp_preapprovals D110: what the loan officer approved, on file per loan (id = loan id, a = loan officer's user id)
+ *  pp_comarketing  D111: a shared marketing piece, each side's fair share and the agreement (a = partner id, b = loan officer's user id)
  *
- * Seams for later patches are types only (lib/partners/future.ts): pp_comarketing (D111), pp_events (D113).
+ * Seams for later patches are types only (lib/partners/future.ts): pp_events (D113).
  */
 import { neon } from "@neondatabase/serverless";
 import { databaseUrl } from "@/lib/m8/server";
@@ -112,6 +113,59 @@ export type LetterRequest = {
   closedAt: string | null;
   /** The loan officer opened it (Home's card goes away only when it's answered). */
   seenAt: string | null;
+};
+
+/** D111: what a shared marketing piece is. */
+export const COMARKETING_KINDS = ["open_house", "class", "mailer", "social_post", "email", "event"] as const;
+export type CoMarketingKind = (typeof COMARKETING_KINDS)[number];
+/** D111: whose a cost line is: both sides' (split by the fair share), only the loan officer's, or only the agent's. */
+export type CostWhose = "shared" | "lo" | "agent";
+export type CostLine = { label: string; cents: number; whose: CostWhose };
+/** D111: who pays the vendor: each side pays its own share directly, or one pays and the other pays them back. */
+export type PaidBy = "each" | "lo_first" | "agent_first";
+
+/**
+ * D111: a co-marketing piece planned by a loan officer with one agent. Each side pays its fair share of the piece by
+ * how much of it is theirs (50/50 by default), never by buyers or loans it brings. The agent agrees to the exact terms
+ * (`terms` is their hash); any change after that needs their yes again. `log` is the agreement record.
+ */
+export type CoMarketing = {
+  id: string;
+  partnerId: string;
+  ownerUserId: string;
+  kind: CoMarketingKind;
+  title: string;
+  /** YYYY-MM-DD, or null. */
+  date: string | null;
+  time: string | null;
+  /** The listing's address, or the area. */
+  place: string | null;
+  /** Who it's aimed at, by place and interest in homes only (mailers, emails, posts). */
+  audience: string | null;
+  lines: CostLine[];
+  /** The loan officer's fair share of the shared lines, 0–100 (their part of the space or the use). */
+  loPct: number;
+  /** Why that split is fair (needed when it isn't 50/50). Never about buyers, loans or referrals. */
+  basis: string | null;
+  paidBy: PaidBy;
+  /** The piece's words, with fields in braces ({address}, {date}); both sign-offs are added when it's shown. */
+  words: string;
+  status: "draft" | "proposed" | "agreed" | "declined" | "cancelled" | "done";
+  /** Hash of the terms the agent was shown and agreed to. */
+  terms: string | null;
+  proposedAt: string | null;
+  agreedAt: string | null;
+  /** The agent's portal sign-in that agreed. */
+  agreedBy: string | null;
+  /** The loan officer's share, as a draft in their Expenses (D37). */
+  expenseId: string | null;
+  /** Whoever paid first was paid back the other side's share. */
+  settledAt: string | null;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  /** The agreement record: what happened, when and by whom (ids and sums only). */
+  log: { at: string; what: string; by: string }[];
 };
 
 export { BUYER_CHANNELS, PRICE_RANGES, TIMELINES, type BuyerChannel, type PriceRange, type Timeline };
@@ -227,6 +281,7 @@ const KEYS = {
   referrals: { a: (d: Referral) => d.partnerId, b: (d: Referral) => d.ownerUserId } as Keys<Referral>,
   letters: { a: (d: LetterRequest) => d.partnerId, b: (d: LetterRequest) => d.ownerUserId } as Keys<LetterRequest>,
   preapprovals: { a: (d: PreApproval) => d.ownerUserId } as Keys<PreApproval>,
+  comarketing: { a: (d: CoMarketing) => d.partnerId, b: (d: CoMarketing) => d.ownerUserId } as Keys<CoMarketing>,
 };
 
 type Tables = {
@@ -240,6 +295,7 @@ type Tables = {
   referrals: Table<Referral>;
   letters: Table<LetterRequest>;
   preapprovals: Table<PreApproval>;
+  comarketing: Table<CoMarketing>;
 };
 
 export class PartnerStore {
@@ -353,6 +409,19 @@ export class PartnerStore {
   putPreApproval(x: PreApproval) {
     return this.t.preapprovals.put(x);
   }
+  // ---- D111: co-marketing ----
+  piece(id: string) {
+    return this.t.comarketing.get(id);
+  }
+  piecesOf(partnerId: string) {
+    return this.t.comarketing.by("a", partnerId, 500);
+  }
+  piecesInBook(ownerUserId: string) {
+    return this.t.comarketing.by("b", ownerUserId, 5000);
+  }
+  putPiece(x: CoMarketing) {
+    return this.t.comarketing.put(x);
+  }
 }
 
 const memoryTables = (): Tables => ({
@@ -366,6 +435,7 @@ const memoryTables = (): Tables => ({
   referrals: memoryTable(KEYS.referrals),
   letters: memoryTable(KEYS.letters),
   preapprovals: memoryTable(KEYS.preapprovals),
+  comarketing: memoryTable(KEYS.comarketing),
 });
 
 let override: PartnerStore | null = null;
@@ -392,6 +462,7 @@ export function partnerStore(): PartnerStore {
       referrals: neonTable(q, "pp_referrals", KEYS.referrals),
       letters: neonTable(q, "pp_letters", KEYS.letters),
       preapprovals: neonTable(q, "pp_preapprovals", KEYS.preapprovals),
+      comarketing: neonTable(q, "pp_comarketing", KEYS.comarketing),
     });
   }
   return neonStore;
