@@ -38,6 +38,7 @@ const WORDS: Record<string, string> = {
   calls: "call calls calling dial session talk",
   contacts: "contacts people clients book lists filter tag tags search",
   agentlist: "agent agents realtor realtors partner partners brokerage",
+  agentfinder: "agent finder producers relocated moved brokerage loan partner retr mmi modex prospect",
   import: "import csv excel spreadsheet crm",
   permission: "permission consent opt-in agree agreed dnc do-not-call",
   cleanup: "clean cleanup tidy duplicates duplicate merge typos",
@@ -75,7 +76,7 @@ const OWNER: Record<string, Member> = {
   leads: "business", expenses: "business", report: "business", network: "business",
   campaigns: "marketing", cards: "marketing", videos: "marketing", voicemail: "marketing", templates: "marketing",
   scripts: "coach", academy: "coach", agents: "coach",
-  agentlist: "partner", contacts: "chief", cleanup: "chief",
+  agentlist: "partner", agentfinder: "partner", contacts: "chief", cleanup: "chief",
   rules: "compliance", permission: "compliance", messages: "compliance",
   import: "concierge", connections: "concierge", email: "concierge", signature: "concierge", textsetup: "concierge", mysettings: "concierge",
   security: "concierge", team: "concierge", setuphelp: "concierge", export: "concierge", welcome: "concierge",
@@ -200,6 +201,9 @@ export const INTENTS: Intent[] = [
   { id: "pbbrainstorm", key: "agents", member: "marketing", href: "/mlo/agents/setup?focus=pb-brainstorm#pb-brainstorm", signals: [[PB_BRAINSTORM, 16]] },
   { id: "pbpreview", key: "agents", member: "compliance", href: "/mlo/agents/setup#playbooks", signals: [[PB_PREVIEW, 16]] },
   { id: "pbedit", key: "agents", member: "marketing", href: "/mlo/agents/setup#playbooks", signals: [[PB_EDIT, 16]] },
+  // D106: Agent Finder (agents to meet: their loan partner left, they moved, producers) and its vendor feed.
+  { id: "agentdata", key: "agentfinder", member: "partner", href: "/mlo/finder/data#connect", signals: [[/\b(retr|mmi|modex)\b/i, 12]] },
+  { id: "agentfinder", key: "agentfinder", member: "partner", href: "/mlo/finder", signals: [[/\bagent ?finder\b/i, 20], [/\b(find|meet|discover|new|more|top|producing|producers?|prospect\w*)\b[^.?!]{0,20}\b(real estate agents?|agents|realtors?)\b/i, 15], [/\b(agents?|realtors?) (who |that )?(moved|switched|changed|left|relocated)\b/i, 15], [/\b(their|whose) (loan officer|lender|lo) (left|moved|changed)\b/i, 10]] },
   // D101: Ask M8 for a list (Contacts), or Lists for your team (agents, or named for the team). First, so they win ties.
   { id: "teamlist", key: "agents", member: "partner", href: "/mlo/agents/setup#team-ask", signals: [[TEAM_LIST_ASK, 15]] },
   { id: "makelist", key: "contacts", member: "finder", href: "/mlo/contacts#ask-list", signals: [[LIST_ASK, 11]] },
@@ -295,6 +299,8 @@ const VOCAB = [
   "budget", "vendor", "sources", "mileage", "dictation", "assistant", "assistants", "anniversary", "realtor", "realtors", "agents", "clients",
   "device", "devices", "computer", "timezone", "scorecard", "script", "replied", "reminders", "drafts", "lessons", "lesson", "playbooks", "please", "milestones",
   "birthday", "birthdays", "playbook", "approve", "brainstorm", "preview", "version", "versions", "wording",
+  // D106
+  "finder", "brokerage", "brokerages", "relocated", "producers",
 ];
 /** Words that are fine as they are (never "corrected"). */
 const KNOWN = new Set<string>([

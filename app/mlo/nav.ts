@@ -48,6 +48,8 @@ export const DESTS: Dest[] = [
   { key: "contacts", href: "/mlo/contacts", label: "Contacts", icon: "users", group: "people", desc: "Past clients, leads, sphere and agents, with what you may do for each.", match: /^\/mlo\/contacts(?!\/import|\/permission|\/cleanup)/ },
   // D69: agents had no way in once the page's own tabs were hidden.
   { key: "agentlist", href: "/mlo/contacts?kind=agent", label: "Agents", icon: "users", group: "people", desc: "Real estate agents you work with, and the agent lists you've imported.", match: /^$/ },
+  // D106
+  { key: "agentfinder", href: "/mlo/finder", label: "Agent Finder", icon: "network", group: "people", desc: "Agents to meet this week: whose loan partner left, who moved, who produces, and how we know." },
   { key: "import", href: "/mlo/contacts/import", label: "Import", icon: "upload", group: "people", desc: "Drop Excel, CSV or phone contacts. Matched, cleaned and merged for you.", account: true },
   { key: "permission", href: "/mlo/contacts/permission", label: "Permission", icon: "check", group: "people", desc: "Record consent you already hold, and do-not-call checks, in bulk.", account: true },
   // D88: the Concierge's suggestions for tidying the book (also the Clean up button on Contacts and a weekly card on Home).

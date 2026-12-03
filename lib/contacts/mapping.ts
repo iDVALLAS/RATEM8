@@ -12,6 +12,7 @@ import type { Csv } from "./csv";
 import { cleanAddress, isSubjectHeader, mergeAddress, MAX_DETAIL_VALUE, cleanLabel, type Address, type CustomDetail } from "./property";
 import { anyLoan, readLender, readMargin, readOccupancy, readProgram, readPropertyType, readPurpose, readRateType, readTerm, type LoanDetails } from "./loan";
 import { isBirthdayHeader, readBirthday, type Birthday, type BirthdayCode } from "./birthday";
+import { isLoanAgentField, loanAgentFieldOf, loanAgentsFromCells, LOAN_AGENT_FIELDS, type LoanAgentField } from "@/lib/finder/cd-fields";
 
 export type ImportKind = "contacts" | "agents";
 
@@ -60,6 +61,8 @@ export const CONTACT_FIELDS = {
   occupancy: "Occupancy",
   propertyType: "Property type",
   lender: "Lender or investor",
+  // D106: the buyer's and seller's agents on the loan (a "Closed loans" file; Closing Disclosure page 5). Business details only.
+  ...LOAN_AGENT_FIELDS,
   // D69: opt-outs come before opt-ins. A "yes" here is a revocation and always wins.
   optOutText: "Opted out of texts (yes/no)",
   optOutCall: "Opted out of calls (yes/no)",
@@ -207,6 +210,10 @@ export function headerAllowed(field: Field, header: string): boolean {
   if (PERSON_FIELDS.has(field) && CO_BORROWER.test(h)) return false;
   // D95: the subject property never fills the mailing address (the gate reads the mailing state).
   if (MAILING_FIELDS.has(field) && isSubjectHeader(h)) return false;
+  // D106: a buyer's/seller's agent column feeds only its own loan-agent field, and those fields take nothing else.
+  const loanAgent = loanAgentFieldOf(h);
+  if (isLoanAgentField(field)) return loanAgent === field;
+  if (loanAgent && (PERSON_FIELDS.has(field) || MAILING_FIELDS.has(field))) return false;
   return true;
 }
 
@@ -256,6 +263,14 @@ export function autoMap(headers: string[], kind: ImportKind): Mapping {
   const allowed = new Set(Object.keys(fieldsFor(kind)));
   const used = new Set<number>();
   const m: Mapping = {};
+  // D106: the loan's agents first ("Buyer Agent Email" is never the client's email).
+  headers.forEach((h, i) => {
+    const f = loanAgentFieldOf(h);
+    if (f && allowed.has(f) && m[f] === undefined && headerAllowed(f, h)) {
+      m[f] = i;
+      used.add(i);
+    }
+  });
   for (const [field, re] of SYNONYMS) {
     if (!allowed.has(field) || m[field] !== undefined) continue;
     const i = headers.findIndex((h, idx) => !used.has(idx) && headerAllowed(field, h) && re.test(h.trim().toLowerCase()));
@@ -626,6 +641,8 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
       if (read.bad.includes("state") && !isPlaceholder(raw.state)) asWritten.push(`${label("subjectState")} (as written): ${raw.state.slice(0, 120)}`);
       if (read.bad.includes("zip") && !isPlaceholder(raw.zip)) asWritten.push(`${label("subjectZip")} (as written): ${raw.zip.slice(0, 120)}`);
     }
+    // D106: the loan's buyer's and seller's agents (business details only), licensed where the home is.
+    const loanAgents = kind === "contacts" && !isAgentRow ? loanAgentsFromCells((f: LoanAgentField) => cell(f), subject?.state ?? state) : [];
     const details: CustomDetail[] = ownCols
       .map((c) => ({ label: cleanLabel(csv.headers[c] ?? "") || `Column ${c + 1}`, value: (row[c] ?? "").trim().replace(/\s+/g, " ").slice(0, MAX_DETAIL_VALUE) }))
       .filter((d) => d.value && !isPlaceholder(d.value));
@@ -662,7 +679,7 @@ export function buildRecords(csv: Csv, mapping: Mapping, kind: ImportKind, opts:
       ...(coBorrower ? { coBorrower } : {}),
       ...(details.length ? { details } : {}),
       ...(birthday ? { birthday } : {}),
-      loan: kind === "contacts" && !isAgentRow && (closedOn || amount || noteRate || anyLoan(loanMore) || subject) ? { closedOn, amount, noteRate: noteRate !== null && noteRate > 0 && noteRate < 20 ? noteRate : null, ...loanMore, ...(subject ? { subject } : {}) } : null,
+      loan: kind === "contacts" && !isAgentRow && (closedOn || amount || noteRate || anyLoan(loanMore) || subject || loanAgents.length) ? { closedOn, amount, noteRate: noteRate !== null && noteRate > 0 && noteRate < 20 ? noteRate : null, ...loanMore, ...(subject ? { subject } : {}), ...(loanAgents.length ? { agents: loanAgents } : {}) } : null,
       agent:
         kind === "agents"
           ? { brokerage: get("brokerage").slice(0, 120) || null, units: num(get("units")), volume: num(get("volume")), buyerUnits: num(get("buyerUnits")), listingUnits: num(get("listingUnits")), avgPrice: num(get("avgPrice")), topLender: get("topLender").slice(0, 120) || null }

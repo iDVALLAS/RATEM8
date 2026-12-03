@@ -9909,3 +9909,131 @@ Next up
 - **Site check:** `/`, `/sign-in` and `/api/health` return 200 (health: chat on). `/mlo/pilot` and `/mlo/launch` send a signed-out visitor to sign-in.
 - **Real-AI Concierge check:** not run. The eval endpoint answered 404 on that preview. The preview was most likely built before `CONCIERGE_EVAL_TOKEN` was added in Vercel, so it will be re-run on the next preview. It is not a promote gate.
 - **Not verified:** the Neon columns for pilot/paid (added with ADD COLUMN IF NOT EXISTS on first use), and the morning email's "pilots ended" line on a real day.
+
+
+## D106 — Agent Finder: who to approach this week, and how we know (2026-12-03)
+
+Brief: `D106_brief.md` with research.md, workarounds.md (§0, §3a, §9, §15, §17) and the mock, built to the mock's layout and
+words minus "Friends who are agents". Agent Finder lists real estate agents in the loan officer's states, with the three
+moments an introduction is most welcome on top: their loan partner left, they moved, or they're a producer with an opening.
+Every fact says where it came from and when ("How we know").
+
+Files
+- New: lib/finder/{types,cd-fields,vendor,sources,coverage,xls,engine,signals,rank,store,keys-pure,keys,vendor-guard,
+  suppress,service,partner,state-run,examples,mode}.ts, lib/finder/adapters/ca-dre-mlo.ts, lib/content/agent-finder.ts
+  (every word), app/mlo/finder/{page.tsx,FinderSections.tsx,actions.ts,finder.css}, app/mlo/finder/[id]/page.tsx,
+  app/mlo/finder/data/{page.tsx,FinderKeyMaker.tsx}, app/api/finder/inbound/route.ts, app/agents/remove/{page.tsx,
+  actions.ts}, app/agents/remove/confirm/page.tsx, fixtures/finder/{make-ca-dre-mlo.mjs,ca-dre-mlo-day1.xls,
+  ca-dre-mlo-day2.xls}; tests lib/finder/finder.test.ts (19), lib/finder/service.test.ts (10).
+- Changed (small, appended): app/mlo/nav.ts (one `agentfinder` entry, group People), lib/public-paths.ts and
+  lib/site-lock.ts (`/agents/remove`, its confirm page; `/api/finder/inbound` past the lock, it checks its own key),
+  app/api/cc/concierge/sweep/route.ts (state files, then each LO's book, in the morning run), lib/contacts/{loan,mapping,
+  manage}.ts and lib/pipeline/{intake,store}.ts (`agents` on a loan: the CD page 5 buyer's/seller's agents from an import
+  or the loan sync), lib/concierge/{agent,write}.ts and lib/content/write-with-m8.ts (vendor-fed agents: templates, no
+  model), lib/agents/lists.ts (two lines: vendor-fed agents count as RETR in `retrAgent`), lib/concierge/float/{guide,
+  question-bank}.ts (`agentfinder` intent, VOCAB), lib/content/activity.ts (finder.* audit labels), app/privacy/page.tsx
+  (a line and the /agents/remove link), app/mlo/connections/page.tsx (`#agent-data` → `/mlo/finder/data#connect`),
+  lib/contacts/review.test.ts (Listing Agent now maps to the seller's agent), scripts/qa/{buttons,command-center,pages,
+  text-fit}.mjs (`QA_BASE`; the new pages in the lists), CLAUDE.md.
+
+How it works
+1. Sources (`lib/finder/sources.ts`, shown with status and terms on `/mlo/finder/data`): the LO's own closed loans (CD
+   page 5 agents, `cd-fields.ts`; import columns such as "Buyer Agent Email" feed only those fields, never the client's),
+   their Contacts, their own RETR/MMI/Modex feed, and public state files. Coverage per state (`coverage.ts`): Washington is
+   always "partial"; "good" needs a real estate license roster, which no state has in D106.
+2. Vendor feeds: `/mlo/finder/data#connect` makes a per-LO, per-vendor link (`/api/finder/inbound?source=retr|mmi|modex&
+   key=…`), shown once with Copy; only a hash is stored (`cc_finder_keys`); a wrong key gets 401; Remove holds 1 s. Each
+   delivery is kept as the LO's own (one book), with business details only (firm, license, business email/phone, city).
+3. State files (`state-run.ts`): each adapter at most once a day in the morning run, only with its switch on. D106 ships
+   California's DRE loan officer list (`FINDER_CA_MLO="true"`, off): an .xls parsed on the server (`xls.ts`), compared
+   day to day for loan officers who left or changed company.
+4. Signals (`signals.ts` `SIGNALS`) and ranking (`rank.ts` `RANK`): loan officer inactive / changed company / loyalty
+   shift (share with the usual LO down 30%+ and by 2+), moved firm, new in state, quiet partner (2+ loans, 180 days), new
+   partner (120 days), new licensee, producer tier (buyer deals in 12 months: top 20, strong 10, rising 5 and up by half).
+   Weights decay with a 45-day half-life, nothing older than 365 days, +12 for a producer with an opening, +3 per loan
+   closed together (cap 12); under 10 waits under "Everyone else". A Priority card shows the change that put the agent
+   there.
+5. Pages: `/mlo/finder` (three Priority cards, filters `?show=partner|reloc|prod|more`, `?known=1`, `?hidden=1`, ranked
+   cards with Draft a note → the contact's email composer, Add to my contacts / Open in Contacts, Not a fit / Show again,
+   Invite to Agent M8), an agent's page (What changed, Production, Who they close with, Your connection, Business contact
+   details with "Wrong? Remove" per detail, the vendor's other fields in a fold, Remove this agent with a hold, managers
+   only), and the data page (sources, coverage for the licensed states and all 51, connections, removal requests).
+6. Example mode (`mode.ts`): until the book has one agent of its own or a feed is connected, the page shows the fixed
+   examples, each marked EXAMPLE, buttons disabled, no links; never mixed with real agents. Only `FinderSections.tsx`
+   imports `lib/finder/examples.ts`.
+7. Vendor data never reaches AI (`vendor-guard.ts`, `finder:vendor:*` sources): Write it with M8 gives the plain template
+   with the reason, the Concierge sweep and draftReply skip the model, team lists treat the agent like a RETR file.
+8. Agents can ask to be removed: public `/agents/remove` (noindex; license state, number and business email; 10 an hour
+   per hashed IP). It takes effect at once in every book and every later sync or delivery; with email set up a link
+   confirms it, else it waits for the owner on `/mlo/finder/data#removals`, where only "Not genuine" lets the agent back.
+   The removal list keeps the license key and a hash of the email, never the address; it is the only data shared across
+   books.
+9. Agent M8 (D107): the Invite button is a link only once a `/mlo/partners` destination exists in nav.ts
+   (`partnerPortalReady`), else "Agent M8 invites: coming soon"; `finderAgentFromPartner` is exported for D107.
+10. `CC_FINDER="false"` hides the pages' work (an off page with the owner's steps) and stops every action and sync.
+
+Verified
+- npm run verify: lint (no new warnings), check:copy, check:identity, check:licensing, 1613 vitest tests (+29 over D105's
+  1584; 84 skipped), build, check:bundle all pass.
+- Tests: the CD page 5 mapping (import headers by side, a closed-loans file never fills the client's own name/phone/email,
+  CD fields, Encompass file contacts and a loan update read the same way); vendor records; each signal (quiet partner,
+  new partner, brokerage change on own files, loan partner changed from the feed, usual LO left or moved via a public
+  file by NMLS ID, producer tiers); ranking (partner left > moved > quiet, newer counts more, producer + opening; hidden
+  and inactive-license agents left out); coverage (all 51, WA partial, CA file off until its switch); the CA parser on
+  the fixture, day 1 → day 2; example mode never mixed (only FinderSections imports the examples); no finder module calls
+  a model; own loans and Contacts matching; the connection link (no key / wrong key / disabled LO 401, off 404, a key
+  writes only its own book, the answer never echoes the body); a later delivery's loyalty shift; same-day deliveries
+  show the newer brokerage; removal across books, kept out of syncs and deliveries, only "Not genuine" restores, and the
+  no-email review path; vendor-fed agents get the template from Write it with M8 and count as RETR for team lists;
+  Wrong? Remove, Not a fit, Remove this agent and an assistant working the LO's book.
+
+QA
+Local `npm start` on 3216 (CC_DEV_LOGIN=1, CC_LINK_SECRET=qa-secret, MLO_OWNER_EMAIL=owner@example.com,
+NEXT_PUBLIC_STEALTH_MODE=false, SITE_LOCK=false; memory stores; Playwright from /opt/node-tools).
+- Scratch walk-through: example mode (fresh book), then the owner's RETR link made through the page and two deliveries of
+  five invented agents (200, 5 saved each; a wrong key 401). Not a fit → flash → Show again; Add to my contacts; Draft a
+  note lands on the contact page; `?show=partner`. Sideways scroll, one h1, 44px targets and HTTP errors checked on every
+  view: none.
+- text-fit.mjs (QA_ONLY=/mlo/finder,/mlo/finder/data,/agents/remove): fresh (example mode) 50 views, none; after the
+  deliveries 80 views, none.
+- buttons.mjs (QA_ONLY=/mlo/finder,/mlo/finder/data): example and real, 8 views each, none (the data link's row now uses
+  `.mlo-actions`).
+- command-center.mjs on a fresh server: the new pages pass. Its other problems (import, tags, import history, d78, email
+  composer, d84–d86, d88, /mlo/expenses @390) are the same list, line for line, on a build of the base commit 55b328a run
+  the same way, so none comes from D106.
+- Screenshots 390/1280 × Night/Paper (scratchpad d106/): home-example, home-real, profile, data, remove (Paper set with the
+  site's own theme key), plus remove-confirm and privacy in Paper.
+
+Not verified
+- Neon storage of the `cc_finder_*` tables (memory stores only here).
+- Real RETR, MMI or Modex deliveries (the inbound route takes their documented shapes; tested with invented agents).
+- The live CA DRE download (the parser runs on generated fixtures; the switch is off).
+- The removal confirm email through Resend (the review path without email was walked).
+- The Concierge sweep and draftReply skipping the model for a vendor-fed agent (a two-line guard each; the shared
+  `isVendorSourced` and Write it with M8's path are tested, these two calls are not).
+- pages.mjs and hydration.mjs were not run; the morning run on Vercel.
+
+Decisions the owner can change
+- Washington is always "partial"; "good" coverage only with a real estate license roster on, so no state is "good" yet.
+- A removal request takes effect at once (before the confirm or the owner's review); the owner can mark it "Not genuine".
+- California's loan officer list is off until `FINDER_CA_MLO="true"`.
+- Vendor-fed agents get templates only (Write it with M8, the Concierge sweep and draftReply) and count as RETR for team lists.
+- "Remove this agent" hides the agent from this book (managers only); "Not a fit" is per loan officer and can be undone.
+- Invite to Agent M8 waits for the D107 `/mlo/partners` page.
+- Rank weights and signal thresholds as in `RANK` and `SIGNALS` (one place each).
+- An import's "Listing Agent" column now reads as the seller's agent on the loan (before: unmapped / Referred by).
+
+For counsel (workarounds §17)
+1. RCW 42.56.070(8): private reuse of single DOL lookups made for subscribers; would DOL release a firm-only list for
+   commercial use?
+2. Closing Disclosure page 5 agent contacts in the LO's CRM for marketing to those agents (GLBA, state privacy, the
+   lender's policies); does the sponsor's data policy apply to loans closed at a former employer?
+3. RETR, MMI and Modex terms on subscriber data flowing into a third-party CRM; are we a "third party"?
+4. Florida's loan officer file: commercial reuse (no stated terms); avoid its addresses.
+5. County images and OCR: each county's bulk-subscriber agreement on commercial reuse.
+6. Google and Microsoft scopes: "other contacts" and People.Read under Google's Limited Use and Microsoft's policies.
+7. Meta Ad Library API: whether commercial (non-research) use is allowed.
+8. Apollo and ZoomInfo: whether a "connect your own account" integration needs their written authorization.
+
+Next up
+- D106.1: state file adapters for TX, CA, NY, CO, CT, DE and FL, plus loan officer files for CA, CT, FL, DE, HI and NY.

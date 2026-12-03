@@ -42,6 +42,9 @@ export const STEALTH_PUBLIC_FILES = [
   "/ai.md",
   "/principles.md",
   "/calculators/methodology.md",
+  // D106: real estate agents ask to be left out of Agent Finder (noindex), and the emailed confirm link.
+  "/agents/remove",
+  "/agents/remove/confirm",
 ] as const;
 
 /** Path prefixes that are public in stealth. */

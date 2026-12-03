@@ -14,7 +14,7 @@
 // Exits 1 on any problem. Env: QA_CHROME = a Chromium binary (optional), QA_MAX = most pages (default 400).
 import { chromium } from 'playwright';
 
-const B = 'http://localhost:3100';
+const B = process.env.QA_BASE || 'http://localhost:3100'; // D106: QA_BASE for a server on another port
 const MAX = Number(process.env.QA_MAX || 400);
 const SKIP = [/^\/api\//, /signout/i, /download/i, /\.(csv|zip|pdf|png|jpe?g|webp|svg|ico|txt|md|xml|json|mp4|webm|wav)$/i, /^\/_next\//, /^\/v\//, /^\/my\//];
 const START = ['/', '/mlo', '/sign-in', '/sign-up', '/licensing', '/privacy', '/terms', '/disclosures', '/chat'];

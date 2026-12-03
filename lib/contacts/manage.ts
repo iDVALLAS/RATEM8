@@ -163,7 +163,7 @@ export async function updateLoan(actor: User, id: string, input: LoanEditInput, 
   const chk = checkLoanEdit(input);
   if (!chk.ok) return { ok: false, errors: Object.values(chk.errors).filter((x): x is string => !!x) };
   // D95: the form doesn't show the subject property or the application date, so they're kept as they are.
-  const keep = { ...(c.loan?.appliedOn ? { appliedOn: c.loan.appliedOn } : {}), ...(c.loan?.subject ? { subject: c.loan.subject } : {}) };
+  const keep = { ...(c.loan?.appliedOn ? { appliedOn: c.loan.appliedOn } : {}), ...(c.loan?.subject ? { subject: c.loan.subject } : {}), ...(c.loan?.agents?.length ? { agents: c.loan.agents } : {}) };
   const loan = chk.loan || Object.keys(keep).length ? { ...(chk.loan ?? { closedOn: null, amount: null, noteRate: null }), ...keep } : null;
   if (JSON.stringify(loan) === JSON.stringify(c.loan ?? null)) return { ok: true, changed: false };
   const at = now.toISOString();

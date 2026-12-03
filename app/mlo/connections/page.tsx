@@ -10,6 +10,7 @@ import { connectionStore, type Connection } from "@/lib/connect/service";
 import { pipelineStore } from "@/lib/pipeline/store";
 import { listAll } from "@/lib/contacts/store";
 import { CONNECTIONS, SUBS } from "@/lib/content/cc-pages";
+import { AGENT_FINDER } from "@/lib/content/agent-finder";
 import { FlashBox } from "../MloChrome";
 import PageHead from "../PageHead";
 import { TechSteps } from "../NotOnYet";
@@ -219,6 +220,13 @@ export default async function Connections({ searchParams }: { searchParams: Prom
           <TechSteps owner={owner}>
             <p className="mlo-note">Loans: <code className="mlo-code">{loansUrl}</code> · People: <code className="mlo-code">{leadsUrl}</code> · Dialer results: <code className="mlo-code">{callUrl}</code>. Each takes the key as <code>?key=</code> or in the <code>X-CC-Key</code> header, and <code>?source=</code> names the system.</p>
           </TechSteps>
+        </section>
+
+        {/* D106: a loan officer's own RETR, MMI or Modex account sends its agents to Agent Finder. */}
+        <section className="mlo-section" id="agent-data">
+          <h2>{AGENT_FINDER.connections.title}</h2>
+          <p>{AGENT_FINDER.connections.body}</p>
+          <div className="mlo-actions"><Link className="mlo-btn" href="/mlo/finder/data#connect">{AGENT_FINDER.connections.open}</Link></div>
         </section>
       </div>
     </PageShell>

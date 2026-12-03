@@ -36,6 +36,7 @@ import { teamListsCopy as T } from "@/lib/content/team-lists";
 import { scenarioById } from "./practice";
 import { teamStore, type TeamList } from "./store";
 import type { AgentKey } from "./team";
+import { isVendorSourced } from "@/lib/finder/vendor-guard";
 
 export const LIST_AGENTS = ["partner", "finder", "marketing", "pipeline", "coach"] as const satisfies readonly AgentKey[];
 export type ListAgent = (typeof LIST_AGENTS)[number];
@@ -103,6 +104,8 @@ export async function openLoansFor(owner: string): Promise<Map<string, string>> 
 export function retrAgent(c: Contact): boolean {
   if (c.kind !== "agent") return false;
   if (isRetrFile(String(c.source ?? "").replace(/^import:\s*/i, ""), [])) return true;
+  // D106: added from Agent Finder with facts from the loan officer's RETR, MMI or Modex feed.
+  if (isVendorSourced(c)) return true;
   const a = c.agent;
   return !!a && [a.units, a.volume, a.buyerUnits, a.listingUnits, a.avgPrice].some((v) => typeof v === "number");
 }

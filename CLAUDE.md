@@ -529,6 +529,17 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     pilot" + `.cc-bulkbar` "Move N to paid" (one sheet, "Hold to move all N", every id re-checked, one bad id refuses all); Put on pilot (1 s,
     optional end, fee kept). Getting started "Your details": "Pilot · ends/ended …" + "Standard · $0 while on pilot (Standard is $99/month)" / "Standard · $99/month from …" (`myTier`; assistants nothing).
     Nothing switches on its own; the owner's morning email: "N pilots ended — move them to paid:" + `/mlo/pilot#pilot-paid` (`pilotLine`).
+    D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
+    agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
+    producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
+    `Contact.loan.agents`, `cd-fields.ts`, import columns and the loan sync), their own RETR/MMI/Modex feed (`/api/finder/inbound?source=&key=`, a hashed
+    per-LO key made on `/mlo/finder/data#connect`, shown once; `cc_finder_keys`) and public state files (`state-run.ts`, morning run; CA DRE loan officer
+    list behind `FINDER_CA_MLO="true"`, off). Coverage per state (WA always partial; "good" needs a real estate roster: none yet). Vendor-fed agents
+    (`finder:vendor:*`, `isVendorSourced`) never reach a model: Write it with M8 and the Concierge sweep/draftReply use templates; team lists treat them as RETR (`retrAgent`). Agents
+    ask to be left out at public `/agents/remove` (email confirm, hashed; applies in every book at once; owner can mark "Not genuine"). Example mode
+    until a real fact (`FinderSections.tsx` only imports `examples.ts`), never mixed. Not a fit / Show again, Wrong? Remove per detail, Remove this agent
+    (hold). Invite to Agent M8 waits for a `/mlo/partners` nav entry (`partnerPortalReady`); `finderAgentFromPartner` for D107. Tables `cc_finder_*`;
+    `CC_FINDER="false"` turns it off. QA scripts take `QA_BASE`.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.
@@ -637,7 +648,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1584 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1613 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

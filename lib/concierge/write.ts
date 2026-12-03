@@ -47,6 +47,7 @@ import { conciergeStore } from "./store";
 import { laneFor } from "./agent";
 import { dayIn, isBirthdayOn } from "@/lib/contacts/birthday";
 import { zoneFor } from "@/lib/profile/prefs";
+import { isVendorSourced } from "@/lib/finder/vendor-guard";
 
 export type WriteChannel = "email" | "text";
 export type WriteAsk = { topic: WriteTopic | null; ask: string };
@@ -216,8 +217,10 @@ export async function writeForContact(actor: User, contactId: string, channel: W
   const g = await gateFor(actor, c, channel, purpose, now);
   if (!g.allowed) return done({ kind: "not_allowed", purpose, message: wc.notAllowed(channel, purpose, g.reasons[0] ?? "no permission on file") });
   // The model, then the plain draft.
-  const call = opts.call !== undefined ? opts.call : await aiCall(actor, "concierge", apiCall, now);
-  let heldWhy: string | null = null;
+  // D106: an agent whose facts came from the loan officer's RETR, MMI or Modex feed never goes to a model (vendor data never reaches AI).
+  const vendor = isVendorSourced(c);
+  const call = vendor ? null : opts.call !== undefined ? opts.call : await aiCall(actor, "concierge", apiCall, now);
+  let heldWhy: string | null = vendor ? wc.vendorWhy : null;
   if (call) {
     try {
       const voice = redactChatInput((await conciergeStore().settings(owner.id).catch(() => null))?.voice ?? "").text;
