@@ -10773,3 +10773,14 @@ Decisions the owner can change
 
 Next up
 - D113.
+
+
+## Promote — D106.1, D109 and D110 to production (2026-12-03)
+
+- **Owner's word:** "go build Agent Finder and the Agent M8 portal", under the standing "yes promote each one when it passes".
+- **Red team:** the remote runner passed 43/43 against the preview of commit 3226472 (`ratem-8-9c91dp27g`). It also passed 43/43 on the D109–D110 preview (`ratem-8-58y5pa3vg`).
+- **Deployed:** commit 3226472 as dpl_7fdau9fnWXAcZh9saowmhvFPeLZD, on loanm8.com.
+- **Site check:** `/`, `/sign-in`, `/api/health` and `/agents/remove` return 200. `/partner/send` and `/partner/letter` send a signed-out agent to the portal sign-in, and `/mlo/finder/data` sends a signed-out visitor to sign-in.
+- **Switches:** every state file is off (`FINDER_<ST>_<RE|NEW|MLO>`) until the owner turns them on one at a time.
+- **Not verified:** live state file downloads (including whether Florida's ~115 MB and Texas's ~330,000 rows fit the morning run's time), Neon storage of the new tables, real email to buyers and agents, and how the letter PDF looks in a viewer.
+- **D111 and D112** are merged after this commit (cfc0089). They go live with D113 and D114.
