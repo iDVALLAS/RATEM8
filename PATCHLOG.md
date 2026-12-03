@@ -10477,3 +10477,80 @@ Decisions the owner can change
 
 Next up
 - D111: co-marketing, done fairly.
+## D106.1 — Agent Finder: the states' own license files (2026-12-03)
+
+Leads in any state from public records only: agents whose loan partner left or changed company, agents who moved
+brokerage, moved states or are newly licensed. Every file is off until the owner turns it on.
+
+Files
+- New: `lib/finder/adapters/{shared,tx-trec,ca-dre,open-data,fl-dbpr,lo-files}.ts` (parsers), `lib/finder/table.ts`
+  (CSV rows one at a time, columns by name, dates, names), `lib/finder/fetch-files.ts` (size-capped downloads, Socrata
+  pages of 50,000 with only the kept columns, unzip), `lib/finder/cross.ts` (new to this state),
+  `lib/finder/public-leads.ts`, `fixtures/finder/files.mjs` (invented .xls/.zip/.xlsx writers),
+  `lib/finder/state-files.test.ts` (28 tests).
+- Changed: `lib/finder/{sources,coverage,engine,state-run,store,service,signals,rank,types,keys-pure,vendor-guard}.ts`,
+  `lib/finder/adapters/ca-dre-mlo.ts`, `lib/contacts/xlsx.ts` (`maxRows` option), `lib/content/agent-finder.ts`,
+  `app/mlo/finder/data/page.tsx` (`#files`), `app/mlo/finder/[id]/page.tsx`, `fixtures/finder/make-ca-dre-mlo.mjs`.
+
+What it does
+- Real estate rosters (`re_roster`): TX TREC license holders (sponsoring broker and the date it started), CA DRE
+  CurrList.zip, NY DOS, CO DRE, CT DCP (supervising broker, date of the latest change), DE DPR, FL DBPR (positional,
+  no header). Feeds (`re_feed`): TX initial-license applications ("applied", not yet licensed), CA new_licensees.xls.
+- Loan officer files: CA mlo_list (D106), CT Department of Banking .xlsx (sponsoring company), FL OFR three zipped
+  CSVs (status and status date only), NY DFS weekly bulletin (applications received and withdrawn; a withdrawal ranks
+  at `RANK.weak` 0.5). DE OSBC and HI DFI are PDFs: reserved (the DE PDF is ~150 pages without a simple text layout).
+- Switches `FINDER_<ST>_<RE|NEW|MLO>="true"`, each default off. The morning run fetches a file at most every
+  `file.everyDays` (its stated refresh), oldest first, inside 150 s; a file that doesn't fit waits for tomorrow.
+  A missing column, a non-DBPR row shape or a list that lost half its people changes nothing.
+- Diff to events: firm change (dated by the sponsorship/change date within 60 days), new licensee (first licensed in
+  90 days), license inactive, gone from the list; LO company change and LO inactive. Feeds: a 14-day baseline, rows
+  remembered 120 days. Platform events are kept 400 days; snapshots are stored in parts of 20,000 (Neon).
+- New to this state: a new license here, the name unique on this list, exactly one other state's list with the same
+  name and an older (90+ days) or lapsed license → `new_in_state` ("Matched by name across the two states' lists").
+- Your book: licensed-state public leads (moves, new to state, new licensees, 60 days, 60 per kind) with no phone or
+  email; joins by license core ("654321" = "0654321-SA"), else same name + state + brokerage (kept as `nameKeys`,
+  never a license number, "Matched by name, state and brokerage"); partner LOs without an NMLS ID by name + company
+  (`loStates` query of the LO files' states). Added contacts carry `finder:state:<id>` and never reach a model.
+- Coverage: "good" only with a real estate roster on; a feed or LO list alone is partial; WA always partial.
+- Where the data comes from: a card per file (on/off, last read, people, last try, what we keep, refresh, cost, what
+  the state says, publisher link, format, confirmed/documented layout) and the owner's TechSteps to switch it on.
+
+Verified
+- `npm run verify` green: lint, check:copy, check:identity, check:licensing, 1729 tests (84 skipped), build, check:bundle.
+- Tests on invented fixtures only (never a live fetch): every parser; day-to-day diffs; the TX feed baseline and
+  repeats; FL DBPR and FL OFR addresses/phones never in a snapshot or event; layout refusals; cross-state match, an
+  ambiguous name and a just-as-new license; switches off by default; coverage; the run (off/baseline/ran/not_due/
+  failed/no_time, `isDue`); public leads, license-core, name and LO name+company joins; removals by any spelling.
+
+QA
+- Local `next start` on 3218 as the owner: `/mlo/finder/data` and `/mlo/finder` at 390 and 1280 in Night and Paper;
+  no horizontal overflow, no page errors (only the local Vercel Analytics script 404). Screenshots in the session
+  scratchpad (`d106-1/data-*.png`, `finder-*.png`).
+
+Not verified
+- Live downloads from any state (all switches off); the layouts were checked against each state's own file or column
+  list on 2026-12-02, and checked again only when the owner turns one on.
+- Neon storage of snapshot parts and the new event columns/indexes (memory store here).
+- Run time of the biggest files on Vercel (FL DBPR ~115 MB, TX ~330,000 rows) inside the 150 s budget.
+- buttons.mjs, text-fit.mjs, pages.mjs and hydration.mjs were not run.
+
+Decisions the owner can change
+- Every file off until its switch is "true"; only a real estate roster makes a state "good".
+- Public leads: 60 days, 60 per kind; TX applicants shown only when not already licensed under the same name.
+- A DFS withdrawal counts at half weight; cross-state needs a unique name and a 90-day-older or lapsed license.
+- A vendor record's state (without a city) now places the agent, so name + state joins work.
+- FL DBPR's page link is DBPR's public records ReadMe/Disclaimer (the agency pages' own address trips check:copy).
+
+For counsel (each file's terms)
+1. TX TREC (data.texas.gov): no stated limit; TREC withholds phone/email/address (SB 510). Using license facts to
+   choose agents to approach?
+2. CA DRE: the page limits only the examinee list (Civil Code 1798.61); licensee files have no stated limit.
+3. NY DOS (data.ny.gov): no terms; FOIL lets the state withhold home-address lists used for solicitation (we keep
+   business name/city only).
+4. CO DRE and DE DPR: marked Public Domain. CT DCP: no license named.
+5. FL DBPR: read the ReadMe/Disclaimer; FL OFR: no stated terms; addresses are never read (Ch. 119 solicitation use).
+6. CT Department of Banking and NY DFS bulletin: public notices with no use terms.
+7. DE OSBC and HI DFI (reserved): no use terms stated.
+
+Next up
+- Turn on one roster (owner's pick) on a preview and watch a real run; then the reserved PDFs and more states.

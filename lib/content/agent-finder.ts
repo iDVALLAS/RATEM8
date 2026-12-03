@@ -40,7 +40,21 @@ export const SOURCE_NAMES: Record<SourceId, { name: string; badge: string; what:
   vendor_mmi: { name: "Your MMI feed", badge: "MMI", what: "What your own MMI account sends about agents and the loan officers they close with. Your subscription, your book only." },
   vendor_modex: { name: "Your Modex feed", badge: "Modex", what: "What your own Modex account sends. Your subscription, your book only." },
   ca_dre_mlo: { name: "California loan officer list", badge: "CA list", what: "California's Department of Real Estate publishes every licensee with a loan officer endorsement each day: NMLS ID, sponsoring company and status. It's how we see a California loan officer change companies or go inactive. Names, NMLS IDs, companies and status only; addresses and phones in the file aren't kept." },
-  state_re_files: { name: "State real estate license lists", badge: "State list", what: "Free public license files from Texas, California, New York, Colorado, Connecticut, Delaware and Florida: who holds a license, their brokerage and status. Next: new licensees, brokerage moves and agents new to your state." },
+  tx_trec: { name: "Texas real estate license list", badge: "TX list", what: "TREC's list (Texas's real estate licensing agency) of sales agents and brokers: license, status, first license date, sponsoring broker and when that sponsorship started. It's how we see a Texas agent change brokerage or get licensed. No phone, email or address is in it or kept." },
+  tx_trec_apps: { name: "Texas license applications", badge: "TX applications", what: "TREC's list (Texas's real estate licensing agency) of people who applied for a first sales agent or broker license, with the date. Name and date only." },
+  ca_dre: { name: "California real estate license list", badge: "CA list", what: "California's Department of Real Estate list of salespersons and brokers: license, status, first license date and responsible broker. Mailing addresses in the file aren't kept." },
+  ca_dre_new: { name: "California new licensees", badge: "CA new", what: "California's weekly list of newly licensed salespersons and brokers, with their responsible broker. Mailing addresses aren't kept." },
+  ny_dos: { name: "New York real estate license list", badge: "NY list", what: "New York's Department of State list of active salespersons and brokers: license, type, business name and business city." },
+  co_dre: { name: "Colorado real estate license list", badge: "CO list", what: "Colorado's Division of Real Estate list of brokers: license, status and first issue date. The file names no brokerage." },
+  ct_dcp: { name: "Connecticut real estate license list", badge: "CT list", what: "Connecticut's Department of Consumer Protection list of salespersons: license, status, supervising broker and the date of the latest change. Street addresses aren't kept." },
+  de_dpr: { name: "Delaware real estate license list", badge: "DE list", what: "Delaware's Division of Professional Regulation list of salespersons and brokers: license, type, status and issue date. The file names no brokerage." },
+  fl_dbpr: { name: "Florida real estate license list", badge: "FL list", what: "Florida DBPR's weekly list of sales associates and brokers: license, rank, status and its date, first license date and employing broker. Mailing addresses aren't kept." },
+  ct_dob_mlo: { name: "Connecticut loan officer list", badge: "CT loan officers", what: "Connecticut's Department of Banking list of licensed loan officers: NMLS ID, sponsoring company and status. It's how we see a Connecticut loan officer change companies or go inactive." },
+  fl_ofr_mlo: { name: "Florida loan officer list", badge: "FL loan officers", what: "Florida's Office of Financial Regulation monthly list of loan officers: NMLS ID, status and its date. The file's addresses and phones are never read or kept. It names no company, so it shows only when one went inactive." },
+  ny_dfs_mlo: { name: "New York DFS weekly bulletin", badge: "NY bulletin", what: "The New York Department of Financial Services' weekly bulletin: loan officer license applications received and withdrawn, by NMLS ID. A withdrawal is a weaker sign than a license ending, so it counts for less." },
+  de_osbc_mlo: { name: "Delaware loan officer list", badge: "DE loan officers", what: "Delaware's approved loan officers, published as a long PDF. Coming once a reliable reading of it is checked." },
+  hi_dfi_mlo: { name: "Hawaii loan officer list", badge: "HI loan officers", what: "Hawaii's licensed loan officers with their sponsoring company, published as a PDF a few times a year. Coming once a reliable reading of it is checked." },
+  state_re_files: { name: "More state license lists", badge: "State list", what: "Virginia, Arizona, Nevada, Michigan, Kansas, West Virginia and Missouri also publish free license files. They're next." },
   nmls_b2b: { name: "NMLS company changes", badge: "NMLS", what: "Loan officer company and status changes in every state, once NMLS approves our use." },
   recorded_loans: { name: "Recorded loans", badge: "Recorded loans", what: "Which agent and which loan officer were on each recorded purchase, through a data company, once a contract allows showing it." },
   apollo: { name: "Your Apollo account", badge: "Apollo", what: "Business emails and phones from your own Apollo account, once Apollo agrees." },
@@ -73,13 +87,14 @@ export function reasonLine(e: FinderEvent, now = new Date()): string {
   const d = e.detail;
   switch (e.kind) {
     case "lo_inactive":
+      if (d.note === "withdrawn") return `Their usual loan officer withdrew a ${stateName(d.state)} license application ${ago(e.at, now)}`;
       return d.to === null && d.from !== "active" ? `Their usual loan officer left the state's list ${ago(e.at, now)}` : `Their usual loan officer's license went inactive ${ago(e.at, now)}`;
     case "lo_company_change":
       return `Their usual loan officer moved to another company ${ago(e.at, now)}`;
     case "loyalty_shift":
       return d.count !== undefined && !Number.isNaN(Number(d.from)) ? `Their loans with their usual loan officer fell from ${d.from} to ${d.to}` : `Their main loan officer changed ${ago(e.at, now)}`;
     case "new_in_state":
-      return `Moved to ${stateName(d.state)} from another state`;
+      return `Moved to ${stateName(d.state)} from ${d.from ? stateName(d.from) : "another state"} ${ago(e.at, now)}`;
     case "firm_change":
       return d.to ? `Moved to ${d.to} ${ago(e.at, now)}` : `Changed brokerage ${ago(e.at, now)}`;
     case "dormant_partner":
@@ -87,7 +102,7 @@ export function reasonLine(e: FinderEvent, now = new Date()): string {
     case "new_partner":
       return (d.count ?? 1) > 1 ? `New partner: ${d.count} closings together since ${monthOf(e.at, e.at.slice(0, 4) !== now.toISOString().slice(0, 4))}` : `Your first closing together was ${ago(e.at, now)}`;
     case "new_licensee":
-      return `Newly licensed ${ago(e.at, now)}`;
+      return d.note === "applied" ? `Applied for a ${stateName(d.state)} license ${ago(e.at, now)}` : `Newly licensed ${ago(e.at, now)}`;
     case "status_change":
       return `Their license went inactive ${ago(e.at, now)}`;
     case "disappeared":
@@ -102,30 +117,42 @@ export function howWeKnow(e: FinderEvent, now = new Date()): string {
   const src = SOURCE_NAMES[e.source].name;
   const vendor = vendorOf(e.source);
   const lo = d.loName ? d.loName : "that loan officer";
+  const byName = d.matched === "name" ? (e.kind.startsWith("lo_") ?" Matched by name and company, not NMLS ID." : " Matched by name, state and brokerage, not license number.") : "";
   switch (e.kind) {
     case "lo_inactive":
-      return `${src} shows ${lo} inactive since ${when}. Their usual loan officer comes from your own feed${d.count ? ` (${d.count} of their loans)` : ""}.`;
+      if (d.note === "withdrawn") return `${src} for ${when} lists ${lo}'s ${stateName(d.state)} license application as withdrawn. Their usual loan officer comes from your own feed${d.count ? ` (${d.count} of their loans)` : ""}.${byName}`;
+      return `${src} shows ${lo} inactive since ${when}. Their usual loan officer comes from your own feed${d.count ? ` (${d.count} of their loans)` : ""}.${byName}`;
     case "lo_company_change":
-      return `${src} shows ${lo} at ${d.to ?? "a new company"} since ${when}${d.from ? `, after ${d.from}` : ""}. Their usual loan officer comes from your own feed${d.count ? ` (${d.count} of their loans)` : ""}.`;
+      return `${src} shows ${lo} at ${d.to ?? "a new company"} since ${when}${d.from ? `, after ${d.from}` : ""}. Their usual loan officer comes from your own feed${d.count ? ` (${d.count} of their loans)` : ""}.${byName}`;
+    case "new_in_state":
+      return `${src} shows a new ${stateName(d.state)} license on ${when}; ${listOf(d.from)} shows an older or lapsed one with the same name. Matched by name across the two states' lists, not license number.`;
+    case "new_licensee":
+      if (d.note === "applied") return `${src}: application received ${when}. Not licensed yet.${byName}`;
+      return `${src}: first licensed ${when}${d.to ? `, with ${d.to}` : ""}.${byName}`;
     case "loyalty_shift":
       return d.count !== undefined && !Number.isNaN(Number(d.from)) ? `Your ${vendor ?? "vendor"} feed on ${when}: loans with their usual loan officer down from ${d.from} to ${d.to}.` : `Your ${vendor ?? "vendor"} feed on ${when}: their main loan officer was ${d.from}; now it's ${d.to}.`;
     case "firm_change":
       if (e.source === "own_loans") return `Your closed loans: ${d.from ?? "another brokerage"} before, ${d.to ?? "a new one"} on your loan that closed ${when}.`;
-      return `${src} on ${when}: ${d.from ?? "another brokerage"} before, ${d.to ?? "a new one"} now.`;
+      return `${src} on ${when}: ${d.from ?? "another brokerage"} before, ${d.to ?? "a new one"} now.${byName}`;
     case "dormant_partner":
       return `From your closed loans: ${d.count ?? 2} closings together, the last one ${months(d.days ?? 180)} months ago.`;
     case "new_partner":
       return `From your closed loans: your first closing together closed ${when}.`;
     default:
-      return `${src}, ${when}.`;
+      return `${src}, ${when}.${byName}`;
   }
+}
+
+/** "the Texas list" for a two-letter state, for new_in_state's how-we-know line. */
+function listOf(st: string | null | undefined): string {
+  return st ? `the ${stateName(st)} list` : "another state's list";
 }
 
 export const AGENT_FINDER = {
   title: "Who to approach this week",
   sub: "Real estate agents in your states, with the three moments an introduction is most welcome at the top: their loan partner left, they moved, or they're a producer with an opening.",
   how: [
-    "Agent Finder reads the agents on your own closed loans, the agents in your Contacts and, if you connect it, your own RETR, MMI or Modex account. Each card says what changed and how we know, with the source and the date.",
+    "Agent Finder reads the agents on your own closed loans, the agents in your Contacts, your own RETR, MMI or Modex account if you connect it, and the states' public license lists the owner has turned on. Each card says what changed and how we know, with the source and the date.",
     "Ranking adds up what changed (newer counts more), how much the agent produces when your feed says so, and the closings you share. Nothing about who an agent is as a person, or about neighborhoods, is ever used.",
     "Nothing is sent from here. Draft a note opens the agent in Contacts with Write it with M8, and every text or email still goes through your contact rules and the hold to send.",
   ],
@@ -243,6 +270,7 @@ export const AGENT_FINDER = {
     removeBody: "They're taken off your Agent Finder and stay off, even when your files name them again. Your Contacts and your loans aren't changed.",
     removeLabel: (name: string) => `Remove ${name} from Agent Finder: opens a preview`,
     vendorNote: "Facts from your vendor feed never go to AI. A note drafted for this agent uses a plain template.",
+    stateNote: "Found on a state's public license list. Those facts never go to AI, so a note drafted for this agent uses a plain template. The list has no phone or email: add them yourself once you have them.",
   },
   data: {
     title: "Where the data comes from",
@@ -259,15 +287,32 @@ export const AGENT_FINDER = {
     allStates: "Every state and DC",
     cols: { state: "State", list: "Agent license list", lo: "Loan officer list", vendor: "Your vendor feed", own: "Your files", level: "Coverage" },
     level: { good: "Good", partial: "Partial", own: "Own data only" } satisfies Record<Coverage, string>,
+    files: {
+      title: "Public state files",
+      sub: "Each is the state's own free download. Each is off until the owner turns it on, is read no more often than the state updates it, and keeps only facts about the license: never a home address, and no phone or email.",
+      read: (d: string) => `Read ${d}`,
+      notRead: "Not read yet",
+      people: (n: number) => `${n.toLocaleString("en-US")} people on the last read`,
+      stated: "What the state says about using it",
+      publisher: "Published by",
+      format: "File",
+      layout: { confirmed: "Its columns were checked against the state's own file.", documented: "Its columns come from the state's published layout and are checked again before it's turned on." },
+      lastTry: { failed: "The last try didn't download or couldn't be read, so the last good read is kept.", broken: "The last file had far fewer people than the one before, so it was set aside and the last good read is kept." } as Record<string, string>,
+      reserved: "Not read yet: the state publishes it as a PDF, and a reading of it that's right every time comes first.",
+      tech: (sw: string, days: number) =>
+        `Turn this file on with the environment setting ${sw}="true" and redeploy. The morning run reads it at most every ${days === 1 ? "day" : `${days} days`}, compares it with the last read and adds the changes. The first read only sets the starting point (no changes shown). A file whose columns changed, or that has far fewer people than before, is set aside. Ask counsel about the terms line first.`,
+      techTitle: "How to turn it on",
+    },
     roster: {
-      free: "Free from the state · next update",
+      free: "Free from the state · later",
       purchase: "Sold by the state · later",
       request: "By request · later",
       barred: "Not available in bulk (state law)",
       none: "No list published",
       unknown: "Being checked",
     } satisfies Record<RosterAccess, string>,
-    loList: { on: "On", later: "Next update", none: "—" },
+    loList: { on: "On", ready: "Ready · off", later: "Later", none: "—" },
+    rosterReady: "Ready · off",
     vendor: { on: "Connected", off: "Connect" },
     ownOn: "On",
     waNote: "Washington doesn't allow lists of licensees to be used commercially (RCW 42.56.070(8)), so there it's your own files, your vendor feed and agents who sign up: partial coverage.",

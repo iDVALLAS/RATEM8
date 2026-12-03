@@ -580,6 +580,13 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     until a real fact (`FinderSections.tsx` only imports `examples.ts`), never mixed. Not a fit / Show again, Wrong? Remove per detail, Remove this agent
     (hold). Invite to Agent M8 waits for a `/mlo/partners` nav entry (`partnerPortalReady`); `finderAgentFromPartner` for D107. Tables `cc_finder_*`;
     `CC_FINDER="false"` turns it off. QA scripts take `QA_BASE`.
+    D106.1 state files (`lib/finder/adapters/*`, `table.ts`, `cross.ts`, `public-leads.ts`, `fetch-files.ts`; `/mlo/finder/data#files`): real estate rosters TX
+    (TREC + applications feed), CA (CurrList + new_licensees), NY, CO, CT, DE, FL (DBPR, no header); LO files CA, CT (.xlsx), FL (zipped CSVs; addresses
+    and phones never read), NY DFS bulletin (withdrawal = half weight); DE/HI LO PDFs reserved. Each `FINDER_<ST>_<RE|NEW|MLO>="true"`, off by default; the
+    morning run fetches each at most every `file.everyDays`, oldest first, 150 s budget; layout changes refused. "good" coverage only with a roster on (WA
+    partial). Joins: license core (`licenseCoreKey`), else name + state + brokerage (`nameKeys`, "Matched by name"); partner LOs without NMLS by name +
+    company; `new_in_state` = unique name, new here, older/lapsed elsewhere. Public leads (moves, new to state, new licensees in your licensed states, 60
+    days) carry no phone/email; added contacts get `finder:state:<id>` and never reach a model. Snapshots in parts; platform events kept 400 days.
     D66 LOA forms (`lib/forms/*`, `/mlo/pipeline/<id>/forms`, library on `/mlo/loa#forms`, `/api/cc/forms/<id>`):
     letters from the file as PDFs on letterhead, fillable PDFs filled from the file (pdf-lib), forms
     sent as email attachments; never SSN/DOB/account numbers/signatures; disclosures stay in the LOS.

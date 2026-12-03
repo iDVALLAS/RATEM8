@@ -6,6 +6,10 @@
  * book. Public-file events are kept once, as "platform" rows, with no book's data in them. The
  * removal list is the only data that reaches across books, and it holds a license key and a
  * hash of the email, never the address.
+ *
+ * D106.1: a state's list can hold 400,000 people, so its snapshot is kept in parts
+ * (`cc_finder_snapshot_parts`), and platform events carry their license and state as columns, so a
+ * book reads only the ones about its own agents, its partner loan officers or its states.
  */
 import { neon } from "@neondatabase/serverless";
 import { databaseUrl } from "@/lib/m8/server";
@@ -41,6 +45,10 @@ export interface FinderStore {
   replaceDerived(owner: string, events: FinderEvent[]): Promise<void>;
   addEvents(events: FinderEvent[]): Promise<void>;
   platformEvents(since: string): Promise<FinderEvent[]>;
+  /** D106.1: platform events since a date about these licenses (core keys, NMLS IDs), or in these states. */
+  platformEventsFor(q: PlatformQuery): Promise<FinderEvent[]>;
+  /** D106.1: drops platform events older than this date; returns how many. */
+  prunePlatform(before: string): Promise<number>;
   snapshot(source: string): Promise<Snapshot | null>;
   putSnapshot(s: Snapshot): Promise<void>;
   putKey(k: FinderKey): Promise<void>;
@@ -56,6 +64,18 @@ export interface FinderStore {
 }
 
 const clone = <T>(x: T): T => structuredClone(x);
+
+/** Keys or states (one query each, joined); at most PLATFORM_CAP rows, newest first. */
+export type PlatformQuery = { since: string; keys?: string[]; states?: string[]; /** Loan officer events only, from these states' files. */ loStates?: string[] };
+export const PLATFORM_CAP = 50000;
+/** A snapshot is kept in parts of this many people (a state's list can hold 400,000). */
+export const SNAPSHOT_PART = 20000;
+const platformMatch = (e: FinderEvent, q: PlatformQuery, keys: Set<string> | null, states: Set<string> | null, loStates: Set<string> | null) =>
+  e.ownerUserId === "platform" &&
+  e.at >= q.since &&
+  ((keys !== null && ((!!e.subject && keys.has(e.subject.key)) || (!!e.detail.fromKey && keys.has(e.detail.fromKey)))) ||
+    (states !== null && states.has(e.detail.state ?? "")) ||
+    (loStates !== null && e.subject?.kind === "lo" && loStates.has(e.detail.state ?? "")));
 
 export class MemoryFinderStore implements FinderStore {
   private a = new Map<string, FinderAgent>();
@@ -102,6 +122,21 @@ export class MemoryFinderStore implements FinderStore {
   }
   async platformEvents(since: string) {
     return [...this.e.values()].filter((x) => x.ownerUserId === "platform" && x.at >= since).map(clone);
+  }
+  async platformEventsFor(q: PlatformQuery) {
+    const keys = q.keys ? new Set(q.keys) : null;
+    const states = q.states ? new Set(q.states) : null;
+    const loStates = q.loStates ? new Set(q.loStates) : null;
+    return [...this.e.values()]
+      .filter((x) => platformMatch(x, q, keys, states, loStates))
+      .sort((x, y) => y.at.localeCompare(x.at))
+      .slice(0, PLATFORM_CAP)
+      .map(clone);
+  }
+  async prunePlatform(before: string) {
+    let n = 0;
+    for (const [k, ev] of this.e) if (ev.ownerUserId === "platform" && ev.at < before && this.e.delete(k)) n++;
+    return n;
   }
   async snapshot(source: string) {
     const s = this.snaps.get(source);
@@ -164,6 +199,17 @@ export class NeonFinderStore implements FinderStore {
         await this.q(`CREATE TABLE IF NOT EXISTS cc_finder_events (id text PRIMARY KEY, owner_user_id text NOT NULL, agent_id text, origin text NOT NULL, at text NOT NULL, body jsonb NOT NULL)`);
         await this.q(`CREATE INDEX IF NOT EXISTS cc_finder_events_owner ON cc_finder_events (owner_user_id, at)`);
         await this.q(`CREATE TABLE IF NOT EXISTS cc_finder_snapshots (source text PRIMARY KEY, taken_at timestamptz NOT NULL, body jsonb NOT NULL)`);
+        // D106.1: a big list is kept in parts; the header row (no entries) names how many and which taken_at.
+        await this.q(`CREATE TABLE IF NOT EXISTS cc_finder_snapshot_parts (source text NOT NULL, taken_at text NOT NULL, part integer NOT NULL, body jsonb NOT NULL, PRIMARY KEY (source, taken_at, part))`);
+        // D106.1: platform events are read by license or by state, so those are columns.
+        await this.q(`ALTER TABLE cc_finder_events ADD COLUMN IF NOT EXISTS subject_key text`);
+        await this.q(`ALTER TABLE cc_finder_events ADD COLUMN IF NOT EXISTS state text`);
+        await this.q(`ALTER TABLE cc_finder_events ADD COLUMN IF NOT EXISTS from_key text`);
+        await this.q(`UPDATE cc_finder_events SET subject_key = body->'subject'->>'key', state = body->'detail'->>'state' WHERE owner_user_id = 'platform' AND subject_key IS NULL AND body->'subject'->>'key' IS NOT NULL`);
+        await this.q(`CREATE INDEX IF NOT EXISTS cc_finder_events_subject ON cc_finder_events (subject_key) WHERE owner_user_id = 'platform'`);
+        await this.q(`CREATE INDEX IF NOT EXISTS cc_finder_events_from ON cc_finder_events (from_key) WHERE owner_user_id = 'platform' AND from_key IS NOT NULL`);
+        await this.q(`CREATE INDEX IF NOT EXISTS cc_finder_events_state ON cc_finder_events (state, at) WHERE owner_user_id = 'platform'`);
+        await this.q(`CREATE INDEX IF NOT EXISTS cc_finder_events_lo ON cc_finder_events (state, at) WHERE owner_user_id = 'platform' AND body->'subject'->>'kind' = 'lo'`);
         await this.q(`CREATE TABLE IF NOT EXISTS cc_finder_keys (hash text PRIMARY KEY, owner_user_id text NOT NULL, body jsonb NOT NULL)`);
         await this.q(`CREATE TABLE IF NOT EXISTS cc_finder_removals (id text PRIMARY KEY, license_key text, email_hash text NOT NULL, status text NOT NULL, body jsonb NOT NULL, created_at timestamptz NOT NULL)`);
         await this.q(`CREATE TABLE IF NOT EXISTS cc_finder_meta (key text PRIMARY KEY, value text NOT NULL)`);
@@ -223,25 +269,63 @@ export class NeonFinderStore implements FinderStore {
       const part = events.slice(i, i + 200);
       const vals: unknown[] = [];
       const rows = part.map((x, j) => {
-        vals.push(x.id, x.ownerUserId, x.agentId, x.origin, x.at, JSON.stringify(x));
-        const b = j * 6;
-        return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6})`;
+        const platform = x.ownerUserId === "platform";
+        vals.push(x.id, x.ownerUserId, x.agentId, x.origin, x.at, JSON.stringify(x), platform ? (x.subject?.key ?? null) : null, platform ? (x.detail.state ?? null) : null, platform ? (x.detail.fromKey ?? null) : null);
+        const b = j * 9;
+        return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},$${b + 9})`;
       });
-      await this.q(`INSERT INTO cc_finder_events (id, owner_user_id, agent_id, origin, at, body) VALUES ${rows.join(",")} ON CONFLICT (id) DO NOTHING`, vals);
+      await this.q(`INSERT INTO cc_finder_events (id, owner_user_id, agent_id, origin, at, body, subject_key, state, from_key) VALUES ${rows.join(",")} ON CONFLICT (id) DO NOTHING`, vals);
     }
   }
   async platformEvents(since: string) {
     await this.init();
     return (await this.q(`SELECT body FROM cc_finder_events WHERE owner_user_id = 'platform' AND at >= $1 ORDER BY at DESC LIMIT 50000`, [since])).map((r) => json<FinderEvent>(r.body));
   }
+  async platformEventsFor(q: PlatformQuery) {
+    await this.init();
+    const out: FinderEvent[] = [];
+    const read = async (col: "subject_key" | "from_key" | "state", list: string[], loOnly = false) =>
+      (await this.q(`SELECT body FROM cc_finder_events WHERE owner_user_id = 'platform' AND ${col} = ANY($1::text[]) AND at >= $2${loOnly ? ` AND body->'subject'->>'kind' = 'lo'` : ""} ORDER BY at DESC LIMIT ${PLATFORM_CAP}`, [list, q.since])).map((r) => json<FinderEvent>(r.body));
+    if (q.keys?.length) out.push(...(await read("subject_key", q.keys)), ...(await read("from_key", q.keys)));
+    if (q.states?.length) out.push(...(await read("state", q.states)));
+    if (q.loStates?.length) out.push(...(await read("state", q.loStates, true)));
+    const seen = new Set<string>();
+    return out
+      .filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)))
+      .sort((x, y) => y.at.localeCompare(x.at))
+      .slice(0, PLATFORM_CAP);
+  }
+  async prunePlatform(before: string) {
+    await this.init();
+    return (await this.q(`DELETE FROM cc_finder_events WHERE owner_user_id = 'platform' AND at < $1 RETURNING id`, [before])).length;
+  }
   async snapshot(source: string) {
     await this.init();
     const r = await this.q(`SELECT body FROM cc_finder_snapshots WHERE source = $1`, [source]);
-    return r[0] ? json<Snapshot>(r[0].body) : null;
+    if (!r[0]) return null;
+    const { parts, ...head } = json<Snapshot & { parts?: number }>(r[0].body);
+    if (!parts) return head;
+    const entries: Snapshot["entries"] = {};
+    for (let i = 0; i < parts; i++) {
+      const p = await this.q(`SELECT body FROM cc_finder_snapshot_parts WHERE source = $1 AND taken_at = $2 AND part = $3`, [source, head.takenAt, i]);
+      // A missing part means a write was cut short: no snapshot, so the next run is a baseline (never false events).
+      if (!p[0]) return null;
+      Object.assign(entries, json<Snapshot["entries"]>(p[0].body));
+    }
+    return { ...head, entries };
   }
   async putSnapshot(s: Snapshot) {
     await this.init();
-    await this.q(`INSERT INTO cc_finder_snapshots (source, taken_at, body) VALUES ($1,$2,$3) ON CONFLICT (source) DO UPDATE SET taken_at = EXCLUDED.taken_at, body = EXCLUDED.body`, [s.source, s.takenAt, JSON.stringify(s)]);
+    const all = Object.entries(s.entries);
+    const parts = Math.max(1, Math.ceil(all.length / SNAPSHOT_PART));
+    for (let i = 0; i < parts; i++) {
+      const body = Object.fromEntries(all.slice(i * SNAPSHOT_PART, (i + 1) * SNAPSHOT_PART));
+      await this.q(`INSERT INTO cc_finder_snapshot_parts (source, taken_at, part, body) VALUES ($1,$2,$3,$4) ON CONFLICT (source, taken_at, part) DO UPDATE SET body = EXCLUDED.body`, [s.source, s.takenAt, i, JSON.stringify(body)]);
+    }
+    // The header goes last, so a reader never sees a part list that isn't all there; then the older parts go.
+    const head = { source: s.source, takenAt: s.takenAt, ...(s.feed ? { feed: true } : {}), entries: {}, parts };
+    await this.q(`INSERT INTO cc_finder_snapshots (source, taken_at, body) VALUES ($1,$2,$3) ON CONFLICT (source) DO UPDATE SET taken_at = EXCLUDED.taken_at, body = EXCLUDED.body`, [s.source, s.takenAt, JSON.stringify(head)]);
+    await this.q(`DELETE FROM cc_finder_snapshot_parts WHERE source = $1 AND taken_at <> $2`, [s.source, s.takenAt]);
   }
   async putKey(k: FinderKey) {
     await this.init();

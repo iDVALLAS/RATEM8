@@ -27,6 +27,8 @@ export const RANK = {
     status_change: 0,
     disappeared: 0,
   } satisfies Record<FinderEventKind, number>,
+  /** D106.1: a weak sign (a loan officer's New York application withdrawn, not a license ended) counts this much of its kind. */
+  weak: 0.5,
   producer: { top: 30, strong: 20, rising: 16 } satisfies Record<Tier, number>,
   /** A producer who also has an opening (a partner left, they moved, or a loyalty shift). */
   opening: 12,
@@ -69,14 +71,15 @@ export type Ranked = {
 
 /** False when the agent's own license went inactive or left the list (they're not shown). */
 export function stillLicensed(events: FinderEvent[]): boolean {
-  const own = events.filter((e) => e.kind === "status_change" || e.kind === "disappeared" || e.kind === "new_licensee" || e.kind === "firm_change").sort((a, b) => b.at.localeCompare(a.at));
+  // D106.1: a license in a new state (new_in_state) counts as licensed, even after the old state's list dropped them.
+  const own = events.filter((e) => e.kind === "status_change" || e.kind === "disappeared" || e.kind === "new_licensee" || e.kind === "firm_change" || e.kind === "new_in_state").sort((a, b) => b.at.localeCompare(a.at));
   return !own.length || (own[0].kind !== "status_change" && own[0].kind !== "disappeared");
 }
 
 export function scoreAgent(agent: FinderAgent, events: FinderEvent[], now: Date): Ranked {
   const best = new Map<FinderEventKind, { e: FinderEvent; v: number }>();
   for (const e of events) {
-    const v = RANK.weights[e.kind] * decay(ageOf(e.at, now));
+    const v = RANK.weights[e.kind] * decay(ageOf(e.at, now)) * (e.detail.note === "withdrawn" ? RANK.weak : 1);
     const cur = best.get(e.kind);
     if (v > 0 && (!cur || v > cur.v || (v === cur.v && e.at > cur.e.at))) best.set(e.kind, { e, v });
   }

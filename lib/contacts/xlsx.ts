@@ -102,7 +102,8 @@ function dateStyles(stylesXml: string): Set<number> {
 }
 
 /** Every sheet of a workbook, as rows of text. */
-export async function readXlsx(bytes: Uint8Array, inflate: Inflate): Promise<Sheet[]> {
+export async function readXlsx(bytes: Uint8Array, inflate: Inflate, opts: { maxRows?: number } = {}): Promise<Sheet[]> {
+  const maxRows = opts.maxRows ?? MAX_SHEET_ROWS;
   const files = await unzip(bytes, inflate, (n) => n === "xl/workbook.xml" || n === "xl/_rels/workbook.xml.rels" || n === "xl/sharedStrings.xml" || n === "xl/styles.xml" || /^xl\/worksheets\/[^/]+\.xml$/.test(n));
   const dec = new TextDecoder();
   const text = (n: string) => (files.has(n) ? dec.decode(files.get(n)!) : "");
@@ -125,7 +126,7 @@ export async function readXlsx(bytes: Uint8Array, inflate: Inflate): Promise<She
     if (!xml) continue;
     const rows: string[][] = [];
     for (const r of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g)) {
-      if (rows.length >= MAX_SHEET_ROWS) break;
+      if (rows.length >= maxRows) break;
       const body = r[1] ?? "";
       const row: string[] = [];
       let next = 0;
