@@ -13,6 +13,7 @@ import { closingCount } from "@/lib/finder/service";
 import type { FinderEvent } from "@/lib/finder/types";
 import { AGENT_FINDER as F, KIND_CHIP, SOURCE_NAMES, TIER, howWeKnow, reasonLine, shortDate } from "@/lib/content/agent-finder";
 import { usStateName } from "@/lib/us-states";
+import { PP_HEALTH } from "@/lib/content/partner-portal";
 import { addToContactsAction, draftNoteAction, hideAction, inviteToPortalAction, showAction } from "./actions";
 
 export type CardCtx = {
@@ -22,6 +23,8 @@ export type CardCtx = {
   portalReady: boolean;
   /** Where a button sends you back to (the list with its filters). */
   from: string;
+  /** D113: agents already in your Agent M8 portal, by their contact (your book only). */
+  portal?: ReadonlyMap<string, { id: string; status: string }>;
 };
 
 export type FinderView = { list: Ranked[]; rest: Ranked[]; now: Date };
@@ -129,6 +132,7 @@ export function AgentCard({ r, rank, ctx }: { r: Ranked; rank: number; ctx: Card
   const id = r.agent.id;
   const others = r.events.filter((e) => e !== r.top && e.kind !== "status_change" && e.kind !== "disappeared").slice(0, 2);
   const off = ctx.example;
+  const pp = !off && r.agent.contactId ? ctx.portal?.get(r.agent.contactId) : undefined;
   return (
     <li className="fd-card" data-agent={off ? undefined : id}>
       <div className="fd-card__top">
@@ -168,7 +172,9 @@ export function AgentCard({ r, rank, ctx }: { r: Ranked; rank: number; ctx: Card
               <form action={addToContactsAction.bind(null, id, ctx.from)}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.add}</button></form>
             )}
             <form action={hideAction.bind(null, id, ctx.from)}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.notFit}</button></form>
-            {ctx.portalReady ? <form action={inviteToPortalAction.bind(null, id)}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.invite}</button></form> : <span className="fd-soon">{F.card.inviteSoon}</span>}
+            {pp && pp.status !== "removed" ? (
+              <Link className="mlo-btn mlo-btn--ghost" href={`/mlo/partners/${encodeURIComponent(pp.id)}`} aria-label={`${PP_HEALTH.portal.open}: ${n}`}>{PP_HEALTH.portal[pp.status] ?? PP_HEALTH.portal.active}</Link>
+            ) : ctx.portalReady ? <form action={inviteToPortalAction.bind(null, id)}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.invite}</button></form> : <span className="fd-soon">{F.card.inviteSoon}</span>}
           </>
         )}
       </div>

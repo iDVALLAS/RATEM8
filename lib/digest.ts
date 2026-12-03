@@ -28,6 +28,7 @@ export async function digestFor(user: User, now = new Date()): Promise<Digest> {
   const base = CONFIG.siteUrl.replace(/\/$/, "");
   const [today, drafts, tasks, notes, team, loa, clean] = await Promise.all([todayFor(user, now, { ownOnly: true }), conciergeStore().proposals(user.id, "pending"), conciergeStore().tasks(user.id), conciergeStore().pendingMemory(user.id, nowIso), teamLine(user, now), loaLine(user, now), cleanLine(user, `${base}/mlo/contacts/cleanup`, now)]);
   const pilots = await pilotLine(user, `${base}/mlo/pilot#pilot-paid`, now);
+  const partners = await partnerLine(user, `${base}/mlo/partners#health`, now);
   const personal = tasks.filter((t) => t.lane === "personal");
   const firstOf = async (id: string) => (await contactStore().get(id))?.firstName || "someone";
   const loanCards = today.cards.filter((c) => LOAN_KINDS.has(c.kind));
@@ -45,6 +46,7 @@ export async function digestFor(user: User, now = new Date()): Promise<Digest> {
     team ? `${team} ${base}/mlo/agents` : "",
     loa ? `${loa} ${base}/mlo/loa#needs` : "",
     clean,
+    partners,
     pilots,
     "",
     `Open Command Center: ${base}/mlo`,
@@ -98,6 +100,12 @@ async function loaLine(user: User, now: Date): Promise<string> {
 async function cleanLine(user: User, url: string, now: Date): Promise<string> {
   const { cleanupDigestLine } = await import("@/lib/contacts/cleanup-service");
   return cleanupDigestLine(user, url, now).catch(() => "");
+}
+
+/** D113: Agent M8 partners who need you (not signed in for 30 days, unread over a day, waiting, shares to settle): counts and first names. */
+async function partnerLine(user: User, url: string, now: Date): Promise<string> {
+  const { partnerDigestLine } = await import("@/lib/partners/health-service");
+  return partnerDigestLine(user, url, now).catch(() => "");
 }
 
 /** D105: the owner only: "N pilots ended — move them to paid:" with the link, when N > 0 (counts only). */

@@ -279,6 +279,8 @@ export const INTENT_COPY: Record<string, { label: string; place?: string; how: s
   pbwrite: { label: "Write a new version with M8", place: "Playbooks", how: "On the playbook's card, press Write a new version with M8. Pick one of the three versions in your voice, change anything, Save, then approve it." },
   pbbrainstorm: { label: "Brainstorm with M8", place: "Brainstorm with M8", how: "Type a theme or tap one (tax season, the holidays, an agent thank-you). Add the ideas you like; each starts unapproved, so edit it, give it a list if it needs one, then approve it." },
   pbpreview: { label: "Preview with a real name", place: "Playbooks", how: "On the playbook's card, press Preview with a real name and pick someone from your book: you see exactly what they'd get and whether their contact rules allow it now. Nothing is sent." },
+  // D114: Agent Finder and Agent M8 for loan officers, in plain words.
+  agentshowto: { label: "Agent Finder and Agent M8", place: "Partnership health", how: "Agent Finder shows real estate agents worth meeting and how we know (your own closed loans, your own agent data, public state files). Invite to Agent M8 sends your invite. Once an agent joins, they see only the deals a buyer said yes to: milestones, messages with you, letters you approve and marketing you share at a fair split. Partnership health on Agent M8 is yours alone: deals shared, buyers sent with their yes, loans closed together, last contact and portal visits, in name order, never a ranking. Agents never see it, and nothing of value is ever tied to the buyers they send." },
   teamlist: { label: "Lists for your team", place: "Lists for your team", how: "Open it and your words are waiting in the box. Press Ask M8, check the rules, save the list, then give it to a team member to work each morning: drafts for you, or approved playbooks through your contact rules." },
 };
 
@@ -335,6 +337,8 @@ export const HOWTO: Record<string, string> = {
   setuphelp: "Open Setup assistant. It walks you through texting, email and your loan system one step at a time.",
   refi: "Open Refi watch to see past clients whose loans may be worth a review. Estimates for your eyes only; price their real scenario first.",
   contacts: "Open Contacts. Pick a list or filter, or ask M8 for a list in plain words, then tick people to act on them.",
+  agentfinder: "Open Agent Finder to see real estate agents worth meeting and why: their loan partner left, they moved firms, or they're new. Each one says how we know. Not a fit hides one; Invite to Agent M8 sends your invite.",
+  partners: "Open Agent M8 to invite an agent, see who joined, and share a deal's updates once the buyer says yes. Partnership health shows you, and only you, what you've done together and who could use a hello.",
   concierge: "Open the Concierge desk to approve or skip drafts, close reminders and change what the Concierge may do.",
 };
 

@@ -2,7 +2,8 @@
 // Node and a local server on http://localhost:3100 started with:
 //   CC_DEV_LOGIN=1 CC_LINK_SECRET=qa-secret MLO_OWNER_EMAIL=owner@example.com NEXT_PUBLIC_STEALTH_MODE=false PORT=3100 npm start
 // It signs in, builds a small book if there is none (an import, a loan), then opens every Command
-// Center page (plus the sign-in and sign-up pages) at 390px and 1280px in Night and Paper and checks:
+// Center page (plus the sign-in and sign-up pages, and D114: with PP_DEV_LOGIN=1 too, every Agent M8 page as a seeded
+// agent and the loan officer's partner, letter, plan, buyer and Agent Finder pages) at 390px and 1280px in Night and Paper and checks:
 //   - nothing wider than the screen (any visible element past the right edge that no scroll box holds;
 //     html{overflow-x:clip} hides this from documentElement.scrollWidth, so body.scrollWidth is read too);
 //   - nothing cut off by a box that clips it (a button, field or file picker past its card's edge);
@@ -175,18 +176,49 @@ function audit() {
   // D79: a reply waiting in the Inbox (a pretend text, the same path a real one takes after the signature check).
   const annId = contact.split('/').pop();
   if (!(await sp.goto(B + '/mlo/inbox?tab=all').then(() => sp.locator('.cc-thread', { hasText: 'Ann Lee' }).count()))) await sp.request.post(B + '/api/cc/dev-inbound', { data: { contactId: annId, body: 'Is the appraisal back yet?' } });
+  // D114: Agent M8. An agent seeded through the real paths (shared deals, a letter request, an open house plan, a market
+  // note, a buyer sent, health facts) when the server has PP_DEV_LOGIN=1; their pages open in the agent's own context
+  // (the portal cookie only), and the loan officer's partner, letter, plan, buyer and Agent Finder pages in the owner's.
+  const agentCtx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const ap = await agentCtx.newPage();
+  const ppSeed = await ap.goto(B + '/api/partner/dev-login?email=qa-agent@example.com&lo=owner@example.com&deal=1&letter=1&marketing=1&note=1&health=1&buyer=1');
+  const portal = !!ppSeed && ppSeed.status() < 400 && new URL(ap.url()).pathname.startsWith('/partner');
+  const partnerRoutes = [];
+  if (portal) {
+    const hrefs = async (pg, url, re) => { await pg.goto(B + url); return [...new Set((await pg.locator('a[href]').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).filter((h) => re.test(h ?? '')).map((h) => h.replace(/#.*$/, '')))]; };
+    const plan = (await hrefs(ap, '/partner/marketing', /^\/partner\/marketing\/[^/?#]+/))[0];
+    const deal = (await hrefs(ap, '/partner/deals', /^\/partner\/messages\?d=/))[0];
+    const named = [['/partner', '/partner'], ['/partner/deals', '/partner/deals'], ['/partner/messages', '/partner/messages'], ['/partner/closings', '/partner/closings'], ['/partner/m8', '/partner/m8'], ['/partner/send', '/partner/send'], ['/partner/letter', '/partner/letter'], ['/partner/marketing', '/partner/marketing'], ['/partner/learn', '/partner/learn'], ['/partner/learn/pre-approval', '/partner/learn/pre-approval'], ['/partner/more', '/partner/more'], ['/partner/terms', '/partner/terms'], ['/partner/invite', '/partner/invite']];
+    if (plan) named.push(['/partner/marketing/:id', plan]);
+    if (deal) named.push(['/partner/messages (deal)', deal], ['/partner/letter (deal)', deal.replace('/partner/messages', '/partner/letter')]);
+    for (const [k, r] of named) partnerRoutes.push([`agent ${k}`, r]);
+    const p0 = (await hrefs(sp, '/mlo/partners', /^\/mlo\/partners\/pp_[^/?#]+$/))[0];
+    const lo = [['/mlo/partners/notes', '/mlo/partners/notes'], ['/mlo/partners/invite', '/mlo/partners/invite']];
+    if (p0) {
+      lo.push(['partner', p0]);
+      const inner = await hrefs(sp, p0, /^\/mlo\/partners\/(letters|marketing|buyers)\/[^/?#]+$/);
+      for (const kind of ['letters', 'marketing', 'buyers']) { const h = inner.find((x) => x.startsWith(`/mlo/partners/${kind}/`)); if (h) lo.push([`partner ${kind}`, h]); }
+    }
+    const fa = (await hrefs(sp, '/mlo/finder', /^\/mlo\/finder\/fa_[^/?#]+$/))[0];
+    if (fa) lo.push(['finder agent', fa]);
+    partnerRoutes.push(...lo);
+  } else console.log('Agent M8 pages skipped: start the server with PP_DEV_LOGIN=1 too.');
+  const agentCookies = await agentCtx.cookies();
+  await agentCtx.close();
   const cookies = await seed.cookies();
   await seed.close();
-  const routes = [...STATIC.map((r) => [r, r]), ['contact', contact], ['contact details', contact + '?tab=details'], ['contact loan', contact + '?tab=loan'], ['contact permission', contact + '?tab=permission'], ['contact merge', `${contact}?tab=details&merge=${other}`], ['inbox open', `/mlo/inbox?tab=all&c=${annId}`], ['loan', loan], ['loan forms', loan + '/forms'], ...AUTH.map((r) => [r, r]), ...(their ? [['client page', their]] : [])].filter(([k]) => !only.length || only.includes(k));
+  const routes = [...STATIC.map((r) => [r, r]), ['contact', contact], ['contact details', contact + '?tab=details'], ['contact loan', contact + '?tab=loan'], ['contact permission', contact + '?tab=permission'], ['contact merge', `${contact}?tab=details&merge=${other}`], ['inbox open', `/mlo/inbox?tab=all&c=${annId}`], ['loan', loan], ['loan forms', loan + '/forms'], ...AUTH.map((r) => [r, r]), ...(their ? [['client page', their]] : []), ...partnerRoutes].filter(([k]) => !only.length || only.includes(k));
 
   for (const theme of ['night', 'paper']) for (const w of [390, 1280]) {
     const signedIn = await b.newContext({ viewport: { width: w, height: 900 } });
     await signedIn.addCookies(cookies);
     const anon = await b.newContext({ viewport: { width: w, height: 900 } });
-    for (const c of [signedIn, anon]) await c.addInitScript((t) => { try { localStorage.setItem('loanm8.theme', t); } catch {} }, theme);
-    const pages = { in: await signedIn.newPage(), out: await anon.newPage() };
+    const agentIn = await b.newContext({ viewport: { width: w, height: 900 } });
+    await agentIn.addCookies(agentCookies);
+    for (const c of [signedIn, anon, agentIn]) await c.addInitScript((t) => { try { localStorage.setItem('loanm8.theme', t); } catch {} }, theme);
+    const pages = { in: await signedIn.newPage(), out: await anon.newPage(), agent: await agentIn.newPage() };
     for (const [label, url] of routes) {
-      const page = AUTH.includes(label) || label === 'client page' ? pages.out : pages.in;
+      const page = label.startsWith('agent ') ? pages.agent : AUTH.includes(label) || label === 'client page' ? pages.out : pages.in;
       const where = `${label} @${w} ${theme}`;
       try {
         const r = await page.goto(B + url, { waitUntil: 'networkidle' });
@@ -320,7 +352,7 @@ function audit() {
         await page.locator('.im-history__run summary').first().click(); await check('history, undo open');
       } catch (e) { problems.push(`[${where('steps')}] FAILED: ${e.message.split('\n')[0]}`); }
     }
-    await signedIn.close(); await anon.close();
+    await signedIn.close(); await anon.close(); await agentIn.close();
   }
   // D82: Lead sources once a lead has arrived (the routes above saw it in example mode on a fresh book): the scorecard
   // and Recent leads real, the compact add card in section 4.

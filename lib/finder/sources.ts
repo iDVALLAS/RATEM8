@@ -118,7 +118,8 @@ export const SOURCES: readonly Source[] = [
   { id: "google_places", kind: "lookup", states: "all", terms: { ...LATER, contactFields: "Brokerage office phone and website (place ID stored only)", cost: "Per lookup" }, envSwitch: null, reserved: true, events: [] },
   { id: "meta_ads", kind: "lookup", states: "all", terms: LATER, envSwitch: null, reserved: true, events: [] },
   { id: "mail_contacts", kind: "lookup", states: "all", terms: { ...LATER, contactFields: "Agents you already email (your consent, your mailbox)", cost: "Free" }, envSwitch: null, reserved: true, events: [] },
-  { id: "agent_m8", kind: "partner_portal", states: "all", terms: { ...LATER, commercialUse: "yes", contactFields: "What the agent chooses to share", cost: "Free" }, envSwitch: null, reserved: true, events: ["new_partner"] },
+  // D113: on. An agent who joins Agent M8 through you shows here with what they typed on the join page (lib/partners/join.ts).
+  { id: "agent_m8", kind: "partner_portal", states: "all", terms: { commercialUse: "yes", contactFields: "What the agent chooses to share", refresh: "When they join", cost: "Free", counsel: "asked" }, envSwitch: null, reserved: false, events: [] },
 ];
 
 export const sourceById = (id: SourceId) => SOURCES.find((s) => s.id === id)!;

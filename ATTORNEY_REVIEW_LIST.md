@@ -230,3 +230,39 @@ conflict is recorded here.
     logged or stored on our side. Confirm the privacy notice covers it.
 - **Lender counts.** Copy says "up to 14 lenders" (`CONFIG.lenderCountMax`).
   The operator's lender list on file has 12.
+
+## D106–D114: Agent M8 (the agent portal) and Agent Finder (2026-12-03)
+
+Working name "Agent M8" (`PORTAL_NAME`, `lib/content/partner-portal.ts`). The RESPA section 8 rules and where they're
+enforced are in `COMPLIANCE.md` §10a. PATCHLOG D114 carries the consolidated list with each patch's own items.
+
+- **Every agent-facing claim.** All in `lib/content/partner-portal.ts` and `lib/content/partner-learn.ts`; the D114 red
+  team (`tests/partners-redteam.spec.ts`) sweeps each for banned words, rates, promises, value for referrals and fair
+  housing. Confirm:
+  - `FREE_LINE` "This portal is free and isn't tied to sending anyone business." and `PRIVACY_LINE`.
+  - The invite's fixed lines (`INVITE`, `inviteAppendix`) and Suggest an agent ("the loan officer decides … nothing is
+    earned either way").
+  - What a shared deal shows (first name and last initial, milestone names and dates, next step, closing date), resting
+    on the buyer's `partnerUpdates` yes; `MILESTONE_LABELS`, `NEXT_STEP`, the milestone notice email (`NOTICE`, can go
+    on its own under Full-auto) and the "message waiting" email and text (`MESSAGE_NOTICE`; text only on the agent's own
+    "Text me deal updates" yes, `TEXT_CONSENT`).
+  - Send a buyer (`REFERRAL`): "Nothing is paid, owed or earned for sending anyone"; the agent's tick is never consent;
+    `REFERRAL.mineNote` "A buyer shows more than "Sent" only once they say you may be kept updated." (D114 wording).
+  - Pre-approval letter requests and the letter (`PP_LETTER`, `letterWords`: "pre-approved … at a purchase price of up
+    to $X", the review basis, conditions and "This letter is not a commitment to lend.").
+  - Co-marketing (`PP_MARKETING`): the fair-share rule, the reason box, the agree button against the terms' fingerprint,
+    both sign-offs and Equal Housing on each piece; the D114 error "never how many buyers, loans or referrals it brings:
+    paying for referrals is never allowed (RESPA section 8)."
+  - Learn (`LESSONS`, eight general lessons) and the monthly market note's rules (`PP_NOTES`).
+  - Ask M8 for agents (`PORTAL.m8`, `lib/prompts/agent-m8.ts`): the AI disclosure, six fixed answers, refusal wording;
+    replies that call a buyer approved or say they'll close are replaced (D114).
+- **The portal terms** (`PORTAL.terms`, page `/partner/terms`): including "No rates or loan terms are shown here.
+  Pricing comes from your loan officer, for the buyer, when they're ready." and the join form's text consent words.
+- **The buyer confirmation email** (`CONNECT_EMAIL`, sent from the LO as purpose "service"): subject "<Agent> asked me
+  to reach out"; "Before I call or text, I'd like your OK. Use your link below to tell me how you'd like to hear from
+  me, or to say no thanks."; "Your link (yours only, for 30 days)"; "If you didn't ask <agent> to connect us, choose No
+  thanks there or ignore this email." And the buyer's own page (`CONNECT`): the TCPA consent words, "Agreeing isn't a
+  condition of getting a loan", the share-with-my-agent line, recorded as `web_form` per ticked channel.
+- **LO-facing, for the record:** partnership health (alphabetical, no score, never shown to agents; InfoTip names
+  RESPA section 8), "Producers not on Agent M8 yet", the `portal-check-in` playbook (unapproved until the owner says
+  yes), the morning email's Agent M8 line, and Agent Finder's data uses (PATCHLOG D106 and D106.1 "For counsel").

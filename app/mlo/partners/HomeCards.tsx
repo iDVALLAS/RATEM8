@@ -29,7 +29,7 @@ export default async function PartnerHomeCards({ user }: { user: User }) {
                   <Link href={`/mlo/partners/letters/${encodeURIComponent(x.id)}`} className="cc-row__title" style={{ color: "inherit", textDecoration: "none" }}>{L.page(buyer)}</Link>
                   <div className="cc-row__why">{L.homeLine(agentName, buyer, shown(x.at))}</div>
                 </span>
-                <Link className="cc-row__go" href={`/mlo/partners/letters/${encodeURIComponent(x.id)}#letter`} aria-label={`${L.make}: ${buyer}`}>{L.make}</Link>
+                <Link className="cc-row__go" href={`/mlo/partners/letters/${encodeURIComponent(x.id)}#on-file`} aria-label={`${L.make}: ${buyer}`}>{L.make}</Link>
               </li>
             ))}
           </ol>

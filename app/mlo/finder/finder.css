@@ -44,6 +44,8 @@
 .fd-reason__line { margin: 0; color: var(--fg); font-weight: 600; overflow-wrap: anywhere; }
 .fd-reason__how { margin: 0; color: var(--fg-soft); font-size: 13.5px; overflow-wrap: anywhere; }
 .fd-reason__how span { color: var(--muted); }
+/* D113: the Agent M8 status in "Your connection" links to the partner page. */
+.cc-app .fd-portal a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .fd-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; font-size: 14px; color: var(--fg-soft); }
 .fd-pill { display: inline-flex; align-items: center; margin-left: 8px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--rule-strong); color: var(--fg-soft); font-size: 12px; font-weight: 600; vertical-align: middle; }
 .fd-stats .fd-pill { margin-left: 0; }

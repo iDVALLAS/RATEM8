@@ -29,7 +29,8 @@
 @media (max-width: 1100px) {
   .pp-nav { display: none; }
   .pp-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; justify-content: space-around; gap: 0; padding: 6px max(8px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px)); background: var(--bg-elevated); border-top: 1px solid var(--rule); }
-  .pp-tabs .cc-tab { min-width: 0; }
+  /* D114: no side padding, so "Send a buyer" fits whole at 360px (it lost 2px to an ellipsis). */
+  .pp-tabs .cc-tab { min-width: 0; padding-inline: 0; }
   .pp-main { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   .pp-title { display: none; }
 }

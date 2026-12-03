@@ -523,10 +523,12 @@ export const closingCount = (a: FinderAgent) => new Set(a.closings.map((c) => c.
  * D107 hook (the Agent M8 partner portal, built in parallel): an agent who signs up on the portal
  * through this loan officer becomes an Agent Finder agent in this book, source "agent_m8", with only
  * what they chose to share. Returns the agent's id, or null when they asked to be left out.
+ * D113: called by the portal's join (lib/partners/join.ts) with the agent's contact in this book, so
+ * the Finder agent links to it (an agent already linked to that contact takes the facts).
  */
 export async function finderAgentFromPartner(
   owner: string,
-  p: { firstName: string; lastName: string; brokerage?: string | null; licenseState?: string | null; licenseNumber?: string | null; email?: string | null; phone?: string | null; city?: string | null; state?: string | null },
+  p: { firstName: string; lastName: string; brokerage?: string | null; licenseState?: string | null; licenseNumber?: string | null; email?: string | null; phone?: string | null; city?: string | null; state?: string | null; contactId?: string | null },
   now = new Date(),
 ): Promise<string | null> {
   if (!finderOn()) return null;
@@ -537,7 +539,9 @@ export async function finderAgentFromPartner(
   if (isSuppressed({ licenseKey: licenseKeyOf(inc.licenseState, inc.license), emailHashes: inc.email ? [emailHashOf(inc.email)] : [] }, sup)) return null;
   const store = finderStore();
   const agents = await store.agents(owner);
-  const a = mergeInto(findAgent(agents, inc) ?? blankAgent(owner, inc), inc);
+  const linked = p.contactId ? agents.find((x) => x.contactId === p.contactId) : undefined;
+  const a = mergeInto(linked ?? findAgent(agents, inc) ?? blankAgent(owner, inc), inc);
+  if (p.contactId && !a.contactId && !agents.some((x) => x.id !== a.id && x.contactId === p.contactId)) a.contactId = p.contactId;
   a.updatedAt = at;
   await store.putAgents([a]);
   return a.id;

@@ -30,6 +30,8 @@
 .pp-msg { max-width: min(560px, 92%); padding: 10px 14px; border-radius: 16px; background: var(--cc-card-2, var(--bg-sunken)); color: var(--fg); }
 .pp-msg--mine { justify-self: end; background: color-mix(in srgb, var(--accent) 16%, var(--bg-elevated)); }
 .pp-msg__who { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12.5px; }
+/* D114: on the accent-tinted bubble --muted fell to 4.0:1 (Dim) and 4.2:1 (Night); --fg-soft keeps 4.5:1. */
+.pp-msg--mine .pp-msg__who { color: var(--fg-soft); }
 .pp-msg__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pp-compose { display: grid; gap: 10px; }
 .pp-compose textarea { min-height: 96px; }

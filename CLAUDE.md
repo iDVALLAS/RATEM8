@@ -447,7 +447,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     (zod): rules win when sure, else it counts only at `AI_SURE` 0.75 from the allowed list; the panel races the call against 15 s and falls back to
     `offlineAnswer` ("I couldn't answer just now" + the guide). "Not quite right" keeps the question masked (redactor + emails, phones, names) and cut
     to 200, with page/dest/how, never who, 90 days (`lib/concierge/float/misses.ts` `cc_concierge_misses`), owner-only on `/mlo/pilot#concierge-misses`.
-    `question-bank.ts` (387 phrasings: plain, typo, synonym, follow-up, status, ambiguous; the owner's booking question permanently) runs every build;
+    `question-bank.ts` (465 phrasings at D114: plain, typo, synonym, follow-up, status, ambiguous; the owner's booking question permanently) runs every build;
     `robust.test.ts` fails on a nav destination with no guide entry or fewer than two phrasings, or a guide/fix href or #anchor that doesn't exist.
     Real-AI check before a promote: `POST /api/cc/concierge-eval` (404 unless `CONCIERGE_EVAL_TOKEN` matches header `x-concierge-eval-token`;
     synthetic empty book; returns dest, href, member, confidence) and `tests/concierge-eval-remote.spec.ts` (`CONCIERGE_EVAL_URL` share link +
@@ -547,7 +547,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     `view()` + key dates (Closing scheduled only once clear to close), next step, closing date; never amounts/rates/credit/docs; others = a count.
     Threads per deal + General (D112 seam); LO sends with the D104 preview/hold (`PortalCompose`), refused with rates, amounts, private numbers,
     promises, value for referrals or protected traits; "message waiting" emails without the words, 1 per 30 min (agent's via `sendEmail`);
-    read marks; `partner-portal-messages.csv` in Download everything. Notices (loan sync → `onPortalMilestone`): application/appraisal/CTC/closed
+    read marks; `partner-messages.csv` (D113 name) in Download everything. Notices (loan sync → `onPortalMilestone`): application/appraisal/CTC/closed
     by email, fixed `NOTICE` words, only with the D10 `agent_<stage>` recipe on and the loan's D70 agent_updates not Off (Full-auto sends,
     LO-Auth = desk draft), once per stage (`pp:<stage>:<loan>`); texts stay D10/D71. Calendar: HMAC `/api/partner/ical/<token>` (`icalVersion`,
     "Make a new link"), "Closing: Ann L." only. Ask M8 (`lib/prompts/agent-m8.ts`, server-only): disclosure first, fixed answers before any call
@@ -587,6 +587,28 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     preview + hold, shows on active agents' Learn, first share emails each once a month (marketing, gate, no words, link after checks), never
     texted; Take it down; assistants read only. Check-ins: active agents with no LO message in 30 days (Home + `#check-in`), "Remind me in 2
     weeks" (`checkInAfter`); nothing drafted. Red team `tests/market-note-redteam.spec.ts`. Dev `&note=1`, `&quiet=1`.
+    D113 partnership health (`lib/partners/health.ts` pure, `health-service.ts`, `app/mlo/partners/HealthSection.tsx`, copy `PP_HEALTH`; LO only,
+    never imported by `app/partner`/`app/api/partner` or the agent-facing lib files, never to a model): `/mlo/partners#health` and each partner's
+    `#health`: deals shared now, buyers sent + said yes themselves, loans closed together (own closed clients' `partnerUpdates` + Finder closings,
+    never vendor), last contact (portal message or non-failed touch), last sign-in; "Needs you": 30 days not signed in, unread over 24 h, a deal
+    thread or letter waiting on you, co-marketing to settle, Finder `firm_change`/`new_in_state` (else the brokerage typed on joining) and
+    `dormant_partner`; every list alphabetical, no score/rank field (RESPA). "Producers not on Agent M8 yet" (Finder tiers, licensed, not hidden,
+    ≤5, LOs who may invite) → `inviteToPortalAction`. Finder cards and "Your connection" show portal status (`portalStatuses`/`portalStatusFor`);
+    joining calls `finderAgentFromPartner` (source `agent_m8`, linked by `contactId`). Morning email `partnerDigestLine` (the 4 build-prompt needs,
+    first names). Partner `fromPortal`: 30 days quiet → playbook `portal-check-in` (unapproved; drafts; key `portal:<partnerId>`), replaces the
+    generic touch-base. Download everything: `partners.csv`, `comarketing.csv`, `partner-messages.csv` (was `partner-portal-messages.csv`). Dev `&health=1`.
+    D114 Agent M8 red team, QA and docs: `tests/partners-redteam.spec.ts` sweeps every agent- and LO-facing portal/Finder/health string (banned words
+    from check:copy, rates, `leadPromiseIssue`, buyer promises unless "not a commitment to lend", gendered words, model names, value for referrals /
+    contact without permission / protected traits only in the negative, `portalCopyIssue` on agent copy), both prompts, the playbooks, bad Agent M8
+    answers and market-note drafts (each replaced or dropped), and the walls (A can't read or post to B's deal, another LO's agent or partners, letter
+    PDF/plan across agents, `doorCookies` both ways, no yes → no deal/thread/letter, revoke/pause/remove on the next request, SSN/DOB/account referrals
+    refused with nothing stored, co-marketing over its fair share refused, health alphabetical with no score). Fixes: `portalCopyIssue` catches
+    unlock/tier/perk/lunch/"on us" for sending; Agent M8 replies saying a buyer is (pre-)approved or will close/qualify fall back (`AGENT_PROMISE`);
+    the market note's value check catches covering costs/signs and "on me/us" within 100 chars. Floating Concierge `agentshowto` ("How do Agent
+    Finder and Agent M8 work together", partnership health → `/mlo/partners#health`). QA: `pages.mjs`, `buttons.mjs`, `text-fit.mjs` seed an agent via
+    `PP_DEV_LOGIN=1` (`qa-agent@example.com`) and audit `/partner/*` (portal cookie) plus the LO's partner/letter/plan/buyer/notes and Finder pages;
+    `node scripts/qa/partners-a11y.mjs` (shared page audit `scripts/qa/a11y-audit.mjs`, also used by leads-a11y) audits names, 44px targets, 4.5:1
+    and a keyboard walk in Night/Dim/Paper; eyebrow back links are 44px targets (`.cc-head .eyebrow > a`, no layout change).
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -713,7 +735,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1857 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1902 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.
@@ -1252,6 +1274,7 @@ node scripts/qa/about.mjs       # nav "About" lands on #about clear of the stick
 node scripts/qa/command-center.mjs  # D28: every /mlo page at 390/1280 plus each screen's main flow (start the server with CC_DEV_LOGIN=1 CC_LINK_SECRET=qa-secret MLO_OWNER_EMAIL=owner@example.com)
 node scripts/qa/buttons.mjs     # D72: button and form alignment, overflow and cut-off controls on every /mlo page (same server)
 node scripts/qa/leads-a11y.mjs  # D87: names, 44px targets, 4.5:1 contrast and a keyboard-only walk on Lead sources, the planner and Expenses (same server)
+node scripts/qa/partners-a11y.mjs  # D114: the same on every Agent M8 page (as a seeded agent) and the LO's Agent M8 / Finder pages, plus a keyboard walk (server also with PP_DEV_LOGIN=1)
 node scripts/qa/pages.mjs       # D88.1: every same-site link as the owner at 390/1280: loads, errors, one h1, overflow, #anchors, "Open …" links open at the top (same server, after command-center.mjs)
 node scripts/qa/hydration.mjs   # D89.2: Command Center pages streamed in pieces and under parallel load; fails on any React #418 (same server; QA_LOADS per mode, default 240)
 node scripts/qa/text-fit.mjs    # D91: text past its box, run together, overlapping or cut off, every page at 360/390/768/1024/1280 in Night and Paper plus the sign-in/sign-up sweep (same server, fresh, before the others seed it; a SITE_LOCK=true server on 3101 for the coming-soon page)

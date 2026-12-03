@@ -8,7 +8,9 @@ import { AGENT_FINDER as F, SOURCE_NAMES, TIER, VENDOR_NAMES, howWeKnow, reasonL
 import { HOLD_COPY } from "@/lib/content/hold";
 import { canManageFinder, closingCount, detailsOf, finderBook, finderOn, fromStateFile, fromVendor, readAgent } from "@/lib/finder/service";
 import { producerTier } from "@/lib/finder/signals";
-import { partnerPortalReady } from "@/lib/finder/partner";
+import { partnerInviteHref, partnerPortalReady } from "@/lib/finder/partner";
+import { portalStatusFor } from "@/lib/partners/health-service";
+import { PARTNERS_PAGE, PP_HEALTH } from "@/lib/content/partner-portal";
 import type { DetailField } from "@/lib/finder/types";
 import { usStateName } from "@/lib/us-states";
 import { formatPhone } from "@/lib/contacts/normalize";
@@ -49,6 +51,8 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   const prev = a.vendorPrev;
   const n = closingCount(a);
   const last = [...a.closings].sort((x, y) => y.closedOn.localeCompare(x.closedOn))[0];
+  // D113: is this agent in your Agent M8 portal (your book only)?
+  const portal = await portalStatusFor(owner, a.contactId).catch(() => null);
   const place = [a.firm, a.city ? `${a.city}${a.state ? `, ${usStateName(a.state) ?? a.state}` : ""}` : a.state ? usStateName(a.state) ?? a.state : null].filter(Boolean).join(" · ");
 
   return (
@@ -61,7 +65,9 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             <form action={draftNoteAction.bind(null, a.id)}><button type="submit" className="mlo-btn">{F.card.draft}</button></form>
             {a.contactId ? <Link className="mlo-btn mlo-btn--ghost" href={`/mlo/contacts/${encodeURIComponent(a.contactId)}`}>{F.card.open}</Link> : <form action={addToContactsAction.bind(null, a.id, "profile")}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.add}</button></form>}
             {a.hidden ? <form action={showAction.bind(null, a.id, "profile")}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.showAgain}</button></form> : <form action={hideAction.bind(null, a.id, "profile")}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.notFit}</button></form>}
-            {partnerPortalReady(DESTS) ? <form action={inviteToPortalAction.bind(null, a.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.invite}</button></form> : <span className="fd-soon">{F.card.inviteSoon}</span>}
+            {portal && portal.status !== "removed" ? (
+              <Link className="mlo-btn mlo-btn--ghost" href={portal.status === "invited" ? partnerInviteHref(a.contactId!) : `/mlo/partners/${encodeURIComponent(portal.id)}`}>{portal.status === "invited" ? PARTNERS_PAGE.resend : PP_HEALTH.portal.open}</Link>
+            ) : partnerPortalReady(DESTS) ? <form action={inviteToPortalAction.bind(null, a.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">{F.card.invite}</button></form> : <span className="fd-soon">{F.card.inviteSoon}</span>}
           </div>
           {fromVendor(a) ? <p className="mlo-note">{P.vendorNote}</p> : fromStateFile(a) ? <p className="mlo-note">{P.stateNote}</p> : null}
         </section>
@@ -119,7 +125,12 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
 
         <section className="mlo-section" aria-labelledby="fd-conn">
           <h2 id="fd-conn">{P.connection}</h2>
-          <p>{a.contactId ? <Link href={`/mlo/contacts/${encodeURIComponent(a.contactId)}`}>{P.inContacts}</Link> : P.notInContacts}</p>
+          <p>{a.contactId ? <Link className="cc-tap" href={`/mlo/contacts/${encodeURIComponent(a.contactId)}`}>{P.inContacts}</Link> : P.notInContacts}</p>
+          {/* D113: their Agent M8 status, from your own portal. */}
+          <p className="fd-portal" data-portal={portal?.status ?? "none"}>
+            {PP_HEALTH.portal[portal?.status ?? "none"]}
+            {portal && portal.status !== "removed" && portal.status !== "invited" ? <> · <Link className="cc-tap" href={`/mlo/partners/${encodeURIComponent(portal.id)}`}>{PP_HEALTH.portal.open}</Link></> : null}
+          </p>
           <h3>{P.sources}</h3>
           <ul className="fd-events">
             {a.sources.map((s) => <li key={s}><p className="fd-reason__line">{SOURCE_NAMES[s].name}</p><p className="fd-reason__how">{SOURCE_NAMES[s].what}</p></li>)}

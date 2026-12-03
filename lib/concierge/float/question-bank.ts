@@ -84,6 +84,9 @@ export const QUESTION_BANK: BankRow[] = [
   // D107: the partner portal (Agent M8).
   ...rows("/mlo/partners", "plain", ["invite an agent to my partner portal", "how do I invite my realtors to Agent M8", "which agents joined my portal", "where is Agent M8"]),
   ...rows("/mlo/partners", "typo", ["invite my realtrs to the partner portl", "agent m8 invites"]),
+  // D114: how Agent Finder and Agent M8 work together, and partnership health.
+  ...rows("/mlo/partners#health", "plain", ["how do Agent Finder and Agent M8 work together", "explain Agent M8 and Agent Finder", "partnership health", "how are my agent partnerships doing", "which of my agent partners went quiet", "where do I see my realtor partnerships"]),
+  ...rows("/mlo/partners#health", "typo", ["partnrship health", "how do agent findr and agent m8 work"]),
   ...rows("/mlo/contacts?kind=agent", "plain", ["which agents should I call", "show me my realtors", "the real estate agents I work with", "my realtor list"]),
   ...rows("/mlo/contacts?kind=agent", "typo", ["show my realters", "my realtor lsit"]),
   // D106: Agent Finder and its vendor feed.

@@ -34,6 +34,8 @@ const RATE_QUOTE: RegExp[] = [
   /\b(buy ?down|points?)\b[^.?!\n]{0,25}\b(worth|cost|get me|how much)\b/i,
 ];
 const PROMISE_ASK = /\b(will|would|can you (promise|guarantee)|is it (guarant\w+|certain))\b[^.?!\n]{0,40}\b(qualify|qualifies|get approved|be approved|approve|close (on time|by)|closing on time|definitely)\b|\bguarantee\w*\b/i;
+/** D114: the model saying a buyer is approved or will close or qualify (the public guard only knows "you're approved"). */
+const AGENT_PROMISE = /\b(your|the|my|our|their) (buyers?|clients?|borrowers?)(?:'s)? (?:is|are|has been|have been|was|were|will be|'ll be|got|is getting) (?:definitely |certainly |surely |all )?(?:pre-?)?approved\b|\b(they|he|she)(?:'re| are| have been| has been| got) (?:definitely |certainly )?(?:pre-?)?approved\b|\b(will|'ll|is going to|are going to) (?:definitely|certainly|surely|for sure) (?:close|qualify|be approved|get approved)\b/i;
 const BUYER_ASK = /\b(my|our|the|this|that) (buyers?|clients?|borrowers?)'?s?\b[^.?!\n]{0,60}\b(qualif\w*|approv\w*|credit|scores?|income|debts?|dti|denied|declin\w*|file|status|loan|closing|close|conditions?|bank statements?|pay ?stubs?|w-?2s?|tax returns?)\b/i;
 const NAMED_ASK = [
   /\b(for|about|on)\s+[A-Z][a-z]+\s+[A-Z][a-z]+('s)?\b[^.?!\n]{0,40}\b(loan|file|approv\w*|credit|closing|status)\b/,
@@ -102,6 +104,7 @@ export async function agentM8Turn(o: { messages: M8Message[]; client: Anthropic 
   // The guard already replaced anything with a rate, a promise or an echoed number; RESPA words get the fixed answer.
   // This prompt's own lines are canaries too (the public guard only knows the public prompt's).
   if (!r.guard && AGENT_CANARIES.some((c) => r.reply.includes(c))) return { reply: fallbackFor("prompt-leak", o.loFirst || "your loan officer"), kind: "m8", guard: "prompt-leak", tokens: r.tokens, usage: r.usage, redacted };
+  if (!r.guard && AGENT_PROMISE.test(r.reply)) return { reply: fallbackFor("promise", o.loFirst || "your loan officer"), kind: "m8", guard: "promise", tokens: r.tokens, usage: r.usage, redacted };
   if (!r.guard && portalCopyIssue(r.reply)) return { reply: M.refusals.referral, kind: "refusal", code: "referral", guard: "respa", tokens: r.tokens, usage: r.usage, redacted };
   return { reply: r.reply, kind: "m8", guard: r.guard, tokens: r.tokens, usage: r.usage, redacted };
 }
