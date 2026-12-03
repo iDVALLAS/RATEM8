@@ -340,13 +340,13 @@ export const MILESTONE_LABELS = {
 } as const;
 
 /**
- * D108: the next step in plain words, by the milestone a deal last reached. Only the appraisal carries a typical
- * time (the owner's example; counsel reviews it before promote). Never a promise, a rate or an amount.
+ * D108: the next step in plain words, by the milestone a deal last reached. No typical times (the appraisal's
+ * "usually 7–10 days" waits for counsel). Never a promise, a rate or an amount.
  */
 export const NEXT_STEP: Record<keyof typeof MILESTONE_LABELS, string> = {
   pre_approved: "Next: an accepted offer, then the application.",
   application: "Next: disclosures, then the appraisal.",
-  appraisal_ordered: "Appraisal ordered · usually 7–10 days",
+  appraisal_ordered: "Next: the appraisal report, then underwriting.",
   appraisal_received: "Next: underwriting's review.",
   conditional_approval: "Next: the last items for final sign-off.",
   clear_to_close: "Next: the closing office sets the signing.",

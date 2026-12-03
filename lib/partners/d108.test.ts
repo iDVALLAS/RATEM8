@@ -55,7 +55,7 @@ describe("D108 shared deals: the milestones", () => {
     ]);
     expect(m.current).toBe("appraisal_ordered");
     expect(m.next).toBe(NEXT_STEP.appraisal_ordered);
-    expect(m.next).toMatch(/usually 7–10 days/);
+    expect(m.next).not.toMatch(/usually|days/);
     expect(m.closingOn).toBeNull();
     for (const x of m.milestones) expect(x.label).toBe(MILESTONE_LABELS[x.key]);
   });

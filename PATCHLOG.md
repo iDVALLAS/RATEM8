@@ -10106,7 +10106,8 @@ Counsel list (D107 and D108; build prompt §8)
 - Suggest an agent: "the loan officer decides … nothing is earned either way" (D107).
 - What a shared deal shows (first name and last initial, milestone names and dates, next step, closing date) and that it
   rests on the buyer's `partnerUpdates` yes as recorded today (D108).
-- "Appraisal ordered · usually 7–10 days", the only typical time shown (D108 `NEXT_STEP`).
+- "Appraisal ordered · usually 7–10 days" (D108 `NEXT_STEP`): taken out before promote (now "Next: the appraisal report, then
+  underwriting."); put back only with counsel's okay.
 - The milestone notice email's words and that it can go on its own under Full-auto (D108 `NOTICE`).
 - Messages between LO and agent: what's refused, the "a message is waiting" emails (D108).
 - The closings calendar feed: a link anyone holding it can read, showing "Closing: Ann L." (D108).
