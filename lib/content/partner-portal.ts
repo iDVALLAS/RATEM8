@@ -848,3 +848,71 @@ export const PIECE_WORDS: Record<string, string> = {
   email: "Here's a quick look at {address} in {area}, from {agentName} and {myName}. If you'd like to see it or talk through financing, reply and we'll help.",
   event: "Stop by our table at {address}\n{date}, {time}\n\n{agentName} and {myName} will be there to answer questions about buying and financing a home.",
 };
+
+/**
+ * D113: partnership health, the loan officer's own planning view (/mlo/partners#health, each partner's #health, the
+ * morning email and Agent Finder's "Your connection"). Agents never see any of it, and nothing an agent gets depends on
+ * it: no score, rank, tier or perk, in alphabetical order (RESPA section 8). Counts and names only in the email.
+ */
+export const PP_HEALTH = {
+  heading: "Partnership health",
+  note: "Your own planning view, in alphabetical order. Agents never see it, and nothing an agent gets from you or from Agent M8 depends on it.",
+  info: "It shows the deals shared with each agent, the buyers they sent and how many of those buyers said yes themselves, the loans you closed together (from your own loans), your last contact and their last sign-in. It isn't a score or a ranking, and it never decides what an agent gets: treating agents differently for sending business would be paying for referrals (RESPA section 8).",
+  infoLabel: "About partnership health",
+  allClear: "Nothing needs you here today.",
+  needsHeading: "Needs you",
+  need: {
+    notSignedIn: "Haven't signed in for 30 days",
+    unread: "Their messages unread for over a day",
+    waiting: "Waiting on an answer from you",
+    settle: "Co-marketing shares to settle",
+    moved: "Changed brokerage (Agent Finder)",
+    quiet: "Gone quiet (Agent Finder)",
+  },
+  needAnchor: { notSignedIn: "general", unread: "general", waiting: "deals", settle: "marketing", moved: "health", quiet: "health" },
+  eachHeading: "Each partner",
+  eachNote: "In alphabetical order. Open a partner for their deals, buyers, marketing and messages.",
+  noPartners: "Once agents join, their health shows here.",
+  facts: {
+    shared: "Deals shared now",
+    buyers: "Buyers they sent",
+    buyersLine: (sent: number, yes: number) => (sent ? `${sent} sent · ${yes} said yes themselves` : "None yet"),
+    closed: "Loans you closed together",
+    closedLine: (n: number) => (n ? String(n) : "None yet"),
+    lastContact: "Your last contact",
+    lastSeen: "Their last sign-in",
+    never: "None yet",
+    notSignedIn: "Not signed in yet",
+    finder: "Agent Finder",
+    openFinder: "Open in Agent Finder",
+  },
+  portalFirm: (firm: string) => `Gave ${firm} as their brokerage on ${PORTAL_NAME}`,
+  portalFirmHow: (card: string, portal: string) => `Your contact card says ${card}; when they joined ${PORTAL_NAME} they gave ${portal}. Update the card if it changed.`,
+  producersHeading: `Producers not on ${PORTAL_NAME} yet`,
+  producersNote: `From Agent Finder: agents your own feed shows as producers who aren't on ${PORTAL_NAME}. An invitation is only an invitation: nothing is offered for joining or for sending buyers.`,
+  producersMore: "More on Agent Finder",
+  anAgent: "An agent",
+  digest: {
+    heading: `${PORTAL_NAME}`,
+    part: (label: string, names: string[]) => `${label} (${names.length}): ${names.join(", ")}`,
+    link: (url: string) => `Open your partners: ${url}`,
+  },
+  /** Agent Finder's "Your connection" and the cards. */
+  portal: {
+    none: `Not on ${PORTAL_NAME} yet`,
+    invited: `Invited to ${PORTAL_NAME}`,
+    active: `On ${PORTAL_NAME}`,
+    paused: `${PORTAL_NAME} paused`,
+    removed: `Removed from ${PORTAL_NAME}`,
+    open: "Open their partner page",
+  } as Record<string, string>,
+  /** The Partner's check-in move (lib/agents/runner.ts `fromPortal`). */
+  team: {
+    title: (name: string) => `Check in with ${name} (${PORTAL_NAME})`,
+    why: (days: number) => `On your ${PORTAL_NAME}, and you haven't written in ${days} days. CORE: give before you ask; offer help with financing questions, nothing of value for referrals.`,
+  },
+  csv: {
+    partners: "partners.csv: each agent in your portal, their status and dates, and the planning facts from Partnership health (no score).",
+    comarketing: "comarketing.csv: each co-marketing plan, its costs, each side's share and what happened.",
+  },
+} as const;

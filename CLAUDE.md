@@ -547,7 +547,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     `view()` + key dates (Closing scheduled only once clear to close), next step, closing date; never amounts/rates/credit/docs; others = a count.
     Threads per deal + General (D112 seam); LO sends with the D104 preview/hold (`PortalCompose`), refused with rates, amounts, private numbers,
     promises, value for referrals or protected traits; "message waiting" emails without the words, 1 per 30 min (agent's via `sendEmail`);
-    read marks; `partner-portal-messages.csv` in Download everything. Notices (loan sync → `onPortalMilestone`): application/appraisal/CTC/closed
+    read marks; `partner-messages.csv` (D113 name) in Download everything. Notices (loan sync → `onPortalMilestone`): application/appraisal/CTC/closed
     by email, fixed `NOTICE` words, only with the D10 `agent_<stage>` recipe on and the loan's D70 agent_updates not Off (Full-auto sends,
     LO-Auth = desk draft), once per stage (`pp:<stage>:<loan>`); texts stay D10/D71. Calendar: HMAC `/api/partner/ical/<token>` (`icalVersion`,
     "Make a new link"), "Closing: Ann L." only. Ask M8 (`lib/prompts/agent-m8.ts`, server-only): disclosure first, fixed answers before any call
@@ -587,6 +587,16 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     preview + hold, shows on active agents' Learn, first share emails each once a month (marketing, gate, no words, link after checks), never
     texted; Take it down; assistants read only. Check-ins: active agents with no LO message in 30 days (Home + `#check-in`), "Remind me in 2
     weeks" (`checkInAfter`); nothing drafted. Red team `tests/market-note-redteam.spec.ts`. Dev `&note=1`, `&quiet=1`.
+    D113 partnership health (`lib/partners/health.ts` pure, `health-service.ts`, `app/mlo/partners/HealthSection.tsx`, copy `PP_HEALTH`; LO only,
+    never imported by `app/partner`/`app/api/partner` or the agent-facing lib files, never to a model): `/mlo/partners#health` and each partner's
+    `#health`: deals shared now, buyers sent + said yes themselves, loans closed together (own closed clients' `partnerUpdates` + Finder closings,
+    never vendor), last contact (portal message or non-failed touch), last sign-in; "Needs you": 30 days not signed in, unread over 24 h, a deal
+    thread or letter waiting on you, co-marketing to settle, Finder `firm_change`/`new_in_state` (else the brokerage typed on joining) and
+    `dormant_partner`; every list alphabetical, no score/rank field (RESPA). "Producers not on Agent M8 yet" (Finder tiers, licensed, not hidden,
+    ≤5, LOs who may invite) → `inviteToPortalAction`. Finder cards and "Your connection" show portal status (`portalStatuses`/`portalStatusFor`);
+    joining calls `finderAgentFromPartner` (source `agent_m8`, linked by `contactId`). Morning email `partnerDigestLine` (the 4 build-prompt needs,
+    first names). Partner `fromPortal`: 30 days quiet → playbook `portal-check-in` (unapproved; drafts; key `portal:<partnerId>`), replaces the
+    generic touch-base. Download everything: `partners.csv`, `comarketing.csv`, `partner-messages.csv` (was `partner-portal-messages.csv`). Dev `&health=1`.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -713,7 +723,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1857 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1872 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

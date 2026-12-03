@@ -13,6 +13,8 @@ import { buyerCounts } from "@/lib/partners/referrals";
 import { checkInsFor } from "@/lib/partners/checkins";
 import { PP_NOTES } from "@/lib/content/partner-learn";
 import CheckIns from "./CheckIns";
+import HealthSection from "./HealthSection";
+import { partnerHealth } from "@/lib/partners/health-service";
 import "@/app/partner/learn/learn.css";
 import PageHead from "../PageHead";
 import { FlashBox } from "../MloChrome";
@@ -51,6 +53,8 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
   const buyers = book ? await buyerCounts(book) : new Map<string, number>();
   // D112: agents you haven't written to in 30 days.
   const due = await checkInsFor(me).catch(() => []);
+  // D113: partnership health, the loan officer's own planning view (never shown to agents).
+  const health = await partnerHealth(me, new Date(), { producers: manage && on }).catch(() => null);
   return (
     <PageShell>
       <div className="mlo-wrap">
@@ -82,6 +86,8 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
         ) : null}
 
         <CheckIns due={due} />
+
+        {health && portalOn() ? <HealthSection view={health} canInvite={manage && on} /> : null}
 
         <section className="mlo-section" id="partners" aria-labelledby="pp-list-h">
           <h2 id="pp-list-h">Your partners</h2>

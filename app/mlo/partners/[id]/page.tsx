@@ -16,6 +16,10 @@ import PageHead from "../../PageHead";
 import { FlashBox } from "../../MloChrome";
 import PortalCompose from "../PortalCompose";
 import MarketingSection from "../marketing/MarketingSection";
+import { HealthFactsList } from "../HealthSection";
+import InfoTip from "../../InfoTip";
+import { partnerHealth } from "@/lib/partners/health-service";
+import { PP_HEALTH } from "@/lib/content/partner-portal";
 import { sendPortalMessageAction, sendPortalMessageNowAction } from "../actions";
 import "../../mlo.css";
 import "../partners.css";
@@ -39,7 +43,9 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
   const book = me ? partnerBook(me) : null;
   const p = ID.test(id) ? await partnerStore().partner(id) : null;
   if (!me || !book || !p || p.ownerUserId !== book) notFound();
-  const [agent, user, deals, others, t] = await Promise.all([contactStore().get(p.agentContactId), p.partnerUserId ? partnerStore().user(p.partnerUserId) : null, sharedDeals(p), otherBuyers(p), threadsFor(p, "lo")]);
+  // D113: this partner's health is read before the page marks their messages read.
+  const [agent, user, deals, others, t, health] = await Promise.all([contactStore().get(p.agentContactId), p.partnerUserId ? partnerStore().user(p.partnerUserId) : null, sharedDeals(p), otherBuyers(p), threadsFor(p, "lo"), partnerHealth(me, new Date(), { partnerId: p.id }).catch(() => null)]);
+  const facts = health?.rows.find((r) => r.partnerId === p.id) ?? null;
   const name = agent ? [agent.firstName, agent.lastName].filter(Boolean).join(" ") || p.email : user?.name || p.email;
   const first = agent?.firstName || (user?.name ?? "").split(/\s+/)[0] || "";
   if (t.general.unread || t.deals.some((x) => x.unread)) for (const loanId of [GENERAL, ...t.deals.filter((x) => x.unread).map((x) => x.deal.loanId)]) await markRead(p, "lo", loanId);
@@ -53,6 +59,17 @@ export default async function PartnerPage({ params, searchParams }: { params: Pr
         <PageHead eyebrow={<Link href="/mlo/partners">← {L.back}</Link>} title={name} sub={L.detailSub(first)} />
         <FlashBox flash={decodeFlash(f)} />
         <p className="mlo-note">{L.statusLabel[p.status] ?? p.status}{agent ? <> · <Link href={`/mlo/contacts/${encodeURIComponent(agent.id)}`}>{name}</Link></> : null}</p>
+
+        {facts ? (
+          <section className="mlo-section" id="health" aria-labelledby="pp-h-h">
+            <div className="pp-health__head">
+              <h2 id="pp-h-h">{PP_HEALTH.heading}</h2>
+              <InfoTip label={PP_HEALTH.infoLabel} title={PP_HEALTH.heading} size="sm"><p>{PP_HEALTH.info}</p></InfoTip>
+            </div>
+            <p className="mlo-note">{PP_HEALTH.note}</p>
+            <HealthFactsList f={facts} />
+          </section>
+        ) : null}
 
         <section className="mlo-section" id="deals" aria-labelledby="pp-d-h">
           <h2 id="pp-d-h">{L.dealsHeading}</h2>

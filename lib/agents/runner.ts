@@ -45,6 +45,11 @@ import { loaTasks } from "@/lib/loa/service";
 import { listById, listStore, peopleIn } from "@/lib/contacts/lists";
 import { teamListsCopy as TL } from "@/lib/content/team-lists";
 import { scenarioById } from "./practice";
+import { partnerStore } from "@/lib/partners/store";
+import { loPortalOn } from "@/lib/partners/invite";
+import { portalOn } from "@/lib/partners/switch";
+import { CHECK_IN_DAYS } from "@/lib/partners/checkins";
+import { PP_HEALTH as PH } from "@/lib/content/partner-portal";
 import { coachScenarioFor, LIST_MOVES_PER_RUN, LIST_WORK_CAP, makeupOf, MAX_TEAM_LISTS, openLoansFor, retrAgent, type ListAgent } from "./lists";
 
 const DAY = 86_400_000;
@@ -176,6 +181,31 @@ function fromPartners(ctx: Ctx, listings: { agentContactId: string | null; addre
     if (has(ctx.settings, "partners") && (days === null || days >= 21)) {
       out.push(task("partner", `partner:${a.id}`, `Touch base with ${n}`, days === null ? "You haven't been in touch here yet. CORE: give before you ask: share something useful for their business." : `Last in touch ${days} days ago. CORE: a steady, useful touch every few weeks keeps the relationship warm.`, 45 + Math.min(days ?? 30, 60) / 6, { contactId: a.id, to: "agent", cooldownDays: 21 }));
     }
+  }
+  return out;
+}
+
+/**
+ * D113: the Partner checks in with Agent M8 partners first. An active partner the loan officer hasn't reached in 30
+ * days (a portal message from their side, a text, an email or a logged call), not snoozed ("Remind me in 2 weeks"),
+ * gets the `portal-check-in` playbook: a draft until approved, then a send through the gate and Compliance. The
+ * general "Touch base" task and a list's check-in give way to it for the same agent. It never reads how many buyers
+ * an agent sent, and it never offers anything of value (RESPA).
+ */
+async function fromPortal(ctx: Ctx): Promise<Proposal[]> {
+  if (!has(ctx.settings, "partners") || !portalOn() || !(await loPortalOn(ctx.user.id))) return [];
+  const out: Proposal[] = [];
+  const partners = (await partnerStore().partnersOf(ctx.user.id)).filter((p) => p.ownerUserId === ctx.user.id && p.status === "active" && p.partnerUserId && p.joinedAt);
+  for (const p of partners.slice(0, 200)) {
+    const c = ctx.contacts.get(p.agentContactId);
+    if (!c || c.kind !== "agent" || c.locked) continue;
+    if (p.settings?.checkInAfter && p.settings.checkInAfter > iso(ctx.now)) continue;
+    const lastPortal = (await partnerStore().messages(p.id)).filter((m) => m.from === "lo").reduce<string>((a, m) => (m.at > a ? m.at : a), "");
+    const last = [lastPortal, ctx.lastTouch.get(c.id) ?? "", p.joinedAt ?? ""].reduce((a, x) => (x > a ? x : a), "");
+    const days = Math.floor((ctx.now.getTime() - Date.parse(last)) / DAY);
+    if (!(days >= CHECK_IN_DAYS)) continue;
+    const n = nameOf(c);
+    out.push(fromPlaybook(ctx, "partner", pb(ctx, "portal-check-in"), c, { key: `portal:${p.id}`, title: PH.team.title(n), why: PH.team.why(days), score: 52, cooldownDays: CHECK_IN_DAYS }));
   }
   return out;
 }
@@ -388,7 +418,11 @@ export async function proposeAll(user: User, settings: TeamSettings, now: Date):
   // D102: birthdays today, in the loan officer's own time zone (on unless they turned it off in Set up your team).
   const day = dayIn(await zoneFor(user).catch(() => "America/Los_Angeles"), now);
   const birthdays = settings.birthdays !== false ? await fromBirthdays(ctx, day).catch(() => [] as Proposal[]) : [];
-  const base = [...loa, ...fromCards(ctx, cards), ...fromPartners(ctx, listings), ...relocationPlan(ctx), ...(await giftIdeas(ctx)), ...marketing, ...business, ...birthdays];
+  // D113: Agent M8 partners first: their check-in takes the place of the general "Touch base" for the same agent.
+  const portal = await fromPortal(ctx).catch(() => [] as Proposal[]);
+  const portalAgents = new Set(portal.map((p) => p.contactId).filter(Boolean) as string[]);
+  const partnerMoves = fromPartners(ctx, listings).filter((p) => !(p.key.startsWith("partner:") && p.contactId && portalAgents.has(p.contactId)));
+  const base = [...loa, ...fromCards(ctx, cards), ...portal, ...partnerMoves, ...relocationPlan(ctx), ...(await giftIdeas(ctx)), ...marketing, ...business, ...birthdays];
   // D101: lists given to the team, after everything else: someone already in today's plan, or with a move still
   // waiting for the loan officer, isn't added again from a list.
   // The Partner's general "Touch base" task gives way to a list's check-in for the same agent (the list is the loan

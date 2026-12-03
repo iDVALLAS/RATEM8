@@ -37,3 +37,22 @@
 .pp-letter__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 14.5px; }
 .pp-msg__file { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .cc-pv__form .pp-preview-words, #close .pp-preview-words { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px 14px; border-radius: 12px; background: var(--cc-card-2, var(--bg-sunken)); color: var(--fg); }
+
+/* D113: partnership health (the loan officer's own view). Names only, alphabetical; nothing wider than the screen. */
+.pp-health__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pp-health__head h2 { margin: 0; }
+.pp-health__sub { margin: 18px 0 6px; font-size: 15px; font-weight: 600; color: var(--fg); }
+.pp-needs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.pp-need { display: grid; gap: 2px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--rule); min-width: 0; }
+.pp-need__label { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.pp-need__n { color: var(--muted); font-weight: 400; }
+.pp-need__who { display: flex; flex-wrap: wrap; gap: 0 14px; min-width: 0; }
+.pp-need__who a { color: var(--accent); overflow-wrap: anywhere; }
+.pp-row--health { grid-template-columns: minmax(0, 1fr); }
+.pp-health__facts { margin-top: 4px; gap: 0; font-size: 14px; }
+.pp-health__facts > div { padding: 6px 0; }
+.pp-health__facts > div:last-child { border-bottom: 0; }
+.pp-health__finder { margin: 0 0 4px; display: grid; gap: 2px; }
+.pp-health__how { color: var(--muted); font-size: 13px; }
+.cc-app .pp-health__finder a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.pp-connection { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

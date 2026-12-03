@@ -14,6 +14,7 @@ import { FlashBox } from "../MloChrome";
 import PageHead from "../PageHead";
 import { TechSteps } from "../NotOnYet";
 import { AskOwnerButton } from "../FixIt";
+import { portalStatuses } from "@/lib/partners/health-service";
 import { EveryoneElse, ExampleBanner, Headline, HiddenList, MoreToLook, RankedList, exampleView, type CardCtx, type FinderView } from "./FinderSections";
 import "../mlo.css";
 import "./finder.css";
@@ -79,7 +80,9 @@ export default async function AgentFinder({ searchParams }: { searchParams: Prom
     const s = p.toString();
     return `/mlo/finder${s ? `?${s}` : ""}`;
   };
-  const ctx: CardCtx = { example, now: view.now, portalReady: partnerPortalReady(DESTS), from: qs({}) };
+  // D113: who is already in your Agent M8 portal (the card links to them instead of inviting again).
+  const portal = !example && owner ? await portalStatuses(owner).catch(() => undefined) : undefined;
+  const ctx: CardCtx = { example, now: view.now, portalReady: partnerPortalReady(DESTS), from: qs({}), portal };
 
   return (
     <PageShell>

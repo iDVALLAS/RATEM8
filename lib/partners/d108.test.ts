@@ -254,10 +254,10 @@ describe("D108 shared deals, messages, notices and the closings calendar", () =>
     expect(t.hidden).toBe(1);
     const r = await buildExport(lo, NOW);
     const names = unzipNames(r.file);
-    expect(names.has("partner-portal-messages.csv")).toBe(true);
-    expect(names.get("partner-portal-messages.csv")).toContain("Appraisal ordered.");
+    expect(names.has("partner-messages.csv")).toBe(true);
+    expect(names.get("partner-messages.csv")).toContain("Appraisal ordered.");
     // Not in another loan officer's download.
-    expect(unzipNames((await buildExport(lo2, NOW)).file).get("partner-portal-messages.csv") ?? "").not.toContain("Appraisal ordered.");
+    expect(unzipNames((await buildExport(lo2, NOW)).file).get("partner-messages.csv") ?? "").not.toContain("Appraisal ordered.");
   });
 
   it("writes milestone notices in fixed words that pass the email checks", () => {

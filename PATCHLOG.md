@@ -10773,3 +10773,117 @@ Decisions the owner can change
 
 Next up
 - D113.
+
+## D113 — Agent M8: partnership health, for the loan officer only (2026-12-03)
+
+Owner (2026-12-02): "wire in anything relevant for future". Build prompt patch D113: on `/mlo/partners` and in the
+morning email (counts and names only), partners who haven't signed in for 30 days, unread messages over 24 hours, deals
+with an agent waiting on an answer, co-marketing shares to settle; the Partner assistant (D54/D101) checks in with
+portal partners first from a `portal-check-in` playbook, unapproved until the owner says yes, never offering anything
+of value; Download everything adds `partners.csv`, `partner-messages.csv` and `comarketing.csv`. The task brief adds:
+connect the portal with Agent Finder (health per agent: deals shared, buyers sent with consent, loans closed together
+from the LO's own loans, last contact, portal activity; Finder signals on a partner: brokerage changed, gone quiet,
+producers not in the portal → "Invite to Agent M8"; Finder's "Your connection" shows portal status). Health is the LO's
+own planning view: never shown to agents, never a ranking, nothing tied to referral volume (RESPA section 8). No vendor
+or state-file fact reaches a model.
+
+Files
+- New: lib/partners/health.ts (pure), lib/partners/health-service.ts, app/mlo/partners/HealthSection.tsx,
+  lib/partners/d113.test.ts.
+- Changed: lib/content/partner-portal.ts (`PP_HEALTH`), app/mlo/partners/{page.tsx, [id]/page.tsx, partners.css},
+  app/mlo/finder/{page.tsx, FinderSections.tsx, [id]/page.tsx}, lib/partners/join.ts (links the agent into Agent
+  Finder), lib/finder/service.ts (`finderAgentFromPartner` takes `contactId`), lib/finder/sources.ts (`agent_m8` no
+  longer reserved), lib/partners/future.ts (`COMING.health` true), lib/digest.ts (`partnerLine`),
+  lib/agents/{playbooks.ts, runner.ts} (`portal-check-in`, `fromPortal`), lib/concierge/float/guide.ts (`PB_NAMED`
+  knows the playbook), lib/export/service.ts (three CSVs), lib/partners/d108.test.ts (new file name),
+  app/mlo/finder/finder.css, app/api/partner/dev-login/route.ts (`&health=1`, local only), CLAUDE.md.
+
+How it works
+1. `lib/partners/health.ts` (pure): `notSignedIn` (an active, joined partner with no sign-in, or none, for 30 days),
+   `unreadOld` (agent messages unread over 24 hours), `waitingOn` (a shared deal's thread whose last word is the
+   agent's, plus letter requests still waiting), `toSettle` (an agreed or done co-marketing plan paid first by one side
+   and not settled), `buyerFacts` (sent, and how many buyers said yes themselves on their own page). `healthNeeds` puts
+   every list in name order and skips removed partners; `HealthFacts` has no score, rank, tier or points field, and a
+   test swaps every volume figure to prove the order never moves. `healthDigestText` is one line of first names per
+   need (the build prompt's four only) and the link; "" when nothing needs the LO.
+2. `partnerHealth(actor)` (server): the book's partners (first 300 by name), their contacts, the LO's closed clients
+   whose `partnerUpdates` names the agent, Agent Finder's own book when the actor may read it (`finderBook`), then each
+   partner's messages, shared deals (active or paused), buyers, letters, co-marketing plans and touches. Loans closed
+   together = the LO's closed clients plus Finder's closings for that agent, counted once, never a vendor source. Last
+   contact = the newest portal message or non-failed text, email or call. "Changed brokerage" = a Finder `firm_change`
+   or `new_in_state` in the last year (with its "How we know"), else the brokerage the agent gave on joining when it
+   differs from the contact card. "Gone quiet" = Finder's `dormant_partner`. Assistants see their LO's health (no
+   invite list); another book's partners never appear; `PP_PORTAL="false"` or the LO's own switch off = nothing.
+3. `/mlo/partners#health` (after Check-ins): InfoTip (what it shows, that it isn't a score and why: RESPA section 8),
+   "Needs you" (each need with names linking to the partner page's anchor: General, Deals, Marketing or Health), then
+   "Each partner" in name order with the facts, and "Producers not on Agent M8 yet": up to five agents Agent Finder
+   shows as producers (top, strong, rising), still licensed, not hidden, not already in the portal, each with "Invite
+   to Agent M8" (`inviteToPortalAction.bind(null, agentId)`: adds the contact, then the D107 invite preview). Only an
+   LO who may invite sees them; the copy says an invitation offers nothing for joining or sending buyers.
+4. `/mlo/partners/<id>#health`: the same facts for one agent, read before the page marks their messages read.
+5. Agent Finder: the list's cards and the agent page show portal status (Not on / Invited to / On / paused / Removed
+   from Agent M8) with "Open their partner page"; an invited agent gets "Resend invite", one on the portal no Invite
+   button. When an agent joins, `finderAgentFromPartner` adds or updates their Finder agent (source `agent_m8`) with
+   what they typed, linked to their contact (`contactId`); never sent to a model.
+6. Morning email: "Agent M8: Haven't signed in for 30 days (2): Ana, Bo; … Open your partners: <link>" for active LOs
+   and team leads with the portal on (first names and counts, no brokerages, Finder facts or numbers).
+7. The Partner assistant (`fromPortal` in the team run, before the general partner moves): an active joined partner
+   whose contact is an agent, not on hold, not snoozed ("Remind me in 2 weeks"), with nothing from the LO side (portal
+   message, text, email or call) for 30 days gets "Check in with <name> (Agent M8)" from `portal-check-in` (email to the
+   agent, marketing: "It's been a little while… If a question about financing comes up, for you or a buyer, I'm glad to
+   help. You can also reach me in Messages on Agent M8."). A draft until the owner approves the playbook, then a send
+   through the gate and Compliance like every agent message (D54/D103 exact-words rule). The general "Touch base" for the
+   same agent gives way; a list check-in (D101) skips them. It never reads buyers sent or loans closed.
+8. Download everything: `partners.csv` (agent, email, status, invited/joined/last sign-in, text updates, deals shared
+   now, buyers sent and said yes, closed together, last contact, brokerage change, quiet; alphabetical; no score),
+   `comarketing.csv` (each plan, its cost lines, each side's share in dollars, why that split, agreed/settled dates and
+   the record) and `partner-messages.csv` (D108's `partner-portal-messages.csv` renamed to the build prompt's name).
+
+Verified
+- npm run verify: lint, check:copy, check:identity, check:licensing, 1872 vitest tests (+15 over 1857; 84 skipped), build,
+  check:bundle all pass.
+- lib/partners/d113.test.ts (15): the pure rules (30 days, 24 hours, waiting threads and letters, settle states, buyer
+  yes counts); name order whatever the volume figures, no score/rank/tier/points keys, removed partners need nothing; the
+  email line (first names only, the link, "" when clear); a seeded book: every fact, closed together counted once and
+  never from a vendor, Finder's firm change and quiet, the portal brokerage when Finder has nothing, the producer list
+  (a portal agent left out), another LO's partners never shown, assistants without producers, the switch off; portal
+  status by contact; a join links the Finder agent to the contact (and reuses the linked one); the team run's
+  `portal:pp1` draft from `portal-check-in` passing Compliance, no generic touch-base for that agent, nothing when
+  snoozed or recently written, a send once approved; the three CSVs, own book only; the playbook offers nothing of
+  value; nothing on the agent's side (app/partner, app/api/partner, the agent-facing lib/partners files) imports health;
+  no health file calls a model.
+
+QA
+Local `next start` on 3221 (PP_DEV_LOGIN=1, CC_DEV_LOGIN=1; memory stores; no Anthropic, email or texting key). The
+partner dev login takes `&health=1` (local only): an agent message unread for two days, an answer the agent is waiting
+on (with `deal=1`), the open house agreed (with `marketing=1`), and in Agent Finder this agent's brokerage change plus a
+producer from the LO's own feed who isn't on the portal.
+- Screenshots (scratchpad d113/, 30), 390/1280 × Night/Paper: /mlo/partners and its #health (all five needs showing,
+  each partner, the producer with Invite to Agent M8), the partner's page and its #health, /mlo/finder (the partner's
+  card reads "On Agent M8" instead of Invite; the producer keeps Invite), the partner's and the producer's Finder pages,
+  and "Your connection" ("On Agent M8 · Open their partner page"). No 4xx/5xx, no horizontal overflow, one h1, no page
+  errors. The agent's /partner, Deals, Messages and More show none of it.
+- Found and fixed: the "Your connection" link inherited body text color (now the accent, finder.css). The same
+  in-health "Open in Agent Finder" link is fixed in D114 (a selector that missed).
+- buttons.mjs, text-fit.mjs and pages.mjs over these pages: run in D114 with the new page lists.
+
+Not verified
+- Neon storage, real email (the morning email line was tested through `partnerDigestLine` only).
+
+Counsel list (D113)
+- Partnership health as the LO's own planning view: alphabetical, no score or ranking, never shown to agents, never
+  deciding what an agent gets (the InfoTip says why: RESPA section 8).
+- The `portal-check-in` playbook's words (unapproved until the owner says yes).
+- "Producers not on Agent M8 yet": vendor-fed production tiers shown to the LO as people to invite; the copy says an
+  invitation offers nothing for joining or sending buyers.
+- The morning email's Agent M8 line (first names only).
+
+Decisions the owner can change
+- 30 days without a sign-in; unread over 24 hours; check-ins after 30 days quiet (the D112 number).
+- "Changed brokerage" looks back a year; up to five producers at once; the first 300 partners by name on one page.
+- The morning email names the build prompt's four needs only (brokerage changes and quiet partners stay on the page).
+- `partner-portal-messages.csv` is now `partner-messages.csv`.
+- The `pp_events` seam in `lib/partners/future.ts` (`PortalEvent`) stays unwritten: health reads the stores directly.
+
+Next up
+- D114.

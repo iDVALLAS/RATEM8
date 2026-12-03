@@ -6,7 +6,8 @@ import { contactStore, type Contact } from "@/lib/contacts/store";
 import { openPortalSession, REMEMBER_TTL_MS } from "@/lib/partners/auth";
 import { PP_SESSION } from "@/lib/partners/doors";
 import { INVITE_TTL_MS, inviteToken } from "@/lib/partners/invite";
-import { partnerStore, type Partner } from "@/lib/partners/store";
+import { partnerStore, type Partner, type PartnerUser } from "@/lib/partners/store";
+import type { FinderAgent, FinderEvent, VendorStats } from "@/lib/finder/types";
 import { pipelineStore, type Loan } from "@/lib/pipeline/store";
 import { ppDevLogin } from "@/lib/partners/switch";
 import { CONNECT_TTL_MS, connectToken, sendBuyer } from "@/lib/partners/referrals";
@@ -24,6 +25,8 @@ import { CONNECT_TTL_MS, connectToken, sendBuyer } from "@/lib/partners/referral
  *   …&marketing=1                        D111: also an open house plan sent to this agent to agree (the real path)
  *   …&note=1                             D112: also this month's market note, saved and shared (the real path); lands on Learn
  *   …&quiet=1                            D112: the agent joined 40 days ago (a check-in reminder shows for the loan officer)
+ *   …&health=1                           D113: an unread message, a waiting answer (with deal=1), the plan agreed (with
+ *                                        marketing=1), a brokerage change and a producer in Agent Finder
  */
 async function seedDeals(owner: string, by: string, agent: Contact, now: Date) {
   const at = now.toISOString();
@@ -40,6 +43,35 @@ async function seedDeals(owner: string, by: string, agent: Contact, now: Date) {
     await pipelineStore().put({ id: `L_${key}_${agent.id}`.slice(0, 60), ownerUserId: owner, externalId: key, source: "dev", contactId: id, borrowerName: `${first} ${last}`, purpose: "Purchase", loanType: null, amount: null, noteRate: null, milestone: "Application Taken", milestoneAt: at, history: [], keyDates: { application: null, lockExpires: null, appraisal: null, clearToClose: null, closing: null }, agentName: null, closed: false, dead: false, updatedAt: at, ...over });
   }
 }
+async function seedHealth(owner: string, p: Partner, user: PartnerUser, agent: Contact, url: URL, now: Date, landing: string) {
+  const store = partnerStore();
+  const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+  const msgs = await store.messages(p.id);
+  if (!msgs.some((m) => m.id === `ppm_devh_${p.id}`)) {
+    await store.putMessage({ id: `ppm_devh_${p.id}`, partnerId: p.id, loanId: "general", from: "agent", by: user.email, body: "Do you have time next week to talk through a buyer class?", at: ago(2), readAt: null });
+    if (url.searchParams.get("deal") === "1") await store.putMessage({ id: `ppm_devw_${p.id}`, partnerId: p.id, loanId: `L_dev-ann_${agent.id}`.slice(0, 60), from: "agent", by: user.email, body: "Has the appraisal been scheduled?", at: ago(0.2), readAt: null });
+  }
+  const pieceId = landing.startsWith("/partner/marketing/") ? decodeURIComponent(landing.slice("/partner/marketing/".length)) : null;
+  if (pieceId) {
+    const { agreePiece } = await import("@/lib/partners/comarketing");
+    const x = await store.piece(pieceId);
+    const lo = await accountStore().userById(owner);
+    if (x?.terms && lo) await agreePiece(user, { partner: p, lo, loFirst: (lo.name || "").split(/\s+/)[0] ?? "" }, pieceId, x.terms, url.origin, now);
+  }
+  const { finderStore } = await import("@/lib/finder/store");
+  const at = now.toISOString();
+  const base = { ownerUserId: owner, licenseState: "WA", licenseNumber: null, licenseKey: null, emailHashes: [], city: "Seattle", state: "WA", details: [], removed: [], closings: [], vendorPrev: null, vendorRaw: null, hidden: false, createdAt: at, updatedAt: at };
+  const vendor = (firm: string, units: number): VendorStats => ({ vendor: "retr", at: ago(20).slice(0, 10), firm, buyerUnits: units, sellerUnits: null, buyerVolume: null, sellerVolume: null, partnerLoanCount: null, partnerLos: [], loansByType: {} });
+  const mine = `fa_devh_${agent.id}`.slice(0, 60);
+  const agents: FinderAgent[] = [
+    { ...base, id: mine, firstName: agent.firstName, lastName: agent.lastName, firm: "Harbor Point Realty", vendor: vendor("Harbor Point Realty", 14), sources: ["own_loans", "vendor_retr"], contactId: agent.id },
+    { ...base, id: `fa_devh_prod_${owner}`.slice(0, 60), firstName: "Robin", lastName: "Producer", firm: "Lakeview Homes", vendor: vendor("Lakeview Homes", 40), sources: ["vendor_retr"], contactId: null },
+  ];
+  await finderStore().putAgents(agents);
+  const ev: FinderEvent = { id: `fe_devh_${agent.id}`.slice(0, 60), ownerUserId: owner, agentId: mine, subject: null, kind: "firm_change", at: ago(25).slice(0, 10), source: "vendor_retr", origin: "delivery", detail: { from: "Example Realty", to: "Harbor Point Realty" } };
+  await finderStore().addEvents([ev]);
+}
+
 export async function GET(req: Request) {
   if (!ppDevLogin()) return new NextResponse("Not found", { status: 404 });
   await ensureOwner();
@@ -106,6 +138,10 @@ export async function GET(req: Request) {
       landing = `/partner/marketing/${encodeURIComponent(s.id)}`;
     }
   }
+  // D113: &health=1 gives Partnership health something to show: an agent message unread for two days, an answer the
+  // agent is waiting on (with deal=1), the open house agreed (with marketing=1), and Agent Finder facts: this agent's
+  // brokerage change and a producer from the loan officer's own feed who isn't on the portal yet.
+  if (url.searchParams.get("health") === "1") await seedHealth(lo.id, p, user!, c, url, now, landing);
   // D112: &note=1 saves and shares this month's market note through the real path; lands on Learn.
   if (url.searchParams.get("note") === "1") {
     const { saveNote, shareNote } = await import("@/lib/partners/notes");

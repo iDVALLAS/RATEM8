@@ -20,6 +20,7 @@ import { TEXT_CONSENT, PORTAL as P } from "@/lib/content/partner-portal";
 import { partnerStore, type Partner, type PartnerUser } from "./store";
 import { readInviteToken, loPortalOn } from "./invite";
 import { portalOn } from "./switch";
+import { finderAgentFromPartner } from "@/lib/finder/service";
 
 export type JoinView = { partner: Partner; email: string; loName: string; loFirst: string; existing: PartnerUser | null };
 
@@ -83,6 +84,10 @@ export async function completeJoin(token: string, input: JoinInput, now = new Da
   const partner: Partner = { ...v.partner, partnerUserId: user.id, status: "active", joinedAt: at, settings: { ...v.partner.settings, textUpdates: textRecorded } };
   await store.putPartner(partner);
   await accountStore().audit({ at, actor: `partner:${user.id}`, action: "partner.join", detail: { partnerId: partner.id, textUpdates: textRecorded } });
+  // D113: the agent shows on the loan officer's Agent Finder (source "Agent M8 sign-ups"), linked to their agent
+  // contact, with only what they typed here. Never sent to a model; a failure never stops the join.
+  const [first, ...rest] = user.name.split(/\s+/);
+  await finderAgentFromPartner(partner.ownerUserId, { firstName: first ?? "", lastName: rest.join(" "), brokerage: user.brokerage, licenseState: user.licenseState, licenseNumber: user.licenseNo, email: user.email, phone: user.phone, contactId: partner.agentContactId }, now).catch(() => null);
   return { ok: true, user, partner, textRecorded };
 }
 

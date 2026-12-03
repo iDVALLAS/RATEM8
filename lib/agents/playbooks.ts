@@ -123,6 +123,18 @@ export const PLAYBOOKS: Playbook[] = [
     subject: "Checking in, {first}",
     body: "Hi {first},\n\nIt's {myFirst} with {company}. It's been a little while, so I wanted to check in and see how things are going for you in {area}.\n\nIf any of your buyers have questions about financing, I'm glad to walk them through their options. Would a short call this month work?\n\n{myFirst}",
   },
+  // D113: agents on Agent M8 come first in the Partner's check-ins. Unapproved until the loan officer says yes (D103).
+  {
+    id: "portal-check-in",
+    agent: "partner",
+    label: "Agent M8 partner: check-in",
+    when: "An agent on your Agent M8 you haven't written to in 30 days (not snoozed). Agent M8 partners come before other check-ins. Nothing of value is offered.",
+    channel: "email",
+    to: "agent",
+    purpose: "marketing",
+    subject: "Checking in, {first}",
+    body: "Hi {first},\n\nIt's {myFirst}. It's been a little while since we caught up, so I wanted to check in and see how things are going for you in {area}.\n\nIf a question about financing comes up, for you or a buyer, I'm glad to help. You can also reach me in Messages on Agent M8.\n\n{myFirst}",
+  },
   {
     id: "list-lead-follow-up",
     agent: "finder",
