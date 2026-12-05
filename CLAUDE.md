@@ -214,7 +214,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     D77 contact page and list (`app/mlo/contacts/[id]/{ContactTabs,CallButton,EditDetails}.tsx`, `AddPerson.tsx`, `lib/contacts/{manage,merge,editing,reach,timeline}.ts`,
     copy `lib/content/contact-page.ts`): header card (badge + "Calls OK · Texts: your word only · Email OK", tags), sticky `.cc-contact-actions`
     (Call = gate-checked and logged, then tel:; Text/Email/Note open the composer; Remind me; Add to campaign), the Concierge's draft inline;
-    tabs (D115: Details first and open by default) Details (Edit via `updateContactAction.bind(null, id)`, Merge with…) · Loan & agent · Permission,
+    tabs Details (D115: first and open by default; Edit via `updateContactAction.bind(null, id)`, Merge with…) · Conversation (newest-first timeline) · Loan & agent · Permission,
     old `#anchors` open their tab. A new phone clears line/DNC/RND checks and a new phone or email appends a "reset" (nothing on file, never a stop)
     for each granted pair; stops stay. "+ Add a person" records provenance (prior employer = held). Merge (same book and kind, `canSee`, confirm box,
     bound): the other record's consent rows are copied in as history (`mergedFrom`, which `summarize`/`liveEntries` ignore), a stop on either stays,
