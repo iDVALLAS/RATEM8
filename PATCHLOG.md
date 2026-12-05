@@ -11112,3 +11112,12 @@ Verified: `npm run verify` green (1903 tests). Email section screenshot at 1280/
 Not verified: timing on production after a quiet stretch (to measure after the promote); the contact page in a browser.
 Decisions open: turning on Microsoft 365 needs an Entra app registration and two Vercel settings (Technical steps on
 /mlo/email). A true "other provider" connection (SMTP with an app password) would be its own patch and a new dependency.
+
+## Promote — D115 to production (2026-12-05)
+
+- **Owner's word:** "yes go ahead with #1 but also a couple other things…", under the standing "yes promote each one when it passes".
+- **Verify:** `npm run verify` green (1903 vitest tests).
+- **Red team:** the remote runner passed 43/43 against the preview of commit c677ff8 (`ratem-8-ehs0bxsnj`).
+- **Deployed:** commit c677ff8 as dpl_7UR87tRU6Q5y57ip34rmx5zyTTas, READY and aliased to loanm8.com.
+- **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on) in 0.9 s, `/sign-in` 200 in 0.9 s, `/mlo/email` sends a signed-out visitor to sign-in.
+- **Not verified:** a cold start after the database's 5-minute nap from a real phone (the remaining wait on the free Neon plan), and the signed-in Email and contact pages on production.
