@@ -238,10 +238,10 @@ export async function openSession(user: User, now = Date.now(), remember = false
 
 export async function userForSession(session: string | undefined, now = Date.now()): Promise<User | null> {
   if (!session) return null;
-  // D45: signed-up loan officers' records, before anything reads them.
-  await ensureRegistry();
+  // D45: signed-up loan officers' records, before anything reads them. D115: loaded alongside the
+  // session lookup (not before it), so a fresh server waits once; both finish before this returns.
   const store = accountStore();
-  const id = await store.sessionUser(sha256(session), iso(now));
+  const [id] = await Promise.all([store.sessionUser(sha256(session), iso(now)), ensureRegistry()]);
   if (!id) return null;
   const user = await store.userById(id);
   return user && user.status === "active" ? user : null;

@@ -11085,3 +11085,30 @@ Next up
 - **Site check:** on the production deployment `/api/health` returns 200 (`ok: true`, chat on), `/agents/remove` returns 200, and `/mlo/partners` sends a signed-out visitor to sign-in. Direct requests to loanm8.com from this session's new cloud machine got Vercel's Security Checkpoint (`x-vercel-mitigated: challenge`, a 403 that real browsers pass); `ratem-8.vercel.app/sign-in` answered 200. Not a code change. The firewall settings weren't readable from this session.
 - **Not verified:** the 37 live Agent M8 / market-note red-team cases (they need a key in the test run), Neon storage of the new tables, real email and texts to agents, and Safari or Firefox.
 - **Owner decisions open:** 44px theme-toggle dots site-wide; a follow-up on the public-page link-crawl timeouts (`/api/rates/available` staying pending when one tab loads pages back to back).
+
+## D115 — faster sign-in start, Details first, Microsoft and other email (2026-12-04)
+
+Owner (2026-12-04): "Loanm8/sign-in is very slow to start up"; "yes go ahead with #1"; the Email page shows Connect Gmail
+but not Microsoft, "or an 'other' just in case someone has an off brand business email"; "When I pull up a individual
+contact, I want the details to be showing by default first instead of conversation … details, conversation, call
+script, permission." Also asked where bulk actions are: the People list's tick boxes and bulk bar (D73/D78) already
+have Add to a campaign, tags, Record permission, do-not-call checks, assign, CSV and Delete.
+
+What was slow: on a fresh server (Vercel Hobby starts one after a quiet stretch) a signed-in visit to `/sign-in` or any
+`/mlo` page set up nine account tables one after another, then loaded the registry, then looked up the session, about 15
+database trips in a row, on a free-plan Neon database that also naps after 5 idle minutes.
+
+Files
+- lib/accounts/store.ts: `NeonAccountStore.init` sends the six tables at once; the column and two indexes wait only for
+  their own table (two trips instead of nine).
+- lib/accounts/auth.ts: `userForSession` runs the session lookup and `ensureRegistry` together; both finish before it returns.
+- lib/accounts/d115.test.ts: the six tables start before any answer, then three follow-ups, then the session lookup.
+- app/mlo/contacts/[id]/page.tsx, ContactTabs.tsx: Details first and the default; `?tab=` and #anchors (Text/Email/Note
+  open the Conversation composer) unchanged.
+- app/mlo/email/page.tsx: "Microsoft 365 isn't turned on yet." with the owner's Technical steps or, for everyone else,
+  "Ask the owner to turn this on"; `#other-email` explains other providers.
+
+Verified: `npm run verify` green (1903 tests). Email section screenshot at 1280/390 (Paper).
+Not verified: timing on production after a quiet stretch (to measure after the promote); the contact page in a browser.
+Decisions open: turning on Microsoft 365 needs an Entra app registration and two Vercel settings (Technical steps on
+/mlo/email). A true "other provider" connection (SMTP with an app password) would be its own patch and a new dependency.

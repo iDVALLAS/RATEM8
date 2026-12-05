@@ -7,11 +7,13 @@ import { decodeFlash } from "@/lib/mlo/flash";
 import { emailOn } from "@/lib/messaging/email";
 import { mailboxFor } from "@/lib/mail/service";
 import { PROVIDER_LABEL, providersOn, redirectUri } from "@/lib/mail/oauth";
+import type { MailProvider } from "@/lib/mail/store";
 import { requestOrigin } from "@/lib/mail/origin";
 import { FlashBox } from "../MloChrome";
 import { disconnectMailAction, testMailAction } from "./actions";
 import PageHead from "../PageHead";
 import NotOnYet, { TechSteps } from "../NotOnYet";
+import { AskOwnerButton } from "../FixIt";
 import { ConfirmHold } from "../hold/ActionPreview";
 import { Icon as HoldIcon } from "../icons";
 import { HOLD_COPY } from "@/lib/content/hold";
@@ -21,6 +23,7 @@ import "../mlo.css";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Email", robots: { index: false, follow: false } };
 
+const ALL_PROVIDERS: MailProvider[] = ["google", "microsoft"];
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }) : "not yet");
 
 /** /mlo/email — connect your own Gmail or Microsoft 365 mailbox, send-only (D52). */
@@ -82,6 +85,14 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
                   <a key={p} className="mlo-btn" href={`/api/cc/mail/start?provider=${p}`}>Connect {PROVIDER_LABEL[p]}</a>
                 ))}
               </div>
+              {/* D115: a provider that isn't turned on yet is named with its fix, never just left out. */}
+              {ALL_PROVIDERS.filter((p) => !on.includes(p)).map((p) => (
+                <div key={p} className="mlo-row-form" style={{ marginTop: 12, flexWrap: "wrap", gap: 10, alignItems: "center" }} data-mail-off={p}>
+                  <p className="mlo-note">{PROVIDER_LABEL[p]} isn&apos;t turned on yet.{owner ? " The Technical steps below say how." : ""}</p>
+                  {owner ? null : <AskOwnerButton what={`${PROVIDER_LABEL[p]} email`} />}
+                </div>
+              ))}
+              <p className="mlo-note" style={{ marginTop: 12 }} id="other-email"><strong>Another email provider?</strong> Many company mailboxes run on Google or Microsoft underneath (for example Microsoft 365 bought through GoDaddy), so try those first. If yours doesn&apos;t, you don&apos;t need to connect anything: {emailOn() ? "emails go from the platform address in your name, with replies to your own inbox." : "once the owner turns on email, emails go from the platform address in your name, with replies to your own inbox."}</p>
             </>
           ) : (
             <p className="mlo-note" style={{ marginTop: 8 }}>{emailOn() ? "Until it's turned on, emails go from the platform address in your name, with replies to your own inbox." : "Until then, Command Center can't send emails."}</p>

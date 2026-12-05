@@ -168,7 +168,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const timeline = buildTimeline(thread, c.notes, inCampaigns.map((e) => ({ campaign: campaignName.get(e.campaignId) ?? "Campaign", log: e.log })));
   const mergedName = new Map((c.mergedFrom ?? []).map((m) => [m.id, m.name]));
   const shownPairs = c.phone ? pairs : pairs.filter(([ch]) => !PHONE_CHANNELS.has(ch));
-  const initial = TABS.includes(sp.tab as (typeof TABS)[number]) ? sp.tab! : sp.merge || sp.mq ? "details" : sp.script ? "loan" : "conversation";
+  const initial = TABS.includes(sp.tab as (typeof TABS)[number]) ? sp.tab! : sp.merge || sp.mq ? "details" : sp.script ? "loan" : "details";
   const sub = [c.kind === "agent" ? c.agent?.brokerage || "Agent" : RELATIONSHIP_LABELS[c.relationship], [c.city, c.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const draft = drafts[0] ?? null;
   // D97: "Write it with M8" in the composers: the quick picks for who they are, and what the gate says right now.
@@ -1016,8 +1016,8 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           label={cp.tabs.label}
           initial={initial}
           tabs={[
-            { id: "conversation", label: cp.tabs.conversation, content: conversation },
             { id: "details", label: cp.tabs.details, content: details },
+            { id: "conversation", label: cp.tabs.conversation, content: conversation },
             { id: "loan", label: c.kind === "agent" ? cp.tabs.agentLoan : cp.tabs.loan, short: c.kind === "agent" ? undefined : cp.tabs.loanShort, content: loan },
             { id: "permission", label: cp.tabs.permission, content: permission },
           ]}

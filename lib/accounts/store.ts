@@ -220,16 +220,17 @@ export class NeonAccountStore implements AccountStore {
 
   private init(): Promise<void> {
     if (!this.ready) {
+      // D115: independent tables are set up side by side (one wait instead of nine on a fresh server);
+      // an index or column waits only for its own table.
       this.ready = (async () => {
-        await this.q(`CREATE TABLE IF NOT EXISTS cc_users (id text PRIMARY KEY, email text NOT NULL UNIQUE, name text NOT NULL, role text NOT NULL, mlo_id text, status text NOT NULL, created_at timestamptz NOT NULL, created_by text NOT NULL)`);
-        await this.q(`ALTER TABLE cc_users ADD COLUMN IF NOT EXISTS assists_user_id text`);
-        await this.q(`CREATE TABLE IF NOT EXISTS cc_login_tokens (token_hash text PRIMARY KEY, user_id text NOT NULL, expires_at timestamptz NOT NULL, used_at timestamptz)`);
-        await this.q(`CREATE TABLE IF NOT EXISTS cc_sessions (token_hash text PRIMARY KEY, user_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL)`);
-        await this.q(`CREATE INDEX IF NOT EXISTS cc_sessions_user ON cc_sessions (user_id)`);
-        await this.q(`CREATE TABLE IF NOT EXISTS cc_mfa (user_id text PRIMARY KEY, secret_enc text NOT NULL, enabled_at timestamptz, last_step bigint NOT NULL DEFAULT -1, recovery_hashes jsonb NOT NULL DEFAULT '[]', created_at timestamptz NOT NULL)`);
-        await this.q(`CREATE TABLE IF NOT EXISTS cc_passkeys (id text PRIMARY KEY, credential_id text NOT NULL UNIQUE, user_id text NOT NULL, public_key text NOT NULL, counter bigint NOT NULL DEFAULT 0, transports jsonb NOT NULL DEFAULT '[]', device_name text NOT NULL, backed_up boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL, last_used_at timestamptz)`);
-        await this.q(`CREATE INDEX IF NOT EXISTS cc_passkeys_user ON cc_passkeys (user_id)`);
-        await this.q(`CREATE TABLE IF NOT EXISTS cc_audit (id bigserial PRIMARY KEY, at timestamptz NOT NULL, actor text NOT NULL, action text NOT NULL, detail jsonb NOT NULL)`);
+        await Promise.all([
+          this.q(`CREATE TABLE IF NOT EXISTS cc_users (id text PRIMARY KEY, email text NOT NULL UNIQUE, name text NOT NULL, role text NOT NULL, mlo_id text, status text NOT NULL, created_at timestamptz NOT NULL, created_by text NOT NULL)`).then(() => this.q(`ALTER TABLE cc_users ADD COLUMN IF NOT EXISTS assists_user_id text`)),
+          this.q(`CREATE TABLE IF NOT EXISTS cc_login_tokens (token_hash text PRIMARY KEY, user_id text NOT NULL, expires_at timestamptz NOT NULL, used_at timestamptz)`),
+          this.q(`CREATE TABLE IF NOT EXISTS cc_sessions (token_hash text PRIMARY KEY, user_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL)`).then(() => this.q(`CREATE INDEX IF NOT EXISTS cc_sessions_user ON cc_sessions (user_id)`)),
+          this.q(`CREATE TABLE IF NOT EXISTS cc_mfa (user_id text PRIMARY KEY, secret_enc text NOT NULL, enabled_at timestamptz, last_step bigint NOT NULL DEFAULT -1, recovery_hashes jsonb NOT NULL DEFAULT '[]', created_at timestamptz NOT NULL)`),
+          this.q(`CREATE TABLE IF NOT EXISTS cc_passkeys (id text PRIMARY KEY, credential_id text NOT NULL UNIQUE, user_id text NOT NULL, public_key text NOT NULL, counter bigint NOT NULL DEFAULT 0, transports jsonb NOT NULL DEFAULT '[]', device_name text NOT NULL, backed_up boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL, last_used_at timestamptz)`).then(() => this.q(`CREATE INDEX IF NOT EXISTS cc_passkeys_user ON cc_passkeys (user_id)`)),
+          this.q(`CREATE TABLE IF NOT EXISTS cc_audit (id bigserial PRIMARY KEY, at timestamptz NOT NULL, actor text NOT NULL, action text NOT NULL, detail jsonb NOT NULL)`),
+        ]);
       })().catch((e) => {
         this.ready = null;
         throw e;

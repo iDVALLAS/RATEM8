@@ -214,7 +214,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     D77 contact page and list (`app/mlo/contacts/[id]/{ContactTabs,CallButton,EditDetails}.tsx`, `AddPerson.tsx`, `lib/contacts/{manage,merge,editing,reach,timeline}.ts`,
     copy `lib/content/contact-page.ts`): header card (badge + "Calls OK · Texts: your word only · Email OK", tags), sticky `.cc-contact-actions`
     (Call = gate-checked and logged, then tel:; Text/Email/Note open the composer; Remind me; Add to campaign), the Concierge's draft inline;
-    tabs Conversation (newest-first timeline) · Details (Edit via `updateContactAction.bind(null, id)`, Merge with…) · Loan & agent · Permission,
+    tabs (D115: Details first and open by default) Details (Edit via `updateContactAction.bind(null, id)`, Merge with…) · Loan & agent · Permission,
     old `#anchors` open their tab. A new phone clears line/DNC/RND checks and a new phone or email appends a "reset" (nothing on file, never a stop)
     for each granted pair; stops stay. "+ Add a person" records provenance (prior employer = held). Merge (same book and kind, `canSee`, confirm box,
     bound): the other record's consent rows are copied in as history (`mergedFrom`, which `summarize`/`liveEntries` ignore), a stop on either stays,
@@ -609,6 +609,10 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     `PP_DEV_LOGIN=1` (`qa-agent@example.com`) and audit `/partner/*` (portal cookie) plus the LO's partner/letter/plan/buyer/notes and Finder pages;
     `node scripts/qa/partners-a11y.mjs` (shared page audit `scripts/qa/a11y-audit.mjs`, also used by leads-a11y) audits names, 44px targets, 4.5:1
     and a keyboard walk in Night/Dim/Paper; eyebrow back links are 44px targets (`.cc-head .eyebrow > a`, no layout change).
+    D115 (owner 2026-12-04): faster first sign-in check on a fresh server (`NeonAccountStore` sets its tables up side by side; `userForSession`
+    looks up the session alongside `ensureRegistry`); the contact page opens on Details (order Details · Conversation · Call script/Loan · Permission;
+    `?tab=conversation` links unchanged); `/mlo/email` names a provider that isn't turned on yet with its fix (owner: Technical steps; others: Ask the
+    owner) and says what happens for other providers (`#other-email`: the platform address in their name, replies to them).
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -735,7 +739,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1902 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1903 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

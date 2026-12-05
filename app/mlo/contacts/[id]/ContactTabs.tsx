@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type TabDef = { id: string; label: string; /** A shorter label for phones. */ short?: string; content: React.ReactNode };
 
 /**
- * D77: the contact page's tabs (Conversation first). Every panel is rendered
+ * D77: the contact page's tabs (Details first since D115, owner 2026-12-04). Every panel is rendered
  * on the server; only the picked one shows. A link to a section in another
  * tab (#permission, #email, #script, the header's Note…) opens that tab, any
  * fold around the section, and scrolls to it, so old links keep working. The
