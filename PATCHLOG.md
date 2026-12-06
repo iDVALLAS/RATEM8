@@ -11168,6 +11168,11 @@ Files
 - scripts/qa/command-center.mjs: the bulk permission step drives the preview and its plain button.
 
 Verified: `npm run verify` green (1915 tests). Local server: the flow records for 10 past clients end to end (preview,
-confirmation, plain button, result line, the page then reads "10 already have text permission"); picks, mixed and whole-book
-pages at 390 and 1280 with no horizontal overflow.
+confirmation, plain button, result line, the page then reads "10 already have text permission"); an agents-only pick
+(12 agents from a list), a mixed pick and the whole-book page at 360/390/1280 with no horizontal overflow. Layout fixes
+from those screenshots: "Everything below" has its own top row (it was cut off in the phone's narrow corner), the step
+headings stay left with the fold arrow on the right, groups with nobody in them aren't shown. `command-center.mjs`: its
+bulk permission and rnd bulk steps pass on a fresh page; in the full run they fail after D79's known Inbox stall (the same
+cascade noted at D93 and D106: the tab stops responding after D79 and every later step times out).
+Red team 43/43 on the preview of eb49227.
 Not verified: Neon with 573 real agents (the tests use the memory store), Safari/Firefox.

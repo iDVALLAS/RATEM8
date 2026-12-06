@@ -13,7 +13,9 @@
 .cc-perm__see { margin-left: auto; color: var(--accent); min-height: 44px; display: inline-flex; align-items: center; }
 .cc-perm__grid { display: grid; grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; }
 .cc-perm__grid > * { min-height: 52px; padding: 8px 14px; display: flex; align-items: center; border-top: 1px solid var(--rule); min-width: 0; color: var(--fg-soft); }
-.cc-perm__grid > :nth-child(-n + 3) { border-top: 0; background: var(--bg-sunken); font-weight: 600; color: var(--fg); }
+/* "Everything below" has the top row to itself (it never fits a phone's narrow corner), then the two headings. */
+.cc-perm__grid > :first-child { grid-column: 1 / -1; border-top: 0; font-weight: 600; color: var(--fg); }
+.cc-perm__grid > :nth-child(n + 2):nth-child(-n + 4) { background: var(--bg-sunken); font-weight: 600; color: var(--fg); }
 .cc-perm__all, .cc-perm__cell { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
 .cc-perm input[type="checkbox"], .cc-perm input[type="radio"] { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
 .cc-perm__warn { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--cc-warn-bg, rgba(224, 168, 46, 0.16)); color: var(--fg); font-size: 14px; line-height: 1.45; }
@@ -41,7 +43,6 @@
 .cc-app .mlo-section.cc-perm[data-fold] > h2:first-child { justify-content: flex-start; }
 .cc-app .mlo-section.cc-perm[data-fold] > h2:first-child::after { margin-left: auto; }
 @media (min-width: 1000px) {
-  .cc-perm__togs { display: grid; grid-template-columns: repeat(2, max-content); }
   .cc-perm__row { grid-template-columns: 170px minmax(0, 1.4fr) minmax(220px, 1fr) 110px; }
   .cc-perm__res { flex-direction: column; gap: 2px; }
   .cc-perm__span { grid-column: 2 / -1; }

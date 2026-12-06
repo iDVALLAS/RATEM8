@@ -189,6 +189,7 @@ function Grid({ g, s, set }: { g: PickGroup; s: GroupSetting; set: (g: PickGroup
     <>
       <div className="cc-perm__grid" role="group" aria-label={R.step1}>
         <TriBox state={gridState(s.kinds)} onToggle={() => set(g, (x) => ({ ...x, kinds: toggleGrid(x.kinds) }))} label={R.everything} />
+        <span aria-hidden="true" />
         <span className="cc-perm__h">{P.service}</span>
         <span className="cc-perm__h">{P.marketing}</span>
         {CELL_ROWS.map((r) => {
