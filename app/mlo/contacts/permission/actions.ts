@@ -3,7 +3,9 @@
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/accounts/auth";
 import { encodeFlash } from "@/lib/mlo/flash";
-import { recordBulkConsent } from "@/lib/contacts/bulk-consent";
+import { recordPickedConsent, type Who } from "@/lib/contacts/bulk-consent";
+import { recordPermissionCopy as rp } from "@/lib/content/record-permission";
+import type { HoldResult } from "@/lib/hold/pending";
 import { checkLines, recordDncBulk, recordRndBulk } from "@/lib/messaging/service";
 import { importPeople } from "@/lib/contacts/imports";
 import { importCheckCopy as kc } from "@/lib/content/import-check";
@@ -27,32 +29,50 @@ export async function lineCheckScopeAction(scope: string): Promise<void> {
   redirect(`/mlo/contacts/permission?${sc ? `${sc}&` : ""}f=${encodeFlash({ ok: !!r && r.checked > 0, lines: [r ? kc.lineDone(r) : kc.noTwilio] })}#lines`);
 }
 
-export async function bulkConsentAction(fd: FormData): Promise<void> {
+/** D116: who a bound action covers, from the page's own address part (`import=…`, a scope, or `since=…`). */
+function whoOf(bound: string): Who {
+  const p = new URLSearchParams(String(bound).slice(0, 20_000));
+  const imp = p.get("import") ?? "";
+  const since = Number(p.get("since"));
+  return { importId: IMP.test(imp) ? imp : null, scope: IMP.test(imp) ? "" : checkScope(p), since: since >= 1990 && since <= 2100 ? since : null };
+}
+
+function pickedInput(fd: FormData): { raw: unknown; confirms: { ours: boolean; aiVoice: boolean } } {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(String(fd.get("settings") ?? "").slice(0, 20_000));
+  } catch {
+    raw = null;
+  }
+  return { raw, confirms: { ours: fd.get("ours") === "on", aiVoice: fd.get("aiVoice") === "on" } };
+}
+
+/** D116 (D104 hold): hold → 5 seconds → this. Bound: `recordPickedNowAction.bind(null, who)`. */
+export async function recordPickedNowAction(bound: string, fd: FormData): Promise<HoldResult> {
+  const u = await currentUser();
+  if (!u) return { ok: false, error: "Sign in again.", fix: { href: "/sign-in", label: "Sign in" } };
+  const { raw, confirms } = pickedInput(fd);
+  const r = await recordPickedConsent(u, whoOf(bound), raw, confirms);
+  return r.ok ? { ok: true, message: rp.done(r) } : { ok: false, error: r.error };
+}
+
+/** The same without JavaScript: records, then back to the page with the result. */
+export async function recordPickedAction(bound: string, fd: FormData): Promise<void> {
   const u = (await currentUser()) ?? redirect("/sign-in");
-  const on = (k: string) => fd.get(k) === "on";
-  const since = Number(fd.get("since"));
-  // D93: from an import (or people picked on Contacts), only those people; each one checked with canSee.
-  const imp = String(fd.get("import") ?? "");
-  const sc = checkScope(new URLSearchParams(String(fd.get("scope") ?? "").slice(0, 20_000)));
-  const people = IMP.test(imp) ? await importPeople(u, imp) : sc ? await scopePeople(u, sc) : null;
-  const back = IMP.test(imp) ? `import=${imp}&` : sc ? `${sc}&` : "";
-  const r = await recordBulkConsent(u, {
-    channels: [...(on("text") ? (["text"] as const) : []), ...(on("ai_call") ? (["ai_call"] as const) : [])],
-    purposes: [...(on("service") ? (["service"] as const) : []), ...(on("marketing") ? (["marketing"] as const) : [])],
-    evidence: fd.get("evidence") === "web_form" ? "web_form" : "written",
-    proof: String(fd.get("proof") ?? ""),
-    confirms: { namesUs: on("namesUs"), canProduce: on("canProduce"), coversAiVoice: on("coversAiVoice") },
-    sinceYear: since >= 1990 && since <= 2100 ? since : null,
-    onlyIds: people ? new Set(people.map((c) => c.id)) : null,
-  });
-  const line = r.ok ? `Recorded for ${r.people} past ${r.people === 1 ? "client" : "clients"}. Their pages show it under Permission, with where the proof is.` : r.error;
-  redirect(`/mlo/contacts/permission?${back}f=${encodeFlash({ ok: r.ok, lines: [line] })}#record`);
+  const { raw, confirms } = pickedInput(fd);
+  const who = whoOf(bound);
+  const r = await recordPickedConsent(u, who, raw, confirms);
+  const back = who.importId ? `import=${who.importId}&` : who.scope ? `${who.scope}&` : who.since ? `since=${who.since}&` : "";
+  redirect(`/mlo/contacts/permission?${back}f=${encodeFlash({ ok: r.ok, lines: [r.ok ? rp.done(r) : r.error] })}#record`);
 }
 
 export async function rndBulkAction(fd: FormData): Promise<void> {
   const u = (await currentUser()) ?? redirect("/sign-in");
   const r = await recordRndBulk(u, String(fd.get("rows") ?? ""), String(fd.get("source") ?? ""));
-  redirect(`/mlo/contacts/permission?f=${encodeFlash({ ok: r.updated > 0, lines: [`Reassigned-number results recorded for ${r.updated} ${r.updated === 1 ? "contact" : "contacts"}${r.skipped ? `; ${r.skipped} line${r.skipped === 1 ? "" : "s"} skipped (not yours, or not phone, date, answer)` : ""}.`] })}#rnd`);
+  // D116: back to the same people (an import, a selection or a list).
+  const imp = String(fd.get("import") ?? "");
+  const sc = checkScope(new URLSearchParams(String(fd.get("scope") ?? "").slice(0, 20_000)));
+  redirect(`/mlo/contacts/permission?${IMP.test(imp) ? `import=${imp}&` : sc ? `${sc}&` : ""}f=${encodeFlash({ ok: r.updated > 0, lines: [`Reassigned-number results recorded for ${r.updated} ${r.updated === 1 ? "contact" : "contacts"}${r.skipped ? `; ${r.skipped} line${r.skipped === 1 ? "" : "s"} skipped (not yours, or not phone, date, answer)` : ""}.`] })}#rnd`);
 }
 
 export async function dncBulkAction(fd: FormData): Promise<void> {

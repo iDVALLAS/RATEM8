@@ -115,7 +115,7 @@ export const contactListsCopy = {
   checkNote: "Opens Record permission for just these people: the do-not-call list to upload, and a phone-type check with its cost shown first.",
   // D93: the permission you already hold, recorded for just the people picked (past clients; anyone who said stop is left out).
   permissionGo: "Record permission for these people",
-  permissionNote2: "Opens Record permission for just these people. It covers past clients who signed consent, says where the proof is, and never overrides anyone who said stop.",
+  permissionNote2: "Opens Record permission for just these people. Set what they said yes to and how you know once, for all of them at once. It never overrides anyone who said stop.",
   pickMember: "Team member",
   assign: "Assign",
   assignNote: "They move to that loan officer's book. Permission on file stays with each person; campaigns they're in stop.",

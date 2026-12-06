@@ -26,85 +26,121 @@
  *    `canSee`, every count worked out again here; agents, stops, holds,
  *    previous employers' lists and do-not-call left out; each entry carries
  *    the import's id so undoing the import takes it back
+ *  - D116: the page covers the people you picked (an import, a selection or a
+ *    list) or your whole book's past clients, split into past clients,
+ *    agents, leads and everyone else, each with its own settings and proof
+ *    (rules in ./pick-consent.ts). Your word is recorded as your word; the
+ *    send gate decides what it allows.
  */
 import { accountStore, type User } from "@/lib/accounts/store";
 import { contactsImportCopy } from "@/lib/content/contacts-import";
 import { eventId, leadEventStore } from "@/lib/leads/events";
 import { importedLeadCallable, isImportedLead } from "@/lib/leads/backfill";
-import { BOOK_CAP, CONSENT_BATCH, contactStore, listAll, PICKER_CAP, type Contact, type ConsentEntry, type Evidence, type Purpose } from "./store";
-import { canSee, summarize } from "./service";
+import { BOOK_CAP, CONSENT_BATCH, contactStore, listAll, PICKER_CAP, type Contact, type ConsentEntry } from "./store";
+import { canSee } from "./service";
 import { getImport } from "./imports";
 import { chunks, entriesFor, selection, sortPeople, type Entry, type Kinds, type LeftOut } from "./import-consent";
+import { HOWS, PICK_GROUPS, PROOF_MAX, pickEntries, pickPairs, pickProblem, sortPicked, type PickEntry, type PickGroup, type PickLeft, type PickSettings, type PickSorted } from "./pick-consent";
+import { importPeople } from "./imports";
+import { checkScope, scopePeople } from "./scope";
+import { recordPermissionCopy } from "@/lib/content/record-permission";
+import { z } from "zod";
 import { MAX_CONTACT_TAGS, sameTag } from "./tags";
 
-export type BulkConsentInput = {
-  /** "text" and/or "ai_call". */
-  channels: ("text" | "ai_call")[];
-  purposes: Purpose[];
-  evidence: Extract<Evidence, "written" | "web_form">;
-  /** Where the signed permission lives (for example, "TCPA consent in our application, signed at application, copies in ARIVE"). */
-  proof: string;
-  /** The loan officer confirms each of these. */
-  confirms: { namesUs: boolean; canProduce: boolean; coversAiVoice: boolean };
-  /** Only clients whose loan closed in or after this year (optional). */
-  sinceYear?: number | null;
-  /** D93: only these people (an import's, or the ones picked on Contacts). */
-  onlyIds?: ReadonlySet<string> | null;
-};
+// ---- D116: Record permission for the people you picked (or the whole book's past clients) ----
 
-export type BulkPreview = { eligible: Contact[]; skipped: { stopped: number; held: number; priorEmployer: number; notPastClient: number } };
+/** Who the page covers: an import's people, the people picked on Contacts or a list (`scope`), else your past clients. */
+export type Who = { importId: string | null; scope: string; since: number | null };
+export type WhoMode = "import" | "picked" | "book";
 
-export async function previewBulk(actor: User, sinceYear: number | null = null, onlyIds?: ReadonlySet<string> | null): Promise<BulkPreview> {
-  const { contacts: all } = await listAll({ ownerUserId: actor.id, kind: "contact" });
-  const contacts = onlyIds ? all.filter((c) => onlyIds.has(c.id)) : all;
-  const consents = await contactStore().consentsFor(contacts.map((c) => c.id));
-  const out: BulkPreview = { eligible: [], skipped: { stopped: 0, held: 0, priorEmployer: 0, notPastClient: 0 } };
-  for (const c of contacts) {
-    if (c.ownerUserId !== actor.id) continue;
-    if (c.relationship !== "past_client") {
-      out.skipped.notPastClient++;
-      continue;
-    }
-    if (sinceYear && !(c.loan?.closedOn && Number(c.loan.closedOn.slice(0, 4)) >= sinceYear)) continue;
-    if (c.locked) {
-      out.skipped.held++;
-      continue;
-    }
-    if (c.provenance === "prior_employer") {
-      out.skipped.priorEmployer++;
-      continue;
-    }
-    const s = summarize(consents.filter((e) => e.contactId === c.id));
-    if (Object.values(s).some((p) => p.service.evidence === "revoked" || p.marketing.evidence === "revoked")) {
-      out.skipped.stopped++;
-      continue;
-    }
-    out.eligible.push(c);
-  }
+/** The people a page covers, each one the viewer may see; the whole book means your own past clients (closed in or after `since`). */
+export async function whoPeople(actor: User, who: Who): Promise<{ mode: WhoMode; people: Contact[]; importId: string | null }> {
+  const imp = who.importId && IMP.test(who.importId) ? who.importId : null;
+  if (imp) return { mode: "import", people: await importPeople(actor, imp), importId: imp };
+  const sc = checkScope(new URLSearchParams(who.scope.slice(0, 20_000)));
+  if (sc) return { mode: "picked", people: await scopePeople(actor, sc), importId: null };
+  const { contacts } = await listAll({ ownerUserId: actor.id, kind: "contact" });
+  const since = who.since && who.since >= 1990 && who.since <= 2100 ? who.since : null;
+  return { mode: "book", people: contacts.filter((c) => c.relationship === "past_client" && (!since || (!!c.loan?.closedOn && Number(c.loan.closedOn.slice(0, 4)) >= since))), importId: null };
+}
+
+async function logsFor(people: readonly Contact[]): Promise<ConsentEntry[]> {
+  const out: ConsentEntry[] = [];
+  for (const part of chunks(people.map((c) => c.id), 500)) out.push(...(await contactStore().consentsFor(part)));
   return out;
 }
 
-export async function recordBulkConsent(actor: User, input: BulkConsentInput, now = new Date()): Promise<{ ok: true; people: number; entries: number } | { ok: false; error: string }> {
-  if (actor.role === "assistant") return { ok: false, error: "Only the loan officer can record permission for their clients." };
-  const channels = [...new Set(input.channels)].filter((c) => c === "text" || c === "ai_call");
-  const purposes = [...new Set(input.purposes)].filter((p) => p === "service" || p === "marketing");
-  const proof = input.proof.trim();
-  if (!channels.length || !purposes.length) return { ok: false, error: "Pick what the permission covers." };
-  if (input.evidence !== "written" && input.evidence !== "web_form") return { ok: false, error: "Pick how they gave it." };
-  if (proof.length < 12) return { ok: false, error: "Say where the signed permission is (the form, and where copies are kept)." };
-  if (!input.confirms.namesUs || !input.confirms.canProduce) return { ok: false, error: "Confirm both points before recording." };
-  if (channels.includes("ai_call") && !input.confirms.coversAiVoice) return { ok: false, error: "For M8 calls, confirm the permission covers calls with an artificial or AI voice." };
-  const { eligible } = await previewBulk(actor, input.sinceYear ?? null, input.onlyIds ?? null);
+const countsOf = (s: PickSorted<Contact>) => Object.fromEntries(PICK_GROUPS.map((g) => [g, s.groups[g].length])) as Record<PickGroup, number>;
+
+export type PickedPreview = { mode: WhoMode; total: number; counts: Record<PickGroup, number>; have: Record<PickGroup, number>; left: PickLeft; canRecord: boolean };
+
+/** What the page shows at the top: who's in each group, who already has text permission, and who's left alone. Saves nothing. */
+export async function previewPicked(actor: User, who: Who): Promise<PickedPreview> {
+  return previewOf(actor, await whoPeople(actor, who));
+}
+
+/** The same, for people the page already read with `whoPeople`. */
+export async function previewOf(actor: User, w: { mode: WhoMode; people: Contact[] }): Promise<PickedPreview> {
+  const { mode, people } = w;
+  const sorted = sortPicked(people, await logsFor(people), actor.id);
+  return { mode, total: people.length, counts: countsOf(sorted), have: sorted.have, left: sorted.left, canRecord: actor.role !== "assistant" && actor.status === "active" };
+}
+
+const Cells = z.object({ textService: z.boolean(), textMarketing: z.boolean(), callService: z.boolean(), callMarketing: z.boolean(), aiCall: z.boolean() }).strict();
+const Setting = z.object({ on: z.boolean(), kinds: Cells, how: z.enum(HOWS), proof: z.string().max(2000) }).strict();
+export const PickSettingsSchema = z.object({ past: Setting, agents: Setting, leads: Setting, others: Setting }).strict();
+
+export type PickedResult = { ok: true; people: number; entries: number; already: number; byGroup: Record<PickGroup, number> } | { ok: false; error: string };
+
+/**
+ * Records the yes for every ticked group, worked out again here from the server's own reading of who's covered
+ * (never the browser's counts). Left alone: holds, previous employers' lists, stops, and anyone outside your own book.
+ */
+export async function recordPickedConsent(actor: User, who: Who, raw: unknown, confirms: { ours: boolean; aiVoice: boolean }, now = new Date()): Promise<PickedResult> {
+  const c = recordPermissionCopy;
+  if (actor.status !== "active" || actor.role === "assistant") return { ok: false, error: c.err.assistant };
+  const parsed = PickSettingsSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: c.err.bad };
+  const settings = parsed.data as PickSettings;
+  const { people, importId } = await whoPeople(actor, who);
+  const logs = await logsFor(people);
+  const sorted = sortPicked(people, logs, actor.id);
+  const counts = countsOf(sorted);
+  const problem = pickProblem(settings, counts, confirms);
+  if (problem) return { ok: false, error: c.err[problem] };
   const at = now.toISOString();
-  const store = contactStore();
-  const stamp = `${proof.slice(0, 400)} (recorded for past clients by ${actor.email}, ${at.slice(0, 10)})`;
-  let entries = 0;
-  for (const c of eligible) for (const channel of channels) for (const purpose of purposes) {
-    await store.addConsent({ contactId: c.id, channel, purpose, granted: true, evidence: input.evidence, proof: stamp, at, actor: actor.email });
-    entries++;
+  const day = at.slice(0, 10);
+  const logOf = new Map<string, ConsentEntry[]>();
+  for (const e of logs) logOf.set(e.contactId, [...(logOf.get(e.contactId) ?? []), e]);
+  const write: PickEntry[] = [];
+  const byGroup = Object.fromEntries(PICK_GROUPS.map((g) => [g, 0])) as Record<PickGroup, number>;
+  const allowed: Contact[] = [];
+  let already = 0;
+  for (const g of PICK_GROUPS) {
+    const s = settings[g];
+    if (!s.on) continue;
+    const proof = s.proof.trim().replace(/\s+/g, " ").slice(0, PROOF_MAX);
+    // Past clients' permission counts from the loan's closing for the reassigned-number check (lib/messaging/service.ts reads this mark).
+    const stamp = g === "past" ? `${proof} (recorded for past clients by ${actor.email}, ${day})` : `${proof} (recorded by ${actor.email}, ${day})`;
+    for (const p of sorted.groups[g]) {
+      const es = pickEntries(p.id, s, logOf.get(p.id) ?? [], { proof: stamp.slice(0, 500), at, actor: actor.email, importId });
+      if (!es.length) already++;
+      write.push(...es);
+      allowed.push(p);
+      byGroup[g]++;
+    }
   }
-  await accountStore().audit({ at, actor: actor.email, action: "consent.bulk_grant", detail: { people: eligible.length, entries, channels: channels.join(","), purposes: purposes.join(","), evidence: input.evidence, aiVoice: channels.includes("ai_call"), sinceYear: input.sinceYear ?? null, ...(input.onlyIds ? { scoped: input.onlyIds.size } : {}), proof: proof.slice(0, 200) } });
-  return { ok: true, people: eligible.length, entries };
+  const store = contactStore();
+  for (const part of chunks(write, CONSENT_BATCH)) await store.addConsents(part);
+  await refreshLeadEvents(actor.id, allowed, logOf, write).catch(() => 0);
+  const how = (g: PickGroup) => (settings[g].on && counts[g] ? `${g}:${settings[g].how}:${pickPairs(settings[g]).map((x) => `${x.channel}.${x.purpose}`).join("+")}` : "");
+  await accountStore().audit({
+    at,
+    actor: actor.email,
+    action: "consent.bulk_grant",
+    detail: { people: allowed.length, entries: write.length, already, ...byGroup, groups: PICK_GROUPS.map(how).filter(Boolean).join(" "), ...sorted.left, importId, scoped: who.scope ? people.length : null },
+  });
+  return { ok: true, people: allowed.length, entries: write.length, already, byGroup };
 }
 
 // ---- D96: the permission pop-up after an import ----
@@ -212,12 +248,12 @@ export async function recordImportConsent(actor: User, importId: string, input: 
 }
 
 /** Imported leads whose import event already exists: "you can call" read again with the new entries. */
-async function refreshLeadEvents(owner: string, allowed: Contact[], logOf: Map<string, ConsentEntry[]>, written: Entry[]): Promise<number> {
+async function refreshLeadEvents(owner: string, allowed: Contact[], logOf: Map<string, ConsentEntry[]>, written: readonly (Entry | PickEntry)[]): Promise<number> {
   const leads = allowed.filter(isImportedLead);
   if (!leads.length) return 0;
   const events = leadEventStore();
   const byId = new Map((await events.list(owner)).map((e) => [e.id, e]));
-  const newOf = new Map<string, Entry[]>();
+  const newOf = new Map<string, (Entry | PickEntry)[]>();
   for (const e of written) newOf.set(e.contactId, [...(newOf.get(e.contactId) ?? []), e]);
   const changes = leads.flatMap((c) => {
     const ev = byId.get(eventId(owner, c.id, "import"));

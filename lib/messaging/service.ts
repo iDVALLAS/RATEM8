@@ -264,10 +264,13 @@ export async function recordRndBulk(actor: User, text: string, source: string, n
   return { updated, skipped };
 }
 
-/** D21: this user's numbers that need a Reassigned Numbers Database check before texts or M8 calls, with the date to check from. */
-export async function rndNeeded(actor: User, now = new Date()): Promise<{ phone: string; since: string; name: string }[]> {
+/**
+ * D21: this user's numbers that need a Reassigned Numbers Database check before texts or M8 calls, with the date to check from.
+ * D116: `people` limits it to the people on the page (an import's, a selection or a list), as `dncNeeded` does.
+ */
+export async function rndNeeded(actor: User, now = new Date(), people?: Contact[]): Promise<{ phone: string; since: string; name: string }[]> {
   const store = contactStore();
-  const { contacts } = await listAll({ ownerUserId: actor.id, kind: "contact" }, { store });
+  const contacts = people ?? (await listAll({ ownerUserId: actor.id, kind: "contact" }, { store })).contacts;
   const consents = await store.consentsFor(contacts.map((c) => c.id));
   const out: { phone: string; since: string; name: string }[] = [];
   for (const c of contacts) {

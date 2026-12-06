@@ -4,133 +4,153 @@ import PageShell from "@/app/mlo/CcShell";
 import { decodeFlash } from "@/lib/mlo/flash";
 import { listTenants } from "@/lib/pricing/tenants";
 import { requireViewer } from "@/lib/mlo/page-auth";
-import { previewBulk } from "@/lib/contacts/bulk-consent";
+import { previewOf, whoPeople, type Who } from "@/lib/contacts/bulk-consent";
 import { dncNeeded, LINE_BATCH, linesNeeded, rndNeeded } from "@/lib/messaging/service";
 import { lookupPriceUsd, twilioConfig } from "@/lib/messaging/twilio";
-import { getImport, importPeople } from "@/lib/contacts/imports";
-import { checkScope, scopePeople } from "@/lib/contacts/scope";
+import { checkScope } from "@/lib/contacts/scope";
 import { importCheckCopy as kc } from "@/lib/content/import-check";
+import { recordPermissionCopy as R } from "@/lib/content/record-permission";
 import { FlashBox, MloNav } from "../../MloChrome";
-import { bulkConsentAction, dncBulkAction, lineCheckImportAction, lineCheckScopeAction, rndBulkAction } from "./actions";
+import { dncBulkAction, lineCheckImportAction, lineCheckScopeAction, recordPickedAction, recordPickedNowAction, rndBulkAction } from "./actions";
+import PickConsent from "./PickConsent";
 import "../../mlo.css";
+import "./permission.css";
 import PageHead from "@/app/mlo/PageHead";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Record permission", robots: { index: false, follow: false } };
 
-/** /mlo/contacts/permission — put the permission you already hold for past clients on file (D12.2). */
+const IMP = /^imp_[A-Za-z0-9_-]{6,40}$/;
+
+/**
+ * /mlo/contacts/permission — put the permission you already hold on file (D12.2).
+ * D116 (owner 2026-12-05): the people you picked come first (an import, a selection on Contacts or a list), split into
+ * past clients, agents, leads and everyone else, with one simple way to set all of them at once; with nobody picked,
+ * your whole book's past clients. Then the checks before the first text, counted for the same people.
+ */
 export default async function BulkPermission({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const v = await requireViewer();
   const tenant = listTenants()[0];
   const me = v.user;
   const since = Number(sp.since) >= 1990 && Number(sp.since) <= 2100 ? Number(sp.since) : null;
-  const need = me ? await rndNeeded(me) : [];
-  // D75: "Check do-not-call and phone type for these N people" from an import's done screen: this section limited to its people.
-  const run = me && /^imp_[A-Za-z0-9_-]{6,40}$/.test(sp.import ?? "") ? await getImport(me, sp.import!) : null;
-  // D78: or the people picked on Contacts (`ids=`), or a whole list (`scope=list&…`), each checked with canSee.
-  const scope = !run ? checkScope(sp) : "";
-  const picked = me && scope ? await scopePeople(me, scope) : null;
-  const people = me && run ? await importPeople(me, run.id) : picked;
-  // D93: recording permission from an import (or a selection) covers only those people.
-  const p = me ? await previewBulk(me, since, people ? new Set(people.map((c) => c.id)) : null) : null;
-  const dncNeed = me ? await dncNeeded(me, new Date(), people ?? undefined) : [];
+  const importId = IMP.test(sp.import ?? "") ? sp.import! : null;
+  const who: Who = { importId, scope: importId ? "" : checkScope(sp), since };
+  const w = me ? await whoPeople(me, who) : null;
+  const p = me && w ? await previewOf(me, w) : null;
+  const scoped = !!w && w.mode !== "book";
+  const people = scoped ? w!.people : undefined;
+  const now = new Date();
+  const [dncNeed, rnd] = me ? await Promise.all([dncNeeded(me, now, people), rndNeeded(me, now, people)]) : [[], []];
   const lineNeed = people ? linesNeeded(people) : [];
   const price = lookupPriceUsd();
+  // The address part the bound actions and the check forms carry, so every step stays on the same people.
+  const bound = w?.importId ? `import=${w.importId}` : scoped ? who.scope : since ? `since=${since}` : "";
+  const seeHref = w?.importId ? `/mlo/contacts?import=${w.importId}` : scoped && who.scope.startsWith("scope=list") ? `/mlo/contacts?${who.scope.replace(/^scope=list&?/, "")}` : null;
+  const title = !p ? R.title.book : p.mode === "import" ? R.title.import(p.total) : p.mode === "picked" ? R.title.picked(p.total) : R.title.book;
+  const hidden = (
+    <>
+      {w?.importId ? <input type="hidden" name="import" value={w.importId} /> : null}
+      {scoped && !w?.importId ? <input type="hidden" name="scope" value={who.scope} /> : null}
+    </>
+  );
 
   return (
     <PageShell>
       <div className="mlo-wrap">
-        <PageHead k="permission" eyebrow={<><Link href="/mlo/contacts">← Contacts</Link></>} title="Record permission for past clients" />
+        <PageHead k="permission" eyebrow={<><Link href="/mlo/contacts">← Contacts</Link>{scoped ? ` · ${w!.importId ? R.eyebrowImport : R.eyebrowPicked}` : ""}</>} title={title} />
         <MloNav current="contacts" tenantId={tenant.id} admin={v.admin} signedIn={!!me} />
         <FlashBox flash={decodeFlash(sp.f)} />
-        {!me || !p ? (
+        {!me || !p || !w ? (
           <section className="mlo-section"><p className="mlo-note"><Link href="/sign-in">Sign in with your email</Link> first.</p></section>
         ) : (
           <>
-            <section className="mlo-section">
-              <h2>{p.eligible.length} past {p.eligible.length === 1 ? "client" : "clients"} {run ? kc.recordFromImport : scope ? kc.recordFromPicked : ""}this would cover</h2>
-              <p className="mlo-note">
-                If your clients signed permission for calls and texts (for example, the consent in your loan application), record it here so your contact rules can see it. Each person gets an entry in their permission log saying where the proof is. It never overrides anyone who said stop.
-              </p>
-              <ul className="mlo-note" style={{ marginTop: 8, paddingLeft: "1.2em", listStyle: "disc" }}>
-                {p.skipped.stopped ? <li>{p.skipped.stopped} left out: they said stop.</li> : null}
-                {p.skipped.priorEmployer ? <li>{p.skipped.priorEmployer} left out: from a previous employer&apos;s system (permission given to another company doesn&apos;t carry over).</li> : null}
-                {p.skipped.held ? <li>{p.skipped.held} left out: on hold.</li> : null}
-                {(run || scope) && p.skipped.notPastClient ? <li>{kc.notPastClient(p.skipped.notPastClient)}</li> : null}
-              </ul>
-              <form method="get" className="mlo-row-form">
-                {run ? <input type="hidden" name="import" value={run.id} /> : null}
-                {scope ? Array.from(new URLSearchParams(scope)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />) : null}
-                <label className="mlo-field"><span>Only loans closed in or after (optional)</span><input name="since" inputMode="numeric" defaultValue={since ?? ""} placeholder="2022" /></label>
-                <button type="submit" className="mlo-btn mlo-btn--ghost">Update the count</button>
-              </form>
-            </section>
-
-            <form action={bulkConsentAction} className="mlo-section mlo-grid" id="record">
-              <h2>What they gave permission for</h2>
-              <input type="hidden" name="since" value={since ?? ""} />
-              {run ? <input type="hidden" name="import" value={run.id} /> : null}
-              {scope ? <input type="hidden" name="scope" value={scope} /> : null}
-              <label className="mlo-check"><input type="checkbox" name="text" defaultChecked /> <span>Texts from me</span></label>
-              <label className="mlo-check"><input type="checkbox" name="ai_call" /> <span>Recorded or AI-voice calls (voicemail drops and M8)</span></label>
-              <label className="mlo-check"><input type="checkbox" name="service" defaultChecked /> <span>About their loan or account</span></label>
-              <label className="mlo-check"><input type="checkbox" name="marketing" defaultChecked /> <span>Offers and check-ins</span></label>
-              <label className="mlo-field"><span>How they gave it</span>
-                <select name="evidence" defaultValue="written">
-                  <option value="written">Signed (on paper or e-signed)</option>
-                  <option value="web_form">A web form or online application checkbox</option>
-                </select>
-              </label>
-              <label className="mlo-field"><span>Where the proof is</span><input name="proof" required minLength={12} maxLength={400} placeholder="Call and text consent in our loan application, e-signed at application; copies in ARIVE" /></label>
-              <h2 style={{ marginTop: 8 }}>Confirm</h2>
-              <label className="mlo-check"><input type="checkbox" name="namesUs" /> <span>The permission names me or my current company (not a previous employer) and covers this phone number.</span></label>
-              <label className="mlo-check"><input type="checkbox" name="canProduce" /> <span>I can produce a copy for any of these clients if asked.</span></label>
-              <label className="mlo-check"><input type="checkbox" name="coversAiVoice" /> <span>For M8 calls: it covers calls made with an artificial, prerecorded or AI voice.</span></label>
-              <p className="mlo-note">Texts and M8 calls still follow everything else in your contact rules: do-not-call checks, daily limits, quiet hours and your licensed states. A client can still say stop at any time, and it ends texts and calls at once.</p>
-              <div><button type="submit" className="mlo-btn">Record permission for {p.eligible.length} {p.eligible.length === 1 ? "client" : "clients"}</button></div>
-            </form>
-
-            {(run || scope) && people ? (
-              <section className="mlo-section mlo-grid" id="lines">
-                <h2>{run ? kc.title(people.filter((c) => c.phone).length) : kc.listTitle(people.filter((c) => c.phone).length)}</h2>
-                <p className="mlo-note">{run ? kc.lead(run.files.join(", ")) : kc.listLead} <Link href="/mlo/contacts/permission#dnc">{kc.whole}</Link></p>
-                <h3 className="cc-card__title">{kc.lineTitle}</h3>
-                {lineNeed.length ? (
-                  <>
-                    <p className="mlo-note">{kc.lineNote(lineNeed.length, `$${(lineNeed.length * price).toFixed(2)}`, `$${price.toFixed(3)}`, LINE_BATCH)}</p>
-                    {twilioConfig() ? (
-                      <form action={run ? lineCheckImportAction.bind(null, run.id) : lineCheckScopeAction.bind(null, scope)} className="mlo-actions">
-                        <button type="submit" className="mlo-btn">{kc.lineButton(Math.min(LINE_BATCH, lineNeed.length), `$${(Math.min(LINE_BATCH, lineNeed.length) * price).toFixed(2)}`)}</button>
-                      </form>
-                    ) : <p className="mlo-note">{kc.noTwilio} <Link href="/mlo/setup-help?topic=texting">{kc.setUp}</Link></p>}
-                  </>
-                ) : <p className="mlo-note">{run ? kc.linesDone : kc.listDone}</p>}
+            {p.mode === "book" ? (
+              <section className="mlo-section mlo-grid">
+                <p className="mlo-note">{R.bookLead}</p>
+                <form method="get" className="mlo-row-form">
+                  <label className="mlo-field"><span>{R.since}</span><input name="since" inputMode="numeric" defaultValue={since ?? ""} placeholder="2022" /></label>
+                  <button type="submit" className="mlo-btn mlo-btn--ghost">{R.sinceGo}</button>
+                </form>
               </section>
             ) : null}
-            <form action={dncBulkAction} className="mlo-section mlo-grid" id="dnc">
-              {run ? <input type="hidden" name="import" value={run.id} /> : null}
-              {scope ? <input type="hidden" name="scope" value={scope} /> : null}
-              <h2>{run || scope ? kc.dncTitle : "Do-not-call checks for your whole book"}</h2>
-              <p className="mlo-note">Marketing calls and texts need a do-not-call check from the last 31 days. Upload this list to your DNC vendor (or the National Do Not Call Registry for your subscription), then paste the results here: one line each, <code>phone, yes or no</code> (yes = on a list). Include your state lists (for example, Texas) in the scrub.</p>
-              {dncNeed.length ? (
-                <details className="mlo-note"><summary>{dncNeed.length} {dncNeed.length === 1 ? "number needs" : "numbers need"} a check: copy this list to upload</summary><pre style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{dncNeed.map((n) => n.phone).join("\n")}</pre></details>
-              ) : <p className="mlo-note">Every number in your book has a current check.</p>}
-              <label className="mlo-field"><span>Results</span><textarea name="rows" rows={4} placeholder={"(206) 555-1234, no\n(425) 555-2222, yes"} /></label>
-              <label className="mlo-field"><span>Checked with</span><input name="source" maxLength={120} placeholder="Your DNC vendor, with state lists" /></label>
-              <div><button type="submit" className="mlo-btn">Record results</button></div>
-            </form>
 
-            <form action={rndBulkAction} className="mlo-section mlo-grid" id="rnd">
-              <h2>Then: check for reassigned numbers</h2>
-              <p className="mlo-note">Permission from an old application counts from when the loan closed. Before texts or M8 calls go to a number whose permission is more than 90 days old, check the FCC Reassigned Numbers Database (reassigned.us, or your vendor) from that date. Upload your list there, then paste the results here: one line each, <code>phone, date checked from, answer</code> (yes = disconnected since, no, or no data). A check is good for 30 days.</p>
-              {need.length ? (
-                <details className="mlo-note"><summary>{need.length} {need.length === 1 ? "number needs" : "numbers need"} a check: copy this list to upload</summary><pre style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{need.map((n) => `${n.phone},${n.since}`).join("\n")}</pre></details>
-              ) : <p className="mlo-note">No numbers need a check right now.</p>}
-              <label className="mlo-field"><span>Results</span><textarea name="rows" rows={4} placeholder={"(206) 555-1234, 2021-04-01, no\n(425) 555-2222, 2022-03-02, yes"} /></label>
-              <label className="mlo-field"><span>Checked with</span><input name="source" maxLength={120} placeholder="FCC Reassigned Numbers Database" /></label>
-              <div><button type="submit" className="mlo-btn">Record results</button></div>
-            </form>
+            <PickConsent
+              key={`${bound}:${p.total}`}
+              counts={p.counts}
+              have={p.have}
+              left={p.left}
+              total={p.total}
+              mode={p.mode}
+              canRecord={p.canRecord}
+              seeHref={seeHref}
+              action={recordPickedNowAction.bind(null, bound)}
+              fallback={recordPickedAction.bind(null, bound)}
+            />
+
+            <section className="mlo-section cc-perm" aria-labelledby="perm-checks">
+              <h2 id="perm-checks"><span className="cc-perm__num">✓</span> {R.checks.title(scoped ? w.people.length : null)}</h2>
+              {scoped ? <p className="mlo-note">{w.importId ? kc.lead("this import") : kc.listLead} <Link href="/mlo/contacts/permission#dnc">{kc.whole}</Link></p> : null}
+              <div className="cc-perm__checks">
+                {scoped ? (
+                  <div className="cc-perm__check" id="lines">
+                    <div className="cc-perm__checkhead">
+                      <div><strong>{R.checks.line}</strong><br /><span className="mlo-note">{lineNeed.length ? (twilioConfig() ? R.checks.lineNeed(lineNeed.length, `$${(lineNeed.length * price).toFixed(2)}`) : `${R.checks.lineNeed(lineNeed.length, `$${(lineNeed.length * price).toFixed(2)}`)} · ${R.checks.lineOff}`) : w.importId ? kc.linesDone : kc.listDone}</span></div>
+                      {!lineNeed.length ? <span className="cc-perm__ok">{R.checks.done}</span> : twilioConfig() ? (
+                        <form action={w.importId ? lineCheckImportAction.bind(null, w.importId) : lineCheckScopeAction.bind(null, who.scope)} className="mlo-actions">
+                          <button type="submit" className="mlo-btn">{kc.lineButton(Math.min(LINE_BATCH, lineNeed.length), `$${(Math.min(LINE_BATCH, lineNeed.length) * price).toFixed(2)}`)}</button>
+                        </form>
+                      ) : <Link className="mlo-btn mlo-btn--ghost" href="/mlo/setup-help?topic=texting">{kc.setUp}</Link>}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="cc-perm__check" id="dnc">
+                  <div className="cc-perm__checkhead">
+                    <div><strong>{R.checks.dnc}</strong><br /><span className="mlo-note">{dncNeed.length ? R.checks.dncNeed(dncNeed.length) : R.checks.none}</span></div>
+                    {!dncNeed.length ? <span className="cc-perm__ok">{R.checks.done}</span> : null}
+                  </div>
+                  {dncNeed.length ? (
+                    <>
+                      <details><summary>{R.checks.copy(dncNeed.length)}</summary><pre>{dncNeed.map((x) => x.phone).join("\n")}</pre></details>
+                      <details>
+                        <summary>{R.checks.paste}</summary>
+                        <form action={dncBulkAction} className="mlo-grid">
+                          {hidden}
+                          <p className="mlo-note">{R.checks.dncNote}</p>
+                          <label className="mlo-field"><span>Results</span><textarea name="rows" rows={4} placeholder={"(206) 555-1234, no\n(425) 555-2222, yes"} /></label>
+                          <label className="mlo-field"><span>Checked with</span><input name="source" maxLength={120} placeholder="Your DNC vendor, with state lists" /></label>
+                          <div><button type="submit" className="mlo-btn">Record results</button></div>
+                        </form>
+                      </details>
+                    </>
+                  ) : null}
+                </div>
+
+                <div className="cc-perm__check" id="rnd">
+                  <div className="cc-perm__checkhead">
+                    <div><strong>{R.checks.rnd}</strong><br /><span className="mlo-note">{rnd.length ? R.checks.rndNeed(rnd.length) : R.checks.none}</span></div>
+                    {!rnd.length ? <span className="cc-perm__ok">{R.checks.done}</span> : null}
+                  </div>
+                  {rnd.length ? (
+                    <>
+                      <details><summary>{R.checks.copy(rnd.length)}</summary><pre>{rnd.map((x) => `${x.phone},${x.since}`).join("\n")}</pre></details>
+                      <details>
+                        <summary>{R.checks.paste}</summary>
+                        <form action={rndBulkAction} className="mlo-grid">
+                          {hidden}
+                          <p className="mlo-note">{R.checks.rndNote}</p>
+                          <label className="mlo-field"><span>Results</span><textarea name="rows" rows={4} placeholder={"(206) 555-1234, 2021-04-01, no\n(425) 555-2222, 2022-03-02, yes"} /></label>
+                          <label className="mlo-field"><span>Checked with</span><input name="source" maxLength={120} placeholder="FCC Reassigned Numbers Database" /></label>
+                          <div><button type="submit" className="mlo-btn">Record results</button></div>
+                        </form>
+                      </details>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+              {scoped ? <p className="mlo-note"><Link href="/mlo/contacts/permission">{R.bookLink}</Link></p> : null}
+            </section>
           </>
         )}
       </div>

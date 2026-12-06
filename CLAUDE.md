@@ -613,6 +613,13 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     looks up the session alongside `ensureRegistry`); the contact page opens on Details (order Details · Conversation · Call script/Loan · Permission;
     `?tab=conversation` links unchanged); `/mlo/email` names a provider that isn't turned on yet with its fix (owner: Technical steps; others: Ask the
     owner) and says what happens for other providers (`#other-email`: the platform address in their name, replies to them).
+    D116 Record permission (`lib/contacts/pick-consent.ts` pure, `recordPickedConsent`/`previewPicked` in `lib/contacts/bulk-consent.ts`,
+    `app/mlo/contacts/permission/PickConsent.tsx`, copy `lib/content/record-permission.ts`): the picked people (import, ids or a list scope; else
+    your past clients) first, split past clients/agents/leads/everyone else; one kind = What did they say yes to? (2×2 texts/calls × service/
+    marketing, AI voice its own box) + How do you know (signed / online / your word, proof line follows) + Record it; more kinds = a row per group
+    (past + agents on). D104 preview + hold, one confirm (+ AI voice); server re-sorts; stops, holds, prior employer, other books left alone; your
+    word stays `attested` (the gate decides); a stronger yes replaces your word; past clients keep the "recorded for past clients" stamp; checks
+    (phone type, DNC, `rndNeeded(…, people)`) count only the picked people.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -739,7 +746,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1903 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1915 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

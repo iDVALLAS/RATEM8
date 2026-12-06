@@ -11121,3 +11121,53 @@ Decisions open: turning on Microsoft 365 needs an Entra app registration and two
 - **Deployed:** commit c677ff8 as dpl_7UR87tRU6Q5y57ip34rmx5zyTTas, READY and aliased to loanm8.com.
 - **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on) in 0.9 s, `/sign-in` 200 in 0.9 s, `/mlo/email` sends a signed-out visitor to sign-in.
 - **Not verified:** a cold start after the database's 5-minute nap from a real phone (the remaining wait on the free Neon plan), and the signed-in Email and contact pages on production.
+
+## D116 — Record permission: your picks first, one setting for all of them (2026-12-05)
+
+Owner (2026-12-05), after picking a list of 573 agents and pressing Record permission: "it should automatically put the
+573 people that I picked up top. It should let me dictate permissions for that group of people that I picked, and it
+should be very simple … I should be able to collectively change all of those permissions at once for those 573 people,
+and that should be at the top." Mockups A (one screen, picks first), B (steps) and C (a row per kind of person); owner:
+"Yes, perfect" to "A, switched to C's rows automatically whenever a pick holds more than one kind of person."
+
+Why the old page failed him: bulk permission covered only past clients (`kind: "contact"`), so 573 agents counted as 0
+with no line saying why; the picked count sat in the third card; the reassigned-number list counted the whole book
+("3,975 numbers"); three confirmations and several buttons.
+
+What it does now
+- The top card: picked (or past clients with nobody picked), how many will get it, and anyone left alone (said stop, on
+  hold or a previous employer's list, not in your book), the kinds of people in the pick, "See all N", and how many
+  already have text permission (kept as is).
+- One kind of person: 1 What did they say yes to? (texts and calls × about their loan / offers and check-ins, agents:
+  deal updates / check-ins and news; "Everything below"; AI-voice calls in their own box, never part of everything),
+  2 How do you know? (They signed it / They ticked a box online / They told me, each with a starting proof line that
+  follows the choice until you type your own), 3 Record it.
+- More than one kind: a row per group (past clients and agents ticked, leads and everyone else not), each with its own
+  toggles, how you know and proof, and how many it covers.
+- Record it: a D104 preview (what each group gets, proof, who's left alone), one confirmation ("given to me or my
+  current company … can show where it came from"), a second only for AI-voice calls, then the hold and 5-second undo.
+- The checks below (phone type, do-not-call, reassigned numbers) count only the picked people; the lists to copy and the
+  paste boxes are folds.
+- Rules: the server re-reads who's covered and re-sorts them (never the browser's counts). Your word is recorded as your
+  word: the send gate still decides, so on your word deal-update / about-their-loan texts and your own calls can go and
+  offer / check-in texts can't (the page says so beside the toggle). A pair already granted stays unless the new answer is
+  stronger (signed or online over your word). Never stops, holds, previous employers or another book; assistants can't
+  record. Past clients keep the "(recorded for past clients by …)" stamp so the reassigned-number date counts from the
+  loan's closing. Audit `consent.bulk_grant` with counts per group.
+
+Files
+- lib/contacts/pick-consent.ts (new, pure): groups, sorting, starting settings, proof lines, pairs, entries, problems.
+- lib/contacts/bulk-consent.ts: `whoPeople`, `previewPicked`/`previewOf`, `PickSettingsSchema` (zod strict),
+  `recordPickedConsent`; the old `previewBulk`/`recordBulkConsent` are gone.
+- lib/content/record-permission.ts (new): the page's words.
+- lib/messaging/service.ts: `rndNeeded(actor, now, people?)` counts only the people given.
+- app/mlo/contacts/permission/{page.tsx, PickConsent.tsx (new), permission.css (new), actions.ts}: bound
+  `recordPickedNowAction`/`recordPickedAction` keep the import, list or picks; the check forms keep them too.
+- lib/content/contact-lists.ts: the bulk bar's note.
+- Tests: lib/contacts/pick-consent.test.ts (10), lib/contacts/bulk-consent.test.ts (6, incl. 573 agents from a list).
+- scripts/qa/command-center.mjs: the bulk permission step drives the preview and its plain button.
+
+Verified: `npm run verify` green (1915 tests). Local server: the flow records for 10 past clients end to end (preview,
+confirmation, plain button, result line, the page then reads "10 already have text permission"); picks, mixed and whole-book
+pages at 390 and 1280 with no horizontal overflow.
+Not verified: Neon with 573 real agents (the tests use the memory store), Safari/Firefox.
