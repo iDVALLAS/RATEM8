@@ -11202,3 +11202,12 @@ named a brand, and "Gmail" was wrong for company mailboxes on Google Workspace.
 Verified: `npm run verify` green (1915 tests). Local server with Google on: the button opens both choices at 390 (Night,
 Paper) and 1280, no overflow, no "Connect Gmail" left, `?focus=email` opens the fold with the Google choice focused.
 Not verified: the real Google sign-in from the new button on production (same address as before).
+
+## Promote — D117 to production (2026-12-06)
+
+- **Owner's word:** "Shouldn't this connect email instead of connect GMAIL", under the standing "yes promote each one when it passes".
+- **Verify:** `npm run verify` green (1915 vitest tests).
+- **Red team:** the remote runner passed 43/43 against the preview of commit 16d166c (`ratem-8-jnrdw6425`).
+- **Deployed:** commit 16d166c as dpl_CMj4H3Pkjangc8bpAAUa5vU7CvRV, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
+- **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on); `/mlo/email` sends a signed-out visitor to sign-in.
+- **Not verified:** the signed-in Email page and a real Google sign-in from the new button on production.
