@@ -620,6 +620,9 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     (past + agents on). D104 preview + hold, one confirm (+ AI voice); server re-sorts; stops, holds, prior employer, other books left alone; your
     word stays `attested` (the gate decides); a stronger yes replaces your word; past clients keep the "recorded for past clients" stamp; checks
     (phone type, DNC, `rndNeeded(…, people)`) count only the picked people.
+    D117 (owner 2026-12-06): `/mlo/email` has one "Connect your email" button (`details.cc-mailpick`) that asks "How do you sign in to your
+    email?": With Google (Gmail or Google Workspace) / With Microsoft (Outlook or Microsoft 365), a choice not turned on yet shows its fix in
+    place; `PROVIDER_LABEL` is now "Google"/"Microsoft"; the Concierge's `?focus=email` opens it on the first choice.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:

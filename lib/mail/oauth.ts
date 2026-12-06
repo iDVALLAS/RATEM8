@@ -20,7 +20,7 @@ export function providerConfig(p: MailProvider): Cfg | null {
   return id && secret ? { clientId: id, clientSecret: secret } : null;
 }
 export const providersOn = (): MailProvider[] => (["google", "microsoft"] as const).filter((p) => !!providerConfig(p));
-export const PROVIDER_LABEL: Record<MailProvider, string> = { google: "Gmail", microsoft: "Microsoft 365" };
+export const PROVIDER_LABEL: Record<MailProvider, string> = { google: "Google", microsoft: "Microsoft" };
 
 /** The exact address to register with Google and Microsoft. */
 export const redirectUri = (origin: string, p: MailProvider) => `${origin.replace(/\/+$/, "")}/api/cc/mail/callback/${p}`;

@@ -131,7 +131,7 @@ describe("Gmail and Microsoft 365, send-only (D52)", () => {
     expect(m.status).toBe("connected");
     expect(JSON.stringify(m)).not.toContain('"r1"');
     expect(unseal(m.refreshSealed)).toBe("r1");
-    expect(await mailboxFor(me)).toMatchObject({ provider: "google", email: "pat@co.com", label: "Gmail" });
+    expect(await mailboxFor(me)).toMatchObject({ provider: "google", email: "pat@co.com", label: "Google" });
   });
 
   it("refuses a connection without send permission or a lasting token", async () => {

@@ -11185,3 +11185,20 @@ Not verified: Neon with 573 real agents (the tests use the memory store), Safari
 - **Deployed:** commit 342381b as dpl_E7je1qWoXbXUuQqGWob7uWUP9EGX, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
 - **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on); `/mlo/contacts/permission` sends a signed-out visitor to sign-in.
 - **Not verified:** recording permission for a real 573-agent list on production (Neon), Safari/Firefox.
+
+## D117 — "Connect your email" instead of "Connect Gmail" (2026-12-06)
+
+Owner (2026-12-06, screenshot of `/mlo/email` on a phone): "Shouldn't this connect email instead of connect GMAIL". The button
+named a brand, and "Gmail" was wrong for company mailboxes on Google Workspace.
+
+- `app/mlo/email/page.tsx`: one "Connect your email" button (a `<details class="cc-mailpick">`, works with no JS) opens
+  "How do you sign in to your email?" with With Google ("Gmail, or a company email run by Google Workspace") and With
+  Microsoft ("Outlook or Microsoft 365, including one bought through GoDaddy"); a choice that isn't turned on yet shows
+  "Not turned on yet." with its fix (owner: the Technical steps; others: Ask the owner), in place of the old separate line.
+- `lib/mail/oauth.ts` `PROVIDER_LABEL` "Google"/"Microsoft" (connected line, Reconnect, errors).
+- `lib/concierge/float/focus.ts`: `?focus=email` lands on the first choice (the fold opens).
+- `app/mlo/mlo.css` `.cc-mailpick*` (44px choices, no button margin of its own per D72); `scripts/qa/command-center.mjs` looks for the new words.
+
+Verified: `npm run verify` green (1915 tests). Local server with Google on: the button opens both choices at 390 (Night,
+Paper) and 1280, no overflow, no "Connect Gmail" left, `?focus=email` opens the fold with the Google choice focused.
+Not verified: the real Google sign-in from the new button on production (same address as before).

@@ -945,7 +945,7 @@ fs.writeFileSync(CSV, 'First Name,Last Name,Mobile Phone,Email,State,Contact Typ
   await step('email page (D52)', async () => {
     await page.goto(B + '/mlo/email');
     const t = (await page.locator('main').textContent()) ?? '';
-    console.log('email page:', t.includes('Connect Gmail') ? 'Connect Gmail shown' : 'no connect button', '|', t.includes('/api/cc/mail/callback/google') ? 'redirect URI shown' : 'no redirect URI');
+    console.log('email page:', t.includes('Connect your email') ? 'Connect your email shown' : 'no connect button', '|', t.includes('/api/cc/mail/callback/google') ? 'redirect URI shown' : 'no redirect URI');
     if (!t.includes('Send only.')) problems.push('[email page] missing how-it-works');
     const r = await page.request.get(B + '/api/cc/mail/start?provider=google', { maxRedirects: 0 });
     const loc = r.headers()['location'] ?? '';

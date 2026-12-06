@@ -14,7 +14,7 @@ export const FOCUS_TARGETS: Record<string, { page: string; selectors: string[] }
   /** After a save on Getting started: back to Your details, where the message and the new value are. */
   saved: { page: "/mlo/welcome", selectors: ["#details .mlo-flash", "#details"] },
   signature: { page: "/mlo/signature", selectors: ['.sig-paste[role="textbox"]', ".sig-typed__box"] },
-  email: { page: "/mlo/email", selectors: ['a.mlo-btn[href^="/api/cc/mail/start"]', ".cc-noton .mlo-btn", ".cc-noton"] },
+  email: { page: "/mlo/email", selectors: ['a.cc-mailpick__opt[href^="/api/cc/mail/start"]', 'details.cc-mailpick', ".cc-noton .mlo-btn", ".cc-noton"] },
   texting: { page: "/mlo/text-setup", selectors: ['input[name="legalName"]', "#status .mlo-btn"] },
   timezone: { page: "/mlo/settings", selectors: ['select[name="timeZone"]'] },
   alerts: { page: "/mlo/settings", selectors: ['#alerts input[name="leadAlert"]:checked', '#alerts input[name="leadAlert"]'] },

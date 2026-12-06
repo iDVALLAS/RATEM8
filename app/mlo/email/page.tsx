@@ -24,6 +24,11 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Email", robots: { index: false, follow: false } };
 
 const ALL_PROVIDERS: MailProvider[] = ["google", "microsoft"];
+/** D117: what each choice in "Connect your email" covers, in the words people use for their own mailbox. */
+const PICK: Record<MailProvider, { title: string; sub: string }> = {
+  google: { title: "With Google", sub: "Gmail, or a company email run by Google Workspace" },
+  microsoft: { title: "With Microsoft", sub: "Outlook or Microsoft 365, including one bought through GoDaddy" },
+};
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }) : "not yet");
 
 /** /mlo/email — connect your own Gmail or Microsoft 365 mailbox, send-only (D52). */
@@ -80,18 +85,32 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
           ) : on.length ? (
             <>
               <p className="mlo-note" style={{ marginTop: 8 }}>Connect the mailbox your company gave you. You&apos;ll sign in with Google or Microsoft and allow one thing: sending email as you.</p>
-              <div className="mlo-row-form" style={{ marginTop: 12, flexWrap: "wrap", gap: 10 }}>
-                {on.map((p) => (
-                  <a key={p} className="mlo-btn" href={`/api/cc/mail/start?provider=${p}`}>Connect {PROVIDER_LABEL[p]}</a>
-                ))}
-              </div>
-              {/* D115: a provider that isn't turned on yet is named with its fix, never just left out. */}
-              {ALL_PROVIDERS.filter((p) => !on.includes(p)).map((p) => (
-                <div key={p} className="mlo-row-form" style={{ marginTop: 12, flexWrap: "wrap", gap: 10, alignItems: "center" }} data-mail-off={p}>
-                  <p className="mlo-note">{PROVIDER_LABEL[p]} isn&apos;t turned on yet.{owner ? " The Technical steps below say how." : ""}</p>
-                  {owner ? null : <AskOwnerButton what={`${PROVIDER_LABEL[p]} email`} />}
+              {/* D117: one "Connect your email" button; the choice is how you sign in to your email, not a brand name. */}
+              <details className="cc-mailpick" data-open-on="connect-email">
+                <summary className="mlo-btn">Connect your email</summary>
+                <div className="cc-mailpick__panel">
+                  <p className="cc-mailpick__ask">How do you sign in to your email?</p>
+                  <ul className="cc-mailpick__list">
+                    {ALL_PROVIDERS.map((p) => (
+                      <li key={p} data-mail-off={on.includes(p) ? undefined : p}>
+                        {on.includes(p) ? (
+                          <a className="cc-mailpick__opt" href={`/api/cc/mail/start?provider=${p}`}>
+                            <strong>{PICK[p].title}</strong>
+                            <span>{PICK[p].sub}</span>
+                          </a>
+                        ) : (
+                          <div className="cc-mailpick__opt cc-mailpick__opt--off">
+                            <strong>{PICK[p].title}</strong>
+                            <span>{PICK[p].sub}</span>
+                            <span>Not turned on yet.{owner ? " The Technical steps below say how." : ""}</span>
+                            {owner ? null : <AskOwnerButton what={`${PROVIDER_LABEL[p]} email`} />}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              ))}
+              </details>
               <p className="mlo-note" style={{ marginTop: 12 }} id="other-email"><strong>Another email provider?</strong> Many company mailboxes run on Google or Microsoft underneath (for example Microsoft 365 bought through GoDaddy), so try those first. If yours doesn&apos;t, you don&apos;t need to connect anything: {emailOn() ? "emails go from the platform address in your name, with replies to your own inbox." : "once the owner turns on email, emails go from the platform address in your name, with replies to your own inbox."}</p>
             </>
           ) : (
