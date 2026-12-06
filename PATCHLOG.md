@@ -11176,3 +11176,12 @@ bulk permission and rnd bulk steps pass on a fresh page; in the full run they fa
 cascade noted at D93 and D106: the tab stops responding after D79 and every later step times out).
 Red team 43/43 on the preview of eb49227.
 Not verified: Neon with 573 real agents (the tests use the memory store), Safari/Firefox.
+
+## Promote — D116 to production (2026-12-06)
+
+- **Owner's word:** "Yes, perfect. this is what i was looking for" (the D116 design), under the standing "yes promote each one when it passes".
+- **Verify:** `npm run verify` green (1915 vitest tests).
+- **Red team:** the remote runner passed 43/43 against the preview of commit 342381b (`ratem-8-dhs4jwjd7`).
+- **Deployed:** commit 342381b as dpl_E7je1qWoXbXUuQqGWob7uWUP9EGX, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
+- **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on); `/mlo/contacts/permission` sends a signed-out visitor to sign-in.
+- **Not verified:** recording permission for a real 573-agent list on production (Neon), Safari/Firefox.
