@@ -39,6 +39,52 @@ export type SetupItem = {
   manual?: boolean;
 };
 
+/**
+ * What to DO for each step, written as an instruction (the checklist label says how it reads once done, e.g. "Texting is
+ * connected…", which read like a status when it was listed as a next step). `how` replaces `why` where the step needs more
+ * than the reason: what it means and where it's done.
+ */
+export const STEPS: Record<string, { step: string; how?: string }> = {
+  record: { step: "Link your account to your loan officer record" },
+  portal: { step: "Add your secure application and upload link" },
+  booking: { step: "Add your booking link" },
+  signature: { step: "Set up your email signature" },
+  mailbox: { step: "Connect your email" },
+  cards: { step: "Connect your Thanks.io account" },
+  texting: {
+    step: "Connect texting for your sponsoring company",
+    how: "Command Center sends texts through your company's own registered Messaging Service in Twilio, so no text can go until it's connected. The Texting page walks you through it.",
+  },
+  campaign_approved: {
+    step: "Get your Customer Care campaign approved by the carriers",
+    how: "Your company registers a texting campaign and the carriers review it; carriers filter or block texts from campaigns that aren't registered. When the carriers approve it, come back and mark this step done.",
+  },
+  optout_wording: {
+    step: "Change your STOP reply so it only confirms",
+    how: "When someone texts STOP, Twilio sends them one last reply. Under the FCC's rule (26-67, from 2026-11-25) that reply may only confirm they won't get more texts; it can't invite them back, like \"reply START to resubscribe\". In Twilio, open your Messaging Service, then Advanced Opt-Out, and replace the STOP reply with the words on the Texting page. Then mark this step done.",
+  },
+  loan_system: { step: "Connect your loan system" },
+  contacts: { step: "Import your contacts" },
+  permission: { step: "Record the permission you already hold" },
+  dnc: { step: "Run do-not-call checks" },
+  rnd_account: { step: "Set up access to the Reassigned Numbers Database" },
+  rnd: { step: "Check reassigned numbers" },
+  concierge: { step: "Turn on your Concierge and tell it how you sound" },
+  digest: { step: "Turn on the morning email" },
+  automations: { step: "Choose your loan updates and follow-up" },
+  db: { step: "Connect the database" },
+  email: { step: "Connect email sending (Resend)" },
+  mail_apps: { step: "Let loan officers connect Gmail and Microsoft 365" },
+  ai_key: { step: "Give Command Center its own AI key" },
+  cron: { step: "Turn on the morning run" },
+};
+
+/** A step as an instruction, with what it means. */
+export function stepOf(i: Pick<SetupItem, "id" | "label" | "why">): { step: string; how: string } {
+  const s = STEPS[i.id];
+  return { step: s?.step ?? i.label, how: s?.how ?? i.why };
+}
+
 export const GROUP_LABELS: Record<SetupItem["group"], string> = { you: "You", texting: "Texting", book: "Your book", assistant: "Your Concierge", owner: "Platform (owner)" };
 
 /** Steps marked done by hand, per person. */

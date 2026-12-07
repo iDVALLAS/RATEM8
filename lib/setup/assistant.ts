@@ -22,14 +22,14 @@ import type { User } from "@/lib/accounts/store";
 import { isAdmin } from "@/lib/accounts/auth";
 import { singleCompany } from "@/lib/accounts/company";
 import { mloById } from "@/lib/config";
-import { aiCall, aiOffReason, type Meter } from "@/lib/ai/meter";
+import { aiCall, aiOffReason, logAiFailure, type AiFailure, type Meter } from "@/lib/ai/meter";
 import { incr } from "@/lib/m8/kv";
 import { redactChatInput } from "@/lib/m8/redact";
 import { registrationWording, serviceEnvName, webhookUrls } from "@/lib/messaging/registration";
 import { serviceForCompany, twilioConfig } from "@/lib/messaging/twilio";
 import { textSender } from "@/lib/texting/service";
 import { textingStore } from "@/lib/texting/store";
-import { checklist, GROUP_LABELS, type SetupItem } from "./checklist";
+import { checklist, GROUP_LABELS, stepOf, type SetupItem } from "./checklist";
 import { envStatus, LAUNCH, PHASES } from "./launch";
 import { transcribeOn, videosOn } from "@/lib/videos/service";
 
@@ -113,7 +113,7 @@ export async function setupFacts(user: User, origin: string): Promise<Facts> {
     const its = items.filter((i) => i.group === g);
     if (!its.length) continue;
     lines.push(`${GROUP_LABELS[g]}:`);
-    for (const i of its) lines.push(`- [${i.done ? "done" : "to do"}] ${i.label}${i.detail ? ` (${i.detail})` : ""}. Why: ${i.why}${i.href ? ` Page: ${origin}${i.href}` : ""}${i.manual ? " (they mark this one done themselves once it's done outside Command Center)" : ""}`);
+    for (const i of its) lines.push(`- [${i.done ? "done" : "to do"}] ${i.label}${i.detail ? ` (${i.detail})` : ""}.${i.done ? "" : ` Step: ${stepOf(i).step}; ${stepOf(i).how}`} Why: ${i.why}${i.href ? ` Page: ${origin}${i.href}` : ""}${i.manual ? " (they mark this one done themselves once it's done outside Command Center)" : ""}`);
   }
   if (company) {
     const w = registrationWording(company);
@@ -188,12 +188,23 @@ function apiCall(meter: Meter): SetupCall {
 }
 
 /** Without the AI: the next unfinished steps, written out. */
-export function guideReply(facts: Facts, topic: string | null, aiNote: string, origin = ""): string {
+export function guideReply(facts: Facts, topic: string | null, aiNote: string, origin = "", ownerFix: string | null = null): string {
   const todo = facts.items.filter((i) => !i.done);
   const pick = (topic && todo.filter((i) => i.id === topic || i.group === topic)) || [];
   const list = (pick.length ? pick : todo).slice(0, 4);
   if (!list.length) return "Everything on your setup checklist is done. If something still isn't working, use Report a problem and say what you expected to happen.";
-  return [`The AI isn't answering right now (${aiNote}), so here are your next steps from your checklist:`, "", ...list.map((i, n) => `${n + 1}. ${i.label}. ${i.why}${i.href ? ` Open: ${origin}${i.href}` : ""}`), "", "For texting, the exact wording to register and the addresses to paste into Twilio are on the Texting setup page (owners and team leads)."].join("\n");
+  const fix = ownerFix ? (facts.owner ? `To fix it: ${ownerFix}` : "The owner can fix this; use Report a problem to let them know.") : null;
+  return [
+    `The AI isn't answering right now (${aiNote}).${fix ? ` ${fix}` : ""}`,
+    "",
+    `Meanwhile, here's what to do next from your checklist:`,
+    "",
+    ...list.map((i, n) => {
+      const s = stepOf(i);
+      return `${n + 1}. ${s.step}. ${s.how}${i.href ? ` Open: ${origin}${i.href}` : ""}`;
+    }),
+    ...(list.some((i) => i.group === "texting") ? ["", "For texting, the exact wording to register and the addresses to paste into Twilio are on the Texting setup page (owners and team leads)."] : []),
+  ].join("\n");
 }
 
 /** One turn of the conversation. `turns` ends with the person's newest message. */
@@ -216,13 +227,21 @@ export async function askSetup(user: User, rawTurns: Turn[], origin: string, opt
   while (clean.length && clean[0].role !== "user") clean.shift();
   const facts = await setupFacts(user, origin);
   const call = opts.call !== undefined ? opts.call : await aiCall(user, "setup", apiCall);
+  let failed: AiFailure | null = null;
   if (call) {
-    try {
-      const r = await call(SYSTEM, facts.text, clean);
-      if (r.text && r.stop !== "refusal") return { ok: true, reply: keepKnownLinks(maskSecrets(r.text, false).text, origin), by: "ai", masked };
-    } catch {
-      // fall through to the written guide
+    // One more try when the AI is only busy; any other failure is logged (route, code, status: never the words).
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await call(SYSTEM, facts.text, clean);
+        if (r.text && r.stop !== "refusal") return { ok: true, reply: keepKnownLinks(maskSecrets(r.text, false).text, origin), by: "ai", masked };
+        failed = null;
+        break;
+      } catch (e) {
+        failed = await logAiFailure("setup", e);
+        if (!failed.retry) break;
+      }
     }
   }
-  return { ok: true, reply: guideReply(facts, opts.topic ?? null, call ? "it couldn't answer that one" : await aiOffReason(user), origin), by: "guide", masked };
+  const note = failed ? failed.said : call ? "it couldn't answer that one" : await aiOffReason(user);
+  return { ok: true, reply: guideReply(facts, opts.topic ?? null, note, origin, failed?.fix ?? null), by: "guide", masked };
 }

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MemoryAccountStore, setAccountStoreForTests, type User } from "@/lib/accounts/store";
 import { resetMemoryCounters } from "@/lib/m8/kv";
 import { ASKS_PER_HOUR, askSetup, keepKnownLinks, maskSecrets, setupFacts, type SetupCall } from "./assistant";
+import { STEPS } from "./checklist";
+import { aiFailure } from "@/lib/ai/meter";
 
 const ORIGIN = "https://ratem-8-git-claude-pensive-noe-7bb29c-teams-projects-1f863c25.vercel.app";
 const owner: User = { id: "u_owner", email: "owner@example.com", name: "Pat Owner", role: "owner", mloId: "mlo-001", status: "active", createdAt: "", createdBy: "" };
@@ -78,6 +80,35 @@ describe("Setup assistant (D50)", () => {
     const r = await askSetup(lo, [{ role: "user", text: "What should I do next?" }], ORIGIN, { call: null });
     expect(r).toMatchObject({ ok: true, by: "guide" });
     expect(r.ok && r.reply).toMatch(/1\. /);
+  });
+
+  it("writes each next step as something to do, and explains the STOP reply step", async () => {
+    const r = await askSetup(owner, [{ role: "user", text: "Help me with texting" }], ORIGIN, { call: null, topic: "texting" });
+    const reply = r.ok ? r.reply : "";
+    expect(reply).toContain("1. Connect texting for your sponsoring company.");
+    expect(reply).toContain("2. Get your Customer Care campaign approved by the carriers.");
+    expect(reply).toContain("3. Change your STOP reply so it only confirms.");
+    expect(reply).toMatch(/one last reply/);
+    expect(reply).not.toContain("Texting is connected for your sponsoring company");
+    // Every checklist step has its instruction.
+    for (const id of ["record", "portal", "booking", "signature", "mailbox", "cards", "texting", "campaign_approved", "optout_wording", "loan_system", "contacts", "permission", "dnc", "rnd_account", "rnd", "concierge", "digest", "automations", "db", "email", "mail_apps", "ai_key", "cron"]) expect(STEPS[id]?.step).toBeTruthy();
+  });
+
+  it("says why the AI didn't answer, retries once when it's busy, and tells the owner the fix", async () => {
+    const credit = Object.assign(new Error("400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API.\"}}"), { status: 400 });
+    const r = await askSetup(owner, [{ role: "user", text: "next?" }], ORIGIN, { call: async () => { throw credit; } });
+    expect(r.ok && r.reply).toContain("the AI account is out of credit");
+    expect(r.ok && r.reply).toContain("Anthropic Console");
+    const lo1 = await askSetup(lo, [{ role: "user", text: "next?" }], ORIGIN, { call: async () => { throw credit; } });
+    expect(lo1.ok && lo1.reply).toContain("The owner can fix this");
+    let tries = 0;
+    const busy = await askSetup(lo, [{ role: "user", text: "next?" }], ORIGIN, { call: async () => { if (tries++ === 0) throw Object.assign(new Error("overloaded"), { status: 529 }); return { text: "Do this next.", stop: "end_turn" }; } });
+    expect(busy).toMatchObject({ ok: true, by: "ai" });
+    expect(tries).toBe(2);
+    expect(aiFailure(Object.assign(new Error("x"), { status: 401 })).code).toBe("key");
+    expect(aiFailure(Object.assign(new Error("not found"), { status: 404 })).code).toBe("model");
+    expect(aiFailure(Object.assign(new Error("Request timed out."), { name: "APIConnectionTimeoutError" })).code).toBe("timeout");
+    expect(aiFailure(new TypeError("boom")).code).toBe("other");
   });
 
   it("refuses empty or overlong questions and too many in an hour", async () => {

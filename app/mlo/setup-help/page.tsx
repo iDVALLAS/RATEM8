@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/app/mlo/CcShell";
 import { requireViewer } from "@/lib/mlo/page-auth";
-import { checklist, GROUP_LABELS, type SetupItem } from "@/lib/setup/checklist";
+import { checklist, GROUP_LABELS, stepOf, type SetupItem } from "@/lib/setup/checklist";
 import Chat from "./Chat";
 import PageHead from "../PageHead";
 import { SETUP_FIRST_ASK } from "@/lib/content/cc-pages";
@@ -27,7 +27,7 @@ export default async function SetupHelp({ searchParams }: { searchParams: Promis
   }
   const items = await checklist(me);
   const pick = topic ? items.find((i) => i.id === topic) : undefined;
-  const firstAsk = pick && !pick.done ? `Help me with this step: ${pick.label}.` : topic ? SETUP_FIRST_ASK[topic] ?? null : null;
+  const firstAsk = pick && !pick.done ? `Help me with this step: ${stepOf(pick).step}.` : topic ? SETUP_FIRST_ASK[topic] ?? null : null;
   const done = items.filter((i) => i.done).length;
   const groups = (Object.keys(GROUP_LABELS) as SetupItem["group"][]).filter((g) => items.some((i) => i.group === g));
   return (

@@ -11258,3 +11258,26 @@ and Paper; no overflow or console errors.
 - **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on); `/mlo/cards` sends a signed-out visitor to sign-in.
 - **Not verified:** a real Thanks.io order, price and Stop (cancel) on production; the first seasonal morning run (holidays window
   Dec 1–12, Ask me first by default, so it can only prepare a draft and email the LO).
+
+## D118.1 — Setup assistant: clear next steps and why the AI didn't answer (2026-12-07)
+
+Owner (2026-12-07), on the setup assistant's fallback for texting: "first the ai isnt working it says … the list of steps is good but
+confusing … is it saying in the numbered steps that these things are connected … im unsure what 3 means … does that mean i need to
+change the opt out form?"
+
+- `lib/setup/checklist.ts`: `STEPS` / `stepOf` give every checklist item an instruction ("Connect texting for your sponsoring
+  company", "Get your Customer Care campaign approved by the carriers", "Change your STOP reply so it only confirms") and, for the
+  texting steps, what it means and where it's done (the STOP reply: Twilio sends one last reply; since FCC 26-67, 2026-11-25, it may
+  only confirm; Messaging Service › Advanced Opt-Out, words from the Texting page; then mark it done). The sidebar keeps the
+  status labels with their checkmarks.
+- `lib/setup/assistant.ts`: the no-AI reply lists steps as instructions, says why the AI didn't answer, and the owner gets the fix
+  (others: "The owner can fix this"); the texting note only shows when a texting step is listed; the AI's facts carry each step;
+  one more try when the AI is busy (429/5xx/529/timeout). "Help me with this step: …" uses the instruction.
+- `lib/ai/meter.ts`: `aiFailure(e)` (out of credit, spending limit, key not accepted, permission, model, busy, too many, timeout,
+  request) and `logAiFailure(route, e)`: Vercel log line `[cc-ai] {route, code, status}` and Sentry when on; never the words.
+- Found while looking: `cc_ai_usage` has no Command Center AI call recorded since 2026-11-26 (7 import calls, the last that day), and
+  the setup assistant's call threw before recording; the cause isn't known yet (the hour of logs had passed). The next failed ask
+  now names it on screen and in the log.
+
+Verified: `npm run verify` green (1926 tests); new tests cover the step wording, the credit-out reply for owner and loan officer,
+the busy retry, and the error codes.

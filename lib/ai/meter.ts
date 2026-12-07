@@ -175,3 +175,46 @@ export async function aiCall<T>(user: Pick<User, "id"> | null, route: Exclude<Ai
   const m = await aiMeter(user, route, now);
   return m ? make(m) : null;
 }
+
+export type AiFailure = {
+  /** Short code for logs: "credit", "limit", "key", "permission", "model", "busy", "rate", "timeout", "request", "other". */
+  code: "credit" | "limit" | "key" | "permission" | "model" | "busy" | "rate" | "timeout" | "request" | "other";
+  status: number | null;
+  /** Plain words for anyone: why the AI didn't answer. */
+  said: string;
+  /** For the owner: what to do about it (null when it fixes itself). */
+  fix: string | null;
+  /** Worth one more try (busy or too many at once). */
+  retry: boolean;
+};
+
+/**
+ * Why a model call failed, from the error alone (never the question or the answer). The SDK's errors carry the HTTP status
+ * and the API's own message ("Your credit balance is too low…"), which name the account problem, not the person's words.
+ */
+export function aiFailure(e: unknown): AiFailure {
+  const err = e as { status?: unknown; name?: unknown; message?: unknown; error?: { error?: { type?: unknown; message?: unknown } } } | null;
+  const status = typeof err?.status === "number" ? err.status : null;
+  const msg = `${typeof err?.error?.error?.message === "string" ? err.error.error.message : ""} ${typeof err?.message === "string" ? err.message : ""}`.toLowerCase();
+  const name = typeof err?.name === "string" ? err.name : "";
+  const f = (code: AiFailure["code"], said: string, fix: string | null, retry = false): AiFailure => ({ code, status, said, fix, retry });
+  if (/credit balance/.test(msg)) return f("credit", "the AI account is out of credit", "Add credit to Command Center's workspace in the Anthropic Console (Billing).");
+  if (/usage limit|spend limit|specified api usage/.test(msg)) return f("limit", "the AI account reached its spending limit", "Raise the limit for Command Center's workspace in the Anthropic Console (Limits).");
+  if (status === 401) return f("key", "the AI key wasn't accepted", "Put Command Center's current key in the platform settings as CC_ANTHROPIC_API_KEY (Sensitive), then redeploy.");
+  if (status === 403) return f("permission", "the AI key isn't allowed to do this", "Check Command Center's workspace in the Anthropic Console.");
+  if (status === 404) return f("model", "the AI model isn't available to this key", "Check the model names in the AI plans (or CC_CONCIERGE_MODEL in the platform settings).");
+  if (status === 429) return f("rate", "too many AI requests came in at once", null, true);
+  if (status === 529 || (status !== null && status >= 500)) return f("busy", "the AI service is busy", null, true);
+  if (/timeout|connection/i.test(name)) return f("timeout", "the AI service didn't answer in time", null, true);
+  if (status === 400) return f("request", "the AI couldn't take this request", "Report a problem so it can be looked at.");
+  return f("other", "it couldn't answer that one", null);
+}
+
+/** Logs a failed model call: route, code and status only (Vercel log line `[cc-ai]`, and Sentry when it's on). */
+export async function logAiFailure(route: AiRoute, e: unknown): Promise<AiFailure> {
+  const f = aiFailure(e);
+  console.warn(`[cc-ai] ${JSON.stringify({ route, code: f.code, status: f.status })}`);
+  const { report } = await import("@/lib/monitoring");
+  await report("warning", new Error(`cc-ai ${route} ${f.code} ${f.status ?? ""}`.trim()), { route, code: f.code });
+  return f;
+}
