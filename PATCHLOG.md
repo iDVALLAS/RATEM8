@@ -11301,3 +11301,13 @@ we make a progress circle or something so that users know that it was clicked an
 Verified: `npm run verify` green (1928 tests). Local server with page loads slowed 3.5 s: Settings → Home (1280, Night and Paper)
 and Settings → Contacts tab (390, Night and Paper): ring and bar on screen, "Opening Home…" / "Opening Contacts…", both cleared
 on arrival, no page errors. Screenshots sent to the owner.
+
+## Promote — D118.1 to production (2026-12-07)
+
+- **Owner's word:** the setup assistant question, under the standing "yes promote each one when it passes".
+- **Verify:** `npm run verify` green (1926 vitest tests).
+- **Red team:** the remote runner passed 43/43 against the preview of commit bdcf5b8 (`ratem-8-giphmsttc`).
+- **Deployed:** commit bdcf5b8 as dpl_CcxRB1Qigii8peHyUZ5WFQfgextj, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
+- **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on).
+- **Not verified:** a signed-in setup assistant question on production (the next one that fails will name the reason). D119 is on the
+  branch, held for the owner's look at the screenshots.
