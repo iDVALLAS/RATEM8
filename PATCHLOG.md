@@ -11242,3 +11242,19 @@ around a short definition of what they are confirming", and "yes build D118".
   "holidays", "thanksgiving", "notecards" in the typo vocabulary.
 - Marketing's seasonal move points to M8's order ("Your holiday cards are ready to review"); the morning email adds the line; the
   morning run includes every LO with Thanks.io connected; audit words `cards.assemble`, `cards.cancel`, `cards.autopilot`.
+
+Verified: `npm run verify` green (1924 tests). Local server with a Thanks.io stand-in: "mail holiday cards to my agent list" picked
+Agents; Put it together showed 4 notecards for $8.16, "Put together by M8 from your words…" and the line over the hold "Buy 4 holiday
+notecards · $8.16 · charged to your Thanks.io", with the ring part-filled mid-hold; Full-auto refused without the tick, saved with it,
+sent 10 cards for $20.40, and Stop answered "Stopped…"; `QA_ONLY=/mlo/cards node scripts/qa/buttons.mjs` clean at 390/1280 in Night
+and Paper; no overflow or console errors.
+
+## Promote — D118 to production (2026-12-07)
+
+- **Owner's word:** "yes build D118", under the standing "yes promote each one when it passes".
+- **Verify:** `npm run verify` green (1924 vitest tests).
+- **Red team:** the remote runner passed 43/43 against the preview of commit e2a99a0 (`ratem-8-67a5vuibp`).
+- **Deployed:** commit e2a99a0 as dpl_ABAbepuoohqtSfApMRtHRgNqqL8T, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
+- **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on); `/mlo/cards` sends a signed-out visitor to sign-in.
+- **Not verified:** a real Thanks.io order, price and Stop (cancel) on production; the first seasonal morning run (holidays window
+  Dec 1–12, Ask me first by default, so it can only prepare a draft and email the LO).
