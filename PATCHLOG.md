@@ -11311,3 +11311,12 @@ on arrival, no page errors. Screenshots sent to the owner.
 - **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on).
 - **Not verified:** a signed-in setup assistant question on production (the next one that fails will name the reason). D119 is on the
   branch, held for the owner's look at the screenshots.
+
+## Promote — D119 to production (2026-12-07)
+
+- **Owner's word:** "promote it", after the screenshots.
+- **Verify:** `npm run verify` green (1928 vitest tests).
+- **Red team:** the remote runner passed 43/43 against the preview of commit b2eb8af (`ratem-8-j0ivur71w`).
+- **Deployed:** commit b2eb8af as dpl_6r12edxScfgvnEPrgNG8zZVX3Zvd, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
+- **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on).
+- **Not verified:** the ring and bar signed in on production on a real phone (checked locally with slowed page loads).
