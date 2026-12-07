@@ -1628,3 +1628,26 @@ html.cc-pointing [data-cc-help]:hover, html.cc-pointing [data-cc-help]:focus-vis
   .cc-tier__facts { grid-column: 3; }
   .cc-tier__acts { grid-column: 4; justify-content: flex-end; margin-top: 0; }
 }
+
+/* D119: a click on a link shows it's on its way: a thin bar across the top and a small ring where the tap landed (NavProgress.tsx).
+   --cc-navc is lime on Night and Dim, Pine on Paper (mint on the mint wash didn't show). */
+.cc-app { --cc-navc: var(--cc-hi); }
+:root[data-theme="paper"] .cc-app { --cc-navc: var(--color-m8-pine); }
+.cc-navbar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 90; pointer-events: none; opacity: 0; transition: opacity 200ms ease; }
+.cc-navbar__fill { display: block; height: 100%; background: var(--cc-navc); box-shadow: 0 0 8px var(--cc-navc); transform-origin: 0 50%; transform: scaleX(0); }
+.cc-navbar[data-state="going"] { opacity: 1; }
+.cc-navbar[data-state="going"] .cc-navbar__fill { animation: cc-navbar-go 9s cubic-bezier(.1, .7, .2, 1) forwards; }
+.cc-navbar[data-state="done"] { opacity: 0; transition-delay: 200ms; }
+.cc-navbar[data-state="done"] .cc-navbar__fill { transform: scaleX(1); transition: transform 200ms ease; }
+@keyframes cc-navbar-go { from { transform: scaleX(0.04); } 30% { transform: scaleX(0.45); } to { transform: scaleX(0.9); } }
+.cc-navring { position: fixed; z-index: 91; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; pointer-events: none; background: var(--bg-elevated); border: 1px solid var(--rule-strong); box-shadow: var(--cc-shadow); animation: cc-navring-in 150ms ease-out; }
+.cc-navring::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--cc-navc) 25%, transparent); border-top-color: var(--cc-navc); animation: cc-navring-turn 700ms linear infinite; }
+@keyframes cc-navring-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes cc-navring-turn { to { transform: rotate(360deg); } }
+[data-cc-navpending] { opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) {
+  .cc-navbar[data-state="going"] .cc-navbar__fill { animation: none; transform: scaleX(0.6); }
+  .cc-navbar[data-state="done"] .cc-navbar__fill { transition: none; }
+  .cc-navring { animation: none; }
+  .cc-navring::after { animation: none; border-right-color: var(--cc-navc); }
+}

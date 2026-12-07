@@ -11281,3 +11281,23 @@ change the opt out form?"
 
 Verified: `npm run verify` green (1926 tests); new tests cover the step wording, the credit-out reply for owner and loan officer,
 the busy retry, and the error codes.
+
+## D119 — Page loading shows at once (2026-12-07)
+
+Owner (2026-12-07): "it's taking a little while for things to happen after clicking from page to page or from Settings to home. Can
+we make a progress circle or something so that users know that it was clicked and is navigating to the page they clicked", then
+"show me a mockup".
+
+- `app/mlo/NavProgress.tsx` (mounted in `CcShell` inside Suspense): on a click on a link to another page (or new ?options), a
+  40px ring turns where the pointer landed (touch: 56px above the finger; keyboard: beside the link), the link dims (aria-busy),
+  a 3px bar creeps across the top (9 s toward 90%, transform only) and finishes when the path or ?options change; "Opening …"
+  in a polite status line; everything clears after 12 s if the page never changes. Nothing is inserted into the page's own
+  elements, so no layout moves.
+- Skipped: modifier-clicks, new tabs, downloads, other sites, tel:/mailto:, files and /api/ (`lib/nav-progress.ts` `navTarget`),
+  same-page #anchors, and `data-no-progress` (the phones' Concierge tab opens the panel).
+- `cc-shell.css`: `--cc-navc` lime on Night/Dim, Pine on Paper (mint didn't show on the mint wash); tokens only; reduced motion:
+  no turning, a still part-filled bar.
+
+Verified: `npm run verify` green (1928 tests). Local server with page loads slowed 3.5 s: Settings → Home (1280, Night and Paper)
+and Settings → Contacts tab (390, Night and Paper): ring and bar on screen, "Opening Home…" / "Opening Contacts…", both cleared
+on arrival, no page errors. Screenshots sent to the owner.

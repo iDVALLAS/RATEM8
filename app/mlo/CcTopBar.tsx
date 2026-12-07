@@ -186,7 +186,7 @@ export default function CcTopBar({ admin, owner = false, signedIn, pilot = false
           // D98: on phones the raised Concierge tab opens the floating Concierge (its desk is one tap inside); without JS it's still the link.
           const opens = center && float;
           return (
-            <Link key={k} href={hrefOf(d, tenantId)} className={`cc-tab ${center ? "cc-tab--center" : ""} ${current === k ? "is-active" : ""}`} aria-current={current === k ? "page" : undefined} aria-label={badges[k] ? `${d.label}, ${badges[k]} waiting` : undefined} aria-haspopup={opens ? "dialog" : undefined} onClick={opens ? (e) => { e.preventDefault(); openConcierge(); } : undefined}>
+            <Link key={k} href={hrefOf(d, tenantId)} className={`cc-tab ${center ? "cc-tab--center" : ""} ${current === k ? "is-active" : ""}`} aria-current={current === k ? "page" : undefined} aria-label={badges[k] ? `${d.label}, ${badges[k]} waiting` : undefined} aria-haspopup={opens ? "dialog" : undefined} data-no-progress={opens ? "" : undefined} onClick={opens ? (e) => { e.preventDefault(); openConcierge(); } : undefined}>
               <span className="cc-tab__icon"><Icon name={d.icon} size={center ? 24 : 22} />{badges[k] ? <span className="cc-badge cc-badge--dot" aria-hidden="true">{badges[k]}</span> : null}</span>
               <span className="cc-tab__label">{d.label}</span>
             </Link>

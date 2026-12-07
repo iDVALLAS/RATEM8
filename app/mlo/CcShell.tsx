@@ -12,6 +12,7 @@ import { repliesWaiting } from "@/lib/messaging/replies";
 import { floatOn } from "@/lib/concierge/float/switch";
 import ConciergeFloat from "./ConciergeFloat";
 import HoldRoot from "./hold/HoldRoot";
+import NavProgress from "./NavProgress";
 import { prefsFor } from "@/lib/profile/prefs";
 import "./cc-shell.css";
 import "./hold/hold.css";
@@ -59,6 +60,10 @@ export default async function CcShell({ children }: { children: React.ReactNode;
       {/* D100: ?focus= and #anchors land in the right box on every page. */}
       <Suspense fallback={null}>
         <HashOpen />
+      </Suspense>
+      {/* D119: a click on a link shows at once that the next page is on its way. */}
+      <Suspense fallback={null}>
+        <NavProgress />
       </Suspense>
       <footer className="cc-foot">
         <span>MLO Command Center · for licensed loan officers</span>
