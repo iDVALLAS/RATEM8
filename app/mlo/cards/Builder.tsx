@@ -54,7 +54,7 @@ export default function Builder({ action, people, designs, styles, starters, sig
   const hiddenPicked = [...picked].filter((id) => !visibleIds.has(id));
 
   return (
-    <form action={action} className="cd-builder">
+    <form action={action} className="cd-builder" id="builder">
       <fieldset className="mlo-section cd-step">
         <legend>1 · The card</legend>
         <div className="mlo-row-form">

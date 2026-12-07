@@ -198,6 +198,9 @@ export const PB_NAMED: [RegExp, string][] = [
 ];
 const PB_MODE: Record<string, "edit" | "write" | "preview"> = { pbedit: "edit", pbwrite: "write", pbpreview: "preview" };
 
+/** D118: mail or send cards (postcards, notecards) to someone or a list: the one-sentence card order. */
+export const CARD_ASK = /\b(mail|mailing|send|sending|ship|order)\b[^.?!]{0,50}\b(cards?|post ?cards?|note ?cards?|greeting cards?|mailers?)\b[^.?!]{0,50}\bto\b|\b(holiday|thanksgiving|new year'?s?|seasonal|season'?s greetings|christmas) (cards?|post ?cards?|note ?cards?)\b[^.?!]{0,30}\b(for|to) (my|all|the|every|our)\b/i;
+
 export const INTENTS: Intent[] = [
   // D103: edit, a new version with M8, brainstorm new ones, preview with a real name. Ahead of the birthday ones.
   { id: "pbwrite", key: "agents", member: "marketing", href: "/mlo/agents/setup#playbooks", signals: [[PB_WRITE, 18]] },
@@ -240,6 +243,8 @@ export const INTENTS: Intent[] = [
   { id: "refi", key: "refi", member: "finder", signals: [[/\b(refi\w*|rate gap)\b/i, 7]] },
   { id: "leads", key: "leads", member: "business", signals: [[/\b(lead sources?|vendors?|zillow|web form|lead (spend|budget|cost)|scorecard|budget)\b/i, 7], [/\bleads?\b/i, 2]] },
   { id: "expenses", key: "expenses", member: "business", signals: [[/\b(expenses?|receipts?|tax(es)?|cpa|profit|mileage)\b/i, 7]] },
+  // D118: "mail holiday cards to my agent list": the words go to Ask M8 on Cards by mail (?ask=), which puts the order together.
+  { id: "cardask", key: "cards", member: "marketing", href: "/mlo/cards#ask", signals: [[CARD_ASK, 16]] },
   { id: "cards", key: "cards", member: "marketing", follow: /\b(cards?|thanks\.?io)\b/i, signals: [[/\b(cards?|postcards?|mailers?|holiday cards?|neighborhood|thanks\.?io)\b/i, 7]] },
   { id: "campaigns", key: "campaigns", member: "marketing", signals: [[/\b(campaigns?|drip|follow[- ]?ups?|sequence|nurture|newsletter)\b/i, 7]] },
   { id: "videos", key: "videos", member: "marketing", signals: [[/\bvideos?\b/i, 7]] },
@@ -301,7 +306,7 @@ const VOCAB = [
   "texting", "import", "spreadsheet", "permission", "consent", "campaign", "campaigns", "voicemail", "voicemails", "video", "videos", "expenses", "expense",
   "receipt", "receipts", "security", "authenticator", "password", "passkey", "notifications", "alerts", "connect", "connected", "connections", "encompass",
   "lendingpad", "zapier", "pipeline", "refinance", "escrow", "appraisal", "duplicates", "cleanup", "export", "download", "backup", "template", "templates",
-  "scripts", "training", "postcard", "postcards", "holiday", "invite", "teammate", "membership", "settings", "registration", "carriers", "contacts", "inbox",
+  "scripts", "training", "postcard", "postcards", "cards", "notecards", "holiday", "holidays", "thanksgiving", "invite", "teammate", "membership", "settings", "registration", "carriers", "contacts", "inbox",
   "replies", "details", "license", "licenses", "sponsor", "phone", "number", "signups", "pricing", "launch", "checklist", "automations", "report", "weekly",
   "budget", "vendor", "sources", "mileage", "dictation", "assistant", "assistants", "anniversary", "realtor", "realtors", "agents", "clients",
   "device", "devices", "computer", "timezone", "scorecard", "script", "replied", "reminders", "drafts", "lessons", "lesson", "playbooks", "please", "milestones",
@@ -398,6 +403,14 @@ function listRoute(i: Intent, entries: GuideEntry[], words: string): Route {
   return { ...r, member, href: `${path}${ask ? `?ask=${encodeURIComponent(ask)}` : ""}${hash ? `#${hash}` : ""}` };
 }
 
+/** D118: the card order's route: the person's words ride along to Ask M8 on Cards by mail (never ordered by itself). */
+function askRoute(i: Intent, entries: GuideEntry[], words: string): Route {
+  const r = routeOf(i, entries);
+  const [path, hash] = r.href.split("#");
+  const ask = String(words ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_LIST_ASK);
+  return { ...r, href: `${path}${ask ? `?ask=${encodeURIComponent(ask)}` : ""}${hash ? `#${hash}` : ""}` };
+}
+
 /** D103: a playbook intent's route, opening the named playbook's card in the right mode (?focus=pb-<mode>-<id>). */
 function playbookRoute(i: Intent, entries: GuideEntry[], words: string): Route {
   const r = routeOf(i, entries);
@@ -427,7 +440,7 @@ export function routeFor(question: string, ref: PageRef | null = null, entries: 
   const rival = scored.find((x) => x.intent.key !== top?.intent.key || (x.intent.href ?? "") !== (top?.intent.href ?? ""));
   // D101: a list ask on Set up your team fills that page's box in place; anywhere else, the ask rides along (?ask=).
   if (LIST_ASK.test(q) && ref?.page === "teamsetup") return sure(listRoute(INTENTS.find((i) => i.id === "teamlist")!, entries, raw), "teamlist");
-  if (top && top.n >= CONFIDENT_AT && (!rival || top.n - rival.n >= MARGIN)) return sure(top.intent.id === "teamlist" || top.intent.id === "makelist" ? listRoute(top.intent, entries, raw) : top.intent.id in PB_MODE ? playbookRoute(top.intent, entries, q) : routeOf(top.intent, entries), top.intent.id);
+  if (top && top.n >= CONFIDENT_AT && (!rival || top.n - rival.n >= MARGIN)) return sure(top.intent.id === "cardask" ? askRoute(top.intent, entries, raw) : top.intent.id === "teamlist" || top.intent.id === "makelist" ? listRoute(top.intent, entries, raw) : top.intent.id in PB_MODE ? playbookRoute(top.intent, entries, q) : routeOf(top.intent, entries), top.intent.id);
   // "What can I do on this page?": the page's own owner.
   if (/\bthis (page|screen)\b/i.test(q) && ref?.navKey && entries.some((e) => e.key === ref.navKey)) {
     const g = entries.find((e) => e.key === ref.navKey)!;

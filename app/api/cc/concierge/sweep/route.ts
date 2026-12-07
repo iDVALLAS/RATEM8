@@ -24,6 +24,8 @@ import { advancePlan } from "@/lib/leads/plan-service";
 import { weeklyScan } from "@/lib/contacts/cleanup-service";
 import { finderOn, syncBook } from "@/lib/finder/service";
 import { runStateFiles } from "@/lib/finder/state-run";
+import { cardStore } from "@/lib/cards/store";
+import { runCardAutopilot } from "@/lib/cards/plan";
 
 /**
  * GET /api/cc/concierge/sweep — the morning run for every loan officer who
@@ -40,7 +42,7 @@ export async function GET(req: Request) {
   // D106: Agent Finder's public state files (each at most once a day, only when its own switch is on).
   if (finderOn()) await runStateFiles().catch((e) => report("error", e, { route: "concierge-sweep", stage: "finder-files" }));
   // D10: loan officers with the Concierge on, or with any after-closing / new-contact recipe on.
-  const owners = [...new Set([...(await conciergeStore().enabledOwners()), ...(await conciergeStore().digestOwners()), ...(await automationStore().owners()), ...(teamOn() ? await teamStore().enabledOwners() : []), ...(await loaStore().activeOwners().catch(() => [])), ...(await prefsStore().heldOwners().catch(() => []))])];
+  const owners = [...new Set([...(await conciergeStore().enabledOwners()), ...(await conciergeStore().digestOwners()), ...(await automationStore().owners()), ...(teamOn() ? await teamStore().enabledOwners() : []), ...(await loaStore().activeOwners().catch(() => [])), ...(await prefsStore().heldOwners().catch(() => [])), ...(await cardStore().connectedOwners().catch(() => []))])];
   let done = 0;
   let failed = 0;
   for (const owner of owners.slice(0, 200)) {
@@ -64,6 +66,8 @@ export async function GET(req: Request) {
       if (teamOn()) await runTeam(user);
       // D71: the LOA plans each open loan and sends its Full-auto messages that are due (before the email counts them).
       await loaMorning(user).catch((e) => report("error", e, { route: "concierge-sweep", stage: "loa" }));
+      // D118: in a card season, M8 puts the order together once (Ask me first: it waits; Full-auto: inside the limits it goes).
+      await runCardAutopilot(user).catch((e) => report("error", e, { route: "concierge-sweep", stage: "cards" }));
       const r = await sweep(user);
       if (r.errors) failed++;
       // D11: after the run, so the email counts this morning's drafts.

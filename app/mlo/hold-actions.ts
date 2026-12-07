@@ -367,7 +367,7 @@ export async function sendCardsNowAction(orderId: string): Promise<HoldResult> {
   const { sendCards } = await import("@/lib/cards/service");
   const r = await sendCards(u, String(orderId));
   if (!r.ok) return { ok: false, error: r.error };
-  return { ok: true, message: `Sent ${r.count} card${r.count === 1 ? "" : "s"} to Thanks.io.${r.testMode ? " Your Thanks.io account is in test mode, so Thanks.io cancels them instead of mailing." : " Thanks.io allows about an hour to cancel from its dashboard."}`, href: "/mlo/cards" };
+  return { ok: true, message: `Sent ${r.count} card${r.count === 1 ? "" : "s"} to Thanks.io.${r.testMode ? " Your Thanks.io account is in test mode, so Thanks.io cancels them instead of mailing." : " You can stop them for about an hour."}`, href: `/mlo/cards?d=${encodeURIComponent(String(orderId))}` };
 }
 
 /** Undo an import (typed UNDO kept; checked again here as the old action does). */

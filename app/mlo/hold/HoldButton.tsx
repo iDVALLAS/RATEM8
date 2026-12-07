@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createHold, HOLD_LONG_MS, HOLD_MS } from "@/lib/hold/machine";
 import { HOLD_COPY as H } from "@/lib/content/hold";
 
@@ -10,6 +10,11 @@ import { HOLD_COPY as H } from "@/lib/content/hold";
  * cancels it. Enter (on a computer) fires at once; holding Space for the same time works too. No long-press menu, no
  * text selection, 44px or more. The fill is a transform (scaleX) only; with reduced motion there's no fill, the same
  * timing, and the label reads "Hold…".
+ *
+ * D118: a ring fills around a dot at the start of the label while it's held (two half-rings turned with transforms,
+ * so it's transform-only too), and `what`, when given, is one short line above the button saying exactly what holding
+ * confirms ("Buy 112 holiday notecards · $228.48 · charged to your Thanks.io"); it reads as part of the button's
+ * description and stands out while held.
  *
  * Without JavaScript it's a plain submit button (the page still works). After a hold, a click that lands on whatever
  * is under the finger as the sheet closes is swallowed for a moment.
@@ -22,6 +27,7 @@ export default function HoldButton({
   onFire,
   describedBy,
   className,
+  what,
 }: {
   label: string;
   long?: boolean;
@@ -30,7 +36,10 @@ export default function HoldButton({
   onFire: () => void;
   describedBy?: string;
   className?: string;
+  /** D118: one short line saying exactly what holding confirms. */
+  what?: string;
 }) {
+  const whatId = useId();
   const duration = long ? HOLD_LONG_MS : HOLD_MS;
   const hold = useRef(createHold(duration));
   const timer = useRef<number | null>(null);
@@ -97,13 +106,14 @@ export default function HoldButton({
 
   const text = disabled ? label : holding && reduced ? H.holding : label;
   return (
-    <span className="cc-hold-wrap">
+    <span className={["cc-hold-wrap", holding ? "is-holding" : ""].filter(Boolean).join(" ")}>
+      {what ? <span className="cc-hold__what" id={whatId} data-hold-what="">{what}</span> : null}
       <button
         type="submit"
         className={["cc-hold", danger ? "cc-hold--danger" : "", holding ? "is-holding" : "", className ?? ""].filter(Boolean).join(" ")}
         style={{ ["--hold-ms" as string]: `${duration}ms` }}
         disabled={live && disabled}
-        aria-describedby={describedBy}
+        aria-describedby={[what ? whatId : "", describedBy ?? ""].filter(Boolean).join(" ") || undefined}
         data-hold=""
         data-blocked={disabled ? "" : undefined}
         data-hold-ms={duration}
@@ -140,7 +150,15 @@ export default function HoldButton({
         onClick={(e) => e.preventDefault()}
       >
         <span className="cc-hold__fill" aria-hidden="true" />
-        <span className="cc-hold__label">{text}</span>
+        <span className="cc-hold__label">
+          {disabled ? null : (
+            <span className="cc-hold__ring" aria-hidden="true">
+              <span className="cc-hold__half cc-hold__half--r"><i /></span>
+              <span className="cc-hold__half cc-hold__half--l"><i /></span>
+            </span>
+          )}
+          <span>{text}</span>
+        </span>
       </button>
       <span className="cc-hold__hint" role="status" aria-live="polite">{hint && !disabled ? H.tooShort : ""}</span>
     </span>

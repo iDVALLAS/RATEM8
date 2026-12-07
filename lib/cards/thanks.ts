@@ -116,3 +116,9 @@ export async function sendMail(t: string, kind: CardKind, body: MailBody): Promi
   const j = await api<{ id?: number; data?: { id?: number } }>(t, `/send/${kind}`, { method: "POST", body });
   return { orderId: j.id ?? j.data?.id ?? null };
 }
+
+/** D118: take an order back while Thanks.io still has it in "Reviewing" (it refunds the credits). */
+export async function cancelOrder(t: string, orderId: number): Promise<{ status: string }> {
+  const j = await api<{ order?: { status?: string }; data?: { status?: string } }>(t, `/orders/${encodeURIComponent(String(orderId))}/cancel`, { method: "PUT" });
+  return { status: String(j.order?.status ?? j.data?.status ?? "cancelled").toLowerCase() };
+}

@@ -29,6 +29,7 @@ export async function digestFor(user: User, now = new Date()): Promise<Digest> {
   const [today, drafts, tasks, notes, team, loa, clean] = await Promise.all([todayFor(user, now, { ownOnly: true }), conciergeStore().proposals(user.id, "pending"), conciergeStore().tasks(user.id), conciergeStore().pendingMemory(user.id, nowIso), teamLine(user, now), loaLine(user, now), cleanLine(user, `${base}/mlo/contacts/cleanup`, now)]);
   const pilots = await pilotLine(user, `${base}/mlo/pilot#pilot-paid`, now);
   const partners = await partnerLine(user, `${base}/mlo/partners#health`, now);
+  const cards = await cardLine(user, now);
   const personal = tasks.filter((t) => t.lane === "personal");
   const firstOf = async (id: string) => (await contactStore().get(id))?.firstName || "someone";
   const loanCards = today.cards.filter((c) => LOAN_KINDS.has(c.kind));
@@ -46,6 +47,7 @@ export async function digestFor(user: User, now = new Date()): Promise<Digest> {
     team ? `${team} ${base}/mlo/agents` : "",
     loa ? `${loa} ${base}/mlo/loa#needs` : "",
     clean,
+    cards,
     partners,
     pilots,
     "",
@@ -94,6 +96,12 @@ async function resendSend(to: string, subject: string, text: string): Promise<bo
 async function loaLine(user: User, now: Date): Promise<string> {
   const { loaDigestLine } = await import("@/lib/loa/autopilot");
   return loaDigestLine(user, now).catch(() => "");
+}
+
+/** D118: "Your holiday cards are ready to review: 112 cards, $228.48." with the link (counts and the price only). */
+async function cardLine(user: User, now: Date): Promise<string> {
+  const { cardDigestLine } = await import("@/lib/cards/plan");
+  return cardDigestLine(user, now).catch(() => "");
 }
 
 /** D88: "Clean up your contacts: N suggestions." with the link, from the last weekly scan (counts only). */

@@ -22,3 +22,18 @@
 .cd-preview img { width: 100%; max-width: 360px; border-radius: 12px; border: 1px solid var(--rule); }
 @media (min-width: 768px) { .cd-preview { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; } }
 @media (max-width: 767px) { .cd-bar { bottom: 72px; } }
+
+/* D118: Ask M8, ready to review, and the switch */
+.cd-waiting { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.cd-waiting li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--rule-strong); border-radius: 12px; }
+.cd-waiting li > span { min-width: 0; overflow-wrap: anywhere; }
+.cd-plan { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--bg-sunken); }
+.cd-plan p { margin: 0; overflow-wrap: anywhere; }
+.cd-modes { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cd-mode { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; padding: 10px 12px; border: 1px solid var(--rule-strong); border-radius: 12px; cursor: pointer; }
+.cd-mode:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cd-mode input { flex: none; width: 20px; height: 20px; margin-top: 2px; }
+.cd-mode > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.cd-agree { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; }
+.cd-agree input { flex: none; width: 20px; height: 20px; margin-top: 2px; }
+.cd-agree > span { min-width: 0; overflow-wrap: anywhere; }

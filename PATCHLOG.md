@@ -11211,3 +11211,34 @@ Not verified: the real Google sign-in from the new button on production (same ad
 - **Deployed:** commit 16d166c as dpl_CMj4H3Pkjangc8bpAAUa5vU7CvRV, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
 - **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on); `/mlo/email` sends a signed-out visitor to sign-in.
 - **Not verified:** the signed-in Email page and a real Google sign-in from the new button on production.
+
+## D118 — One sentence → cards mailed (2026-12-07)
+
+Owner (2026-12-07): "all the Loan officer says is mail holiday season cards to this real estate agent list and then the AI
+agents could collaborate and actually pay for it as well as facilitate the mailing the cards"; then "there should probably always
+be an alert for the MLO to review final draft … as a default setting but if the MLO wanted to change that default to full-auto or
+Agentic M8 toggle then … the flow 1 would overtake it", "that hold to buy is perfect … as they hold it down … the circle going
+around a short definition of what they are confirming", and "yes build D118".
+
+- `lib/cards/autopilot.ts` (pure): the switch (`approve` Ask me first, default · `auto` Full-auto · `off`), limits per order and per
+  Pacific month (defaults $300 / $500, max $2,000 / $5,000), the agreement text (`consentText`, `CONSENT_VERSION`) saved word for word
+  with the time and amounts, `consentCovers` (a changed limit asks again), `autoDecision` (inside both limits, library words or words
+  the LO bought with before, no gift, a price), `parseCardAsk` (occasion, a saved list named in the words wins, else agents / past
+  clients, else none = "pick who"), the seasons, `pickDesign` (a design whose name fits), `buyLine` (the hold's one line), `monthSpent`.
+- `lib/cards/plan.ts`: `assembleCards` (list read live in the LO's own book; no address / no mail / hold / RETR, vendor or state-file
+  agents left out with the reason; the occasion's library words + NMLS/EHO sign-off; priced by Thanks.io; ≤500 with the rest counted;
+  gift words refused; assistants never), `decideAndMaybeSend`, `runCardAutopilot` (morning run, once per season window per LO;
+  emails "ready to review" or "went to Thanks.io … Stop", counts and the price only), `saveCardSettings`, `cardDigestLine`.
+- `lib/cards/service.ts`: `refreshPrice` (a waiting draft is priced again before it's shown), `sendCards(…, { auto: { maxCents } })`
+  (never above the checked price; `sentBy`), `cancelCards` (`PUT /orders/{id}/cancel`, `lib/cards/thanks.ts` `cancelOrder`; works only
+  while Thanks.io is Reviewing). `lib/cards/store.ts`: `CardOrder.plan`/`sentBy`/`cancelled`, `cc_card_settings`, `connectedOwners`.
+- `/mlo/cards`: Ready to review (`#waiting`), Ask M8 to put a mailing together (`#ask`: the words, "Read my words", then occasion /
+  who / card preset and Put it together), the switch with limits and the agreement (`#autopilot`), the review screen says M8 made it
+  and why it waited, the sent screen with Stop (one tap, 24 h), Sent rows link to it. Copy `lib/content/card-plan.ts`.
+- Holds everywhere (`app/mlo/hold/HoldButton.tsx`, `hold.css`): a ring fills around a dot at the start of the label (two half-rings
+  turned by transforms; none under reduced motion); `what` (through `HoldBar`/`ActionForm`) puts one line over the button: cards use
+  "Buy N holiday notecards · $X · charged to your Thanks.io".
+- Floating Concierge: intent `cardask` (`CARD_ASK`) carries the words as `?ask=` to `/mlo/cards#ask`; 11 question-bank rows; "cards",
+  "holidays", "thanksgiving", "notecards" in the typo vocabulary.
+- Marketing's seasonal move points to M8's order ("Your holiday cards are ready to review"); the morning email adds the line; the
+  morning run includes every LO with Thanks.io connected; audit words `cards.assemble`, `cards.cancel`, `cards.autopilot`.

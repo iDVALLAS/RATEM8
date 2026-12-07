@@ -25,9 +25,9 @@ import { fill, variablesOf } from "@/lib/templates/library";
 import { incr } from "@/lib/m8/kv";
 import { seal, unseal } from "@/lib/mail/seal";
 import { CARD_FIELDS, CARD_MAX } from "./library";
-import { cardStore, type CardAccount, type CardKind, type CardOrder, type PostcardSize, type Skipped } from "./store";
+import { cardStore, type CardAccount, type CardKind, type CardOrder, type CardPlan, type PostcardSize, type Skipped } from "./store";
 import { AUDIENCES, type Audience } from "./thanks";
-import { estimate, listDesigns, listStyles, sendMail, thanksExchange, thanksRefresh, ThanksError, type Design, type MailBody, type Recipient, type Style } from "./thanks";
+import { cancelOrder, estimate, listDesigns, listStyles, sendMail, thanksExchange, thanksRefresh, ThanksError, type Design, type MailBody, type Recipient, type Style } from "./thanks";
 
 export const MAX_CARDS = 500;
 export const RECENT_DAYS = 30;
@@ -163,7 +163,7 @@ async function recentlySent(contactId: string, now: Date): Promise<boolean> {
 
 // ---- Price it, then send it ----
 
-export type PrepareInput = { kind: CardKind; size: PostcardSize | null; designId: number; designImage: string; styleId: number | null; message: string; contactIds: string[] };
+export type PrepareInput = { kind: CardKind; size: PostcardSize | null; designId: number; designImage: string; styleId: number | null; message: string; contactIds: string[]; /** D118: M8 put it together. */ plan?: CardPlan | null; /** D118: these people are left out before pricing (a data vendor's agents). */ preSkipped?: Skipped[] };
 export type PrepareResult = { ok: true; order: CardOrder } | { ok: false; error: string; skipped?: Skipped[] };
 
 export async function prepareCards(user: User, input: PrepareInput, now = new Date()): Promise<PrepareResult> {
@@ -177,7 +177,7 @@ export async function prepareCards(user: User, input: PrepareInput, now = new Da
   if (ids.length > MAX_CARDS) return { ok: false, error: `Up to ${MAX_CARDS} cards at a time.` };
   const usesFirst = /\{first\}/.test(msg.text);
   const send: { c: Contact; r: Recipient }[] = [];
-  const skipped: Skipped[] = [];
+  const skipped: Skipped[] = [...(input.preSkipped ?? [])];
   for (const id of ids) {
     const c = await contactStore().get(id);
     if (!c || !canSee(user, c) || c.ownerUserId !== user.id) continue;
@@ -200,6 +200,7 @@ export async function prepareCards(user: User, input: PrepareInput, now = new Da
     finalMessage: finalMessage(user, msg.text),
     contactIds: send.map((s) => s.c.id),
     skipped,
+    ...(input.plan ? { plan: input.plan } : {}),
     estimateCents: 0,
     balanceCents: null,
     coveredByBalance: null,
@@ -233,11 +234,15 @@ async function bodyFor(user: User, o: CardOrder, recipients: Recipient[]): Promi
   };
 }
 
-export async function sendCards(user: User, orderId: string, now = new Date()): Promise<{ ok: true; count: number; testMode: boolean } | { ok: false; error: string }> {
+export type SendOpts = { /** D118: Full-auto is sending it (never above this price). */ auto?: { maxCents: number } };
+
+export async function sendCards(user: User, orderId: string, now = new Date(), opts: SendOpts = {}): Promise<{ ok: true; count: number; testMode: boolean } | { ok: false; error: string }> {
   const o = await cardStore().order(orderId);
   if (!o || o.ownerUserId !== user.id) return { ok: false, error: "That card order wasn't found." };
   if (o.status !== "draft") return { ok: false, error: o.status === "sent" ? "Those cards were already sent." : "That order can't be sent. Start again." };
   if (now.getTime() - Date.parse(o.createdAt) > DRAFT_TTL_MS) return { ok: false, error: "That price check is over 30 minutes old. Check the price again." };
+  // D118: Full-auto never spends more than the price it was allowed (the budget was checked against this estimate).
+  if (opts.auto && !(o.estimateCents > 0 && o.estimateCents <= opts.auto.maxCents)) return { ok: false, error: "The price is over the budget, so it waits for you." };
   // One send per order, even with a double click or two tabs.
   if ((await incr(`cards:send:${o.id}`, 86_400).catch(() => 1)) > 1) return { ok: false, error: "Those cards are already on their way." };
   if (o.radius) return sendNeighborhood(user, o, now);
@@ -263,9 +268,53 @@ export async function sendCards(user: User, orderId: string, now = new Date()): 
     await cardStore().putOrder({ ...o, status: "failed", error: r.error });
     return { ok: false, error: r.error };
   }
-  await cardStore().putOrder({ ...o, contactIds: kept, status: "sent", orderId: r.value.orderId, sentAt: iso(now) });
-  await accountStore().audit({ at: iso(now), actor: user.email, action: "cards.send", detail: { order: o.id, kind: o.kind, count: kept.length, thanksOrder: r.value.orderId } });
+  const sentBy = opts.auto ? "auto" : "you";
+  await cardStore().putOrder({ ...o, contactIds: kept, status: "sent", orderId: r.value.orderId, sentAt: iso(now), sentBy, ...(o.plan ? { plan: { ...o.plan, auto: opts.auto ? "sent" : o.plan.auto, reason: opts.auto ? "" : o.plan.reason } } : {}) });
+  await accountStore().audit({ at: iso(now), actor: opts.auto ? "cards-autopilot" : user.email, action: "cards.send", detail: { order: o.id, kind: o.kind, count: kept.length, thanksOrder: r.value.orderId, estimateCents: o.estimateCents, by: sentBy, ...(o.plan ? { m8: o.plan.season ?? "ask" } : {}) } });
   return { ok: true, count: kept.length, testMode: o.testMode };
+}
+
+/**
+ * D118: a draft that sat (M8 put it together this morning; it's reviewed this afternoon) is priced again before it's
+ * shown or sent: the same order, the same people re-checked, a new Thanks.io estimate. Nothing is charged.
+ */
+export async function refreshPrice(user: User, orderId: string, now = new Date()): Promise<{ ok: true; order: CardOrder; changed: boolean } | { ok: false; error: string }> {
+  const o = await cardStore().order(orderId);
+  if (!o || o.ownerUserId !== user.id || o.status !== "draft") return { ok: false, error: "That card order wasn't found." };
+  if (now.getTime() - Date.parse(o.createdAt) <= DRAFT_TTL_MS - 60_000) return { ok: true, order: o, changed: false };
+  if (o.radius) return { ok: false, error: "That price check is over 30 minutes old. Price it again." };
+  const recipients: Recipient[] = [];
+  const kept: string[] = [];
+  const skipped = [...o.skipped];
+  for (const id of o.contactIds) {
+    const c = await contactStore().get(id);
+    const r = c && c.ownerUserId === user.id && !c.locked && !c.noMail ? recipientFor(c) : null;
+    if (c && r && !(await recentlySent(c.id, now))) {
+      recipients.push(r);
+      kept.push(c.id);
+    } else if (c) skipped.push({ contactId: c.id, name: nameOf(c) || "(no name)", reason: c.noMail ? "asked for no cards by mail" : c.locked ? "on hold (a previous employer's list)" : !r ? "no full mailing address" : `got a card in the last ${RECENT_DAYS} days` });
+  }
+  if (!recipients.length) return { ok: false, error: "Nobody on this order can get a card now." };
+  const next: CardOrder = { ...o, contactIds: kept, skipped };
+  const body = await bodyFor(user, next, recipients);
+  const priced = await withToken(user, now, (t) => estimate(t, o.kind, body));
+  if (!priced.ok) return { ok: false, error: priced.error };
+  const out: CardOrder = { ...next, estimateCents: priced.value.totalCents, balanceCents: priced.value.balanceCents, coveredByBalance: priced.value.covered, testMode: priced.value.testMode, createdAt: iso(now) };
+  await cardStore().putOrder(out);
+  return { ok: true, order: out, changed: out.estimateCents !== o.estimateCents || kept.length !== o.contactIds.length };
+}
+
+/** D118: Stop. Thanks.io takes an order back (and refunds it) only while it's still "Reviewing", about an hour. */
+export async function cancelCards(user: User, orderId: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
+  const o = await cardStore().order(orderId);
+  if (!o || o.ownerUserId !== user.id) return { ok: false, error: "That card order wasn't found." };
+  if (o.status === "cancelled") return { ok: true };
+  if (o.status !== "sent" || !o.orderId) return { ok: false, error: "That order wasn't sent, so there's nothing to stop." };
+  const r = await withToken(user, now, (t) => cancelOrder(t, o.orderId!));
+  if (!r.ok) return { ok: false, error: /Thanks\.io said/.test(r.error) ? `${r.error} It's likely printing already: Thanks.io can only stop an order while it's still being reviewed.` : r.error };
+  await cardStore().putOrder({ ...o, status: "cancelled", cancelledAt: iso(now) });
+  await accountStore().audit({ at: iso(now), actor: user.email, action: "cards.cancel", detail: { order: o.id, thanksOrder: o.orderId, estimateCents: o.estimateCents, by: o.sentBy ?? "you" } });
+  return { ok: true };
 }
 
 export async function discardCards(user: User, orderId: string): Promise<boolean> {
@@ -343,7 +392,7 @@ async function sendNeighborhood(user: User, o: CardOrder, now: Date): Promise<{ 
     await cardStore().putOrder({ ...o, status: "failed", error: r.error });
     return { ok: false, error: r.error };
   }
-  await cardStore().putOrder({ ...o, status: "sent", orderId: r.value.orderId, sentAt: iso(now) });
+  await cardStore().putOrder({ ...o, status: "sent", orderId: r.value.orderId, sentAt: iso(now), sentBy: "you" });
   await accountStore().audit({ at: iso(now), actor: user.email, action: "cards.send.neighborhood", detail: { order: o.id, count: o.radius?.found ?? 0, audience: o.radius?.audience ?? "", thanksOrder: r.value.orderId } });
   return { ok: true, count: o.radius?.found ?? 0, testMode: o.testMode };
 }

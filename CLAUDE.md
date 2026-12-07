@@ -623,6 +623,18 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     D117 (owner 2026-12-06): `/mlo/email` has one "Connect your email" button (`details.cc-mailpick`) that asks "How do you sign in to your
     email?": With Google (Gmail or Google Workspace) / With Microsoft (Outlook or Microsoft 365), a choice not turned on yet shows its fix in
     place; `PROVIDER_LABEL` is now "Google"/"Microsoft"; the Concierge's `?focus=email` opens it on the first choice.
+    D118 one sentence → cards mailed (owner 2026-12-07; `lib/cards/{autopilot,plan}.ts`, copy `lib/content/card-plan.ts`, `/mlo/cards#ask`,
+    `#waiting`, `#autopilot`): "mail holiday cards to my agent list" (Concierge intent `cardask`, words ride as `?ask=`) → `parseCardAsk`
+    presets occasion/who/card (a saved list named wins; no list = "pick who", never a guess) → `assembleCards` reads the list live in the LO's
+    own book (`peopleIn`), leaves out no address / no mail / hold and RETR/vendor/state-file agents (`retrAgent`), the occasion's library
+    words + NMLS/EHO sign-off, a design whose name fits (else the first, said so), priced by Thanks.io (nothing charged; ≤500, the rest
+    counted); gift words refused, agents `AGENT_VALUE`, assistants never. The switch (`cc_card_settings`): Ask me first (default: it waits,
+    "ready to review" email + Marketing move + morning-email line), Full-auto (only with the ticked agreement saved word for word with its
+    amounts, `CONSENT_VERSION`; a changed limit asks again; inside the per-order and Pacific-month limits, library words or words they bought
+    with before, no gift; `sendCards(…, { auto: { maxCents } })` once, `sentBy: "auto"`, email with Stop), Off. The morning run does it once per
+    season window (`runCardAutopilot`, claim `cards:season:<user>:<season>`); a waiting draft is priced again before it's shown
+    (`refreshPrice`). Stop = one tap, `PUT /orders/{id}/cancel` (only while Thanks.io is Reviewing). Holds: a ring fills around a dot
+    (transform-only half-rings) and `what` puts one line over the button ("Buy 112 holiday notecards · $228.48 · charged to your Thanks.io").
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -749,7 +761,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1915 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1922 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

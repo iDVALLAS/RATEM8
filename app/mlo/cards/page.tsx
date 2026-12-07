@@ -12,7 +12,12 @@ import { cardSignoff, designsFor, recipientFor, stylesFor, thanksStatus } from "
 import { AUDIENCES, cardsOn, cardsRedirect, type Audience } from "@/lib/cards/thanks";
 import { FlashBox } from "../MloChrome";
 import Builder, { type PickPerson } from "./Builder";
-import { discardCardsAction, disconnectThanksAction, neighborhoodAction, prepareCardsAction, sendCardsAction } from "./actions";
+import { assembleCardsAction, discardCardsAction, disconnectThanksAction, neighborhoodAction, prepareCardsAction, saveCardSettingsAction, sendCardsAction, stopCardsAction } from "./actions";
+import { listsFor } from "@/lib/contacts/lists";
+import { refreshPrice } from "@/lib/cards/service";
+import { canOrderCards, cardSettingsFor, cardValue, orderBuyLine, waitingForYou } from "@/lib/cards/plan";
+import { consentCovers, consentText, dollars, monthSpent, occasionFor, occasionNoun, OCCASIONS, pacificMd, parseCardAsk, STOP_SHOWN_MS } from "@/lib/cards/autopilot";
+import { CARD_PLAN as CP } from "@/lib/content/card-plan";
 import PageHead from "../PageHead";
 import NotOnYet from "../NotOnYet";
 import { ConfirmHold } from "../hold/ActionPreview";
@@ -33,7 +38,7 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-
 const KIND = (k: string, s: string | null) => (k === "notecard" ? "Notecard" : `${s ?? "4x6"} postcard`);
 
 /** /mlo/cards — handwritten-style cards by mail through your own Thanks.io account (D53). */
-export default async function CardsPage({ searchParams }: { searchParams: Promise<{ f?: string; d?: string; c?: string; starter?: string; group?: string }> }) {
+export default async function CardsPage({ searchParams }: { searchParams: Promise<{ f?: string; d?: string; c?: string; starter?: string; group?: string; ask?: string }> }) {
   const sp = await searchParams;
   const v = await requireViewer();
   const me = v.user;
@@ -77,7 +82,41 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
 
   // Review a priced order.
   if (sp.d) {
-    const o = await cardStore().order(sp.d);
+    let o = await cardStore().order(sp.d);
+    // D118: a sent order: what went, and Stop while Thanks.io can still take it back.
+    if (o && o.ownerUserId === me.id && (o.status === "sent" || o.status === "cancelled")) {
+      const n = o.radius ? o.radius.found : o.contactIds.length;
+      const canStop = o.status === "sent" && !!o.orderId && !!o.sentAt && Date.now() - Date.parse(o.sentAt) < STOP_SHOWN_MS;
+      return shell(
+        <section className="mlo-section cd-review" id="stop" aria-labelledby="sent-h">
+          <h2 id="sent-h" className="text-xl">{CP.sent.title(n)} · {money(o.estimateCents)}</h2>
+          {o.status === "cancelled" ? <p className="mlo-flash">{CP.sent.cancelled}</p> : null}
+          {o.sentBy === "auto" ? <p className="mlo-note">{CP.sent.byAuto}{o.plan ? ` ${CP.review.byM8(o.plan.ask)}` : ""}</p> : null}
+          <div className="cd-preview">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {o.imageUrl ? <img src={o.imageUrl} alt="The card's front" /> : null}
+            <pre className="cd-signoff">{o.finalMessage.replace(/%FIRST_NAME%/g, "[first name]")}</pre>
+          </div>
+          <p className="mlo-note" style={{ marginTop: 10 }}>{day(o.sentAt)}{o.orderId ? ` · Thanks.io #${o.orderId}` : ""}{o.testMode ? " · test mode" : ""}</p>
+          {canStop ? (
+            <>
+              <p className="mlo-note">{CP.sent.stopNote}</p>
+              <form action={stopCardsAction.bind(null, o.id)} className="mlo-actions"><button type="submit" className="mlo-btn mlo-btn--ghost">{CP.sent.stop}</button></form>
+            </>
+          ) : null}
+          <div className="mlo-actions"><Link className="mlo-btn mlo-btn--ghost" href="/mlo/cards">Back to Cards by mail</Link></div>
+        </section>,
+      );
+    }
+    // D118: an order M8 put together may have waited; it's priced again before it's shown (nothing charged).
+    let repriced = false;
+    if (o && o.ownerUserId === me.id && o.status === "draft" && o.plan && Date.now() - Date.parse(o.createdAt) > 29 * 60_000) {
+      const r = await refreshPrice(me, o.id);
+      if (r.ok) {
+        o = r.order;
+        repriced = true;
+      }
+    }
     if (o && o.ownerUserId === me.id && o.status === "draft") {
       const names = await Promise.all(o.contactIds.slice(0, 60).map(async (id) => { const c = await contactStore().get(id); return c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : ""; }));
       const short = o.balanceCents !== null && o.coveredByBalance === false;
@@ -88,6 +127,15 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
             <h2 id="rv-h" className="text-xl">{o.radius ? o.radius.found : o.contactIds.length} {KIND(o.kind, o.size).toLowerCase()}{(o.radius ? o.radius.found : o.contactIds.length) === 1 ? "" : "s"} · {money(o.estimateCents)}</h2>
             <p className="mlo-note">Priced by Thanks.io just now; nothing has been charged. Paid from your Thanks.io account{o.balanceCents !== null ? ` (balance ${money(o.balanceCents)})` : ""}.{short ? " Your balance doesn't cover it: Thanks.io charges your card on file or refuses the order." : ""}</p>
             {o.testMode ? <p className="mlo-flash">Your Thanks.io account is in test mode: Thanks.io will cancel these instead of mailing them.</p> : null}
+            {o.plan ? (
+              <div className="cd-plan" data-card-plan="">
+                <p>{CP.review.byM8(o.plan.ask)}</p>
+                {o.plan.reason ? <p className="mlo-note">{CP.review.why(o.plan.reason)}</p> : null}
+                {repriced ? <p className="mlo-note">{CP.review.repriced}</p> : null}
+                {!o.plan.designFits && !o.radius ? <p className="mlo-note">{CP.review.design}</p> : null}
+                {o.plan.over ? <p className="mlo-note">{CP.review.over(o.plan.over)}</p> : null}
+              </div>
+            ) : null}
             <div className="cd-preview">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {o.imageUrl ? <img src={o.imageUrl} alt="The card's front" /> : null}
@@ -97,10 +145,11 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
             <div className="mlo-row-form" style={{ marginTop: 12 }}>
               {/* D104: it spends money, so a 1.5-second hold, then 5 seconds to undo. Don't send stays one tap. */}
               <PreviewSheet title={`Send ${cardCount} card${cardCount === 1 ? "" : "s"} for ${money(o.estimateCents)}?`} label={`Send ${cardCount} card${cardCount === 1 ? "" : "s"} for ${money(o.estimateCents)}: opens a preview`} trigger={<span>Send {cardCount} card{cardCount === 1 ? "" : "s"} for {money(o.estimateCents)}</span>} triggerClassName="mlo-btn cc-pv-btn" dataKey={`cards-send:${o.id}`}>
-                <ActionForm hk={`cards-send:${o.id}`} kind="send" action={sendCardsNowAction.bind(null, o.id)} fallback={sendCardsAction.bind(null, o.id)} label={`Hold to send ${cardCount} for ${money(o.estimateCents)}`} long>
+                <ActionForm hk={`cards-send:${o.id}`} kind="send" action={sendCardsNowAction.bind(null, o.id)} fallback={sendCardsAction.bind(null, o.id)} label={`Hold to buy ${cardCount} for ${money(o.estimateCents)}`} what={orderBuyLine(o)} long>
                   <div className="cc-pv__info"><p>Thanks.io charges {money(o.estimateCents)} from your account and mails them. Every card carries your NMLS sign-off and your company&apos;s return address.</p></div>
                 </ActionForm>
               </PreviewSheet>
+              {o.plan && !o.radius ? <Link className="mlo-btn mlo-btn--ghost" href={`/mlo/cards?starter=${encodeURIComponent(o.plan.occasion)}${o.plan.listId === "d-agents" ? "&group=agent" : o.plan.listId === "d-past" ? "&group=past_client" : ""}#builder`}>{CP.review.change}</Link> : null}
               <form action={discardCardsAction.bind(null, o.id)}><button type="submit" className="mlo-btn mlo-btn--ghost">Don&apos;t send</button></form>
             </div>
           </section>
@@ -133,10 +182,63 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
   const history = await cardStore().ordersFor(me.id, 20);
   const pre = sp.c ? [sp.c].filter((id) => people.some((p) => p.id === id && p.mailable)) : sp.group ? people.filter((p) => p.group === sp.group && p.mailable).map((p) => p.id) : [];
   const neighborStarter = CARD_STARTERS.find((s) => s.id === "neighborhood")?.message ?? "";
+  // D118: Ask M8, the orders waiting for review, and the switch.
+  const orderer = canOrderCards(me);
+  const [lists, settings, waiting] = orderer ? await Promise.all([listsFor(me), cardSettingsFor(me), waitingForYou(me)]) : [[], null, []];
+  const md = pacificMd(new Date());
+  const askWords = sp.ask ? String(sp.ask).slice(0, 300) : "";
+  const parsed = parseCardAsk(askWords, lists.map((l) => ({ id: l.id, name: l.name })), md);
+  const pickedList = askWords ? parsed.listId ?? "" : settings?.listId ?? "d-past";
+  const pickedCard = parsed.kind ? cardValue(parsed.kind, parsed.size) : settings ? cardValue(settings.kind, settings.size) : "notecard";
+  const pickedOccasion = parsed.occasion ?? occasionFor(md) ?? "holidays";
+  const spent = settings ? monthSpent(await cardStore().ordersFor(me.id, 200), new Date()) : 0;
 
   return shell(
     <>
       {problem && !problem.ok ? <p className="mlo-flash mlo-flash--err">{problem.error}</p> : null}
+      {waiting.length ? (
+        <section className="mlo-section" id="waiting" aria-labelledby="wt-h">
+          <h2 id="wt-h" className="text-xl">{CP.waiting.title}</h2>
+          <ul className="cd-waiting">
+            {waiting.map((w) => (
+              <li key={w.id}>
+                <span>{CP.waiting.line(occasionNoun(w.plan!.occasion), w.contactIds.length, money(w.estimateCents), w.plan!.listName)}</span>
+                <Link className="mlo-btn" href={`/mlo/cards?d=${encodeURIComponent(w.id)}`}>{CP.waiting.open}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {orderer && settings ? (
+        <section className="mlo-section" id="ask" aria-labelledby="ask-h" data-cc-help="cards-ask">
+          <h2 id="ask-h" className="text-xl">{CP.ask.title}</h2>
+          <p className="mlo-note">{CP.ask.lead}</p>
+          <form method="get" action="/mlo/cards#ask" className="mlo-grid" style={{ marginTop: 10 }}>
+            <label className="mlo-field"><span>{CP.ask.words}</span><textarea name="ask" rows={2} maxLength={300} className="mlo-textarea" defaultValue={askWords} placeholder={CP.ask.placeholder} /></label>
+            <div className="mlo-actions"><button type="submit" className="mlo-btn mlo-btn--ghost">Read my words</button></div>
+          </form>
+          <form action={assembleCardsAction} className="mlo-grid" style={{ marginTop: 10 }}>
+            <input type="hidden" name="ask" value={askWords} />
+            <div className="mlo-row-form">
+              <label className="mlo-field" style={{ flex: "1 1 180px" }}><span>{CP.ask.occasion}</span>
+                <select name="occasion" className="mlo-select" defaultValue={pickedOccasion}>{OCCASIONS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+              </label>
+              <label className="mlo-field" style={{ flex: "2 1 220px" }}><span>{CP.ask.who}</span>
+                <select name="listId" className="mlo-select" defaultValue={pickedList} required>
+                  {pickedList ? null : <option value="">{CP.ask.whoUnsure}</option>}
+                  {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </label>
+              <label className="mlo-field" style={{ flex: "1 1 200px" }}><span>{CP.ask.card}</span>
+                <select name="card" className="mlo-select" defaultValue={pickedCard}>{Object.entries(CP.cards).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            </div>
+            {askWords && !parsed.listId ? <p className="mlo-note">{CP.ask.whoUnsure}</p> : null}
+            <p className="mlo-note">{settings.mode === "auto" ? CP.ask.goAuto : CP.ask.noGifts}</p>
+            <div className="mlo-actions"><button type="submit" className="mlo-btn">{CP.ask.go}</button></div>
+          </form>
+        </section>
+      ) : null}
       <p className="mlo-note">Pick a card, a design from your Thanks.io library, the words and the people. Thanks.io prices it first; you send it from the next screen. Every card ends with your NMLS number, your company and Equal Housing Opportunity, and comes from your company&apos;s address.</p>
       <Builder
         action={prepareCardsAction}
@@ -184,6 +286,43 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
           <button type="submit" className="mlo-btn">Find the homes and price it</button>
         </form>
       </section>
+      {orderer && settings ? (
+        <section className="mlo-section" id="autopilot" aria-labelledby="ap-h" data-cc-help="cards-autopilot">
+          <h2 id="ap-h" className="text-xl">{CP.auto.title}</h2>
+          <p className="mlo-note">{CP.auto.lead}</p>
+          <form action={saveCardSettingsAction} className="mlo-grid" style={{ marginTop: 10 }}>
+            <fieldset className="cd-modes">
+              <legend className="sr-only">{CP.auto.title}</legend>
+              {(["approve", "auto", "off"] as const).map((m) => (
+                <label key={m} className="cd-mode">
+                  <input type="radio" name="mode" value={m} defaultChecked={settings.mode === m} />
+                  <span><strong>{CP.auto.modes[m].label}</strong><span className="mlo-note">{CP.auto.modes[m].sub}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="mlo-row-form">
+              <label className="mlo-field" style={{ flex: "2 1 220px" }}><span>{CP.auto.who}</span>
+                <select name="listId" className="mlo-select" defaultValue={settings.listId}>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+              </label>
+              <label className="mlo-field" style={{ flex: "1 1 200px" }}><span>{CP.auto.card}</span>
+                <select name="card" className="mlo-select" defaultValue={cardValue(settings.kind, settings.size)}>{Object.entries(CP.cards).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            </div>
+            <div className="mlo-row-form">
+              <label className="mlo-field" style={{ flex: "1 1 180px" }}><span>{CP.auto.perOrder}</span><input name="perOrder" className="mlo-input" inputMode="numeric" defaultValue={Math.round(settings.perOrderCents / 100)} required /></label>
+              <label className="mlo-field" style={{ flex: "1 1 180px" }}><span>{CP.auto.monthly}</span><input name="monthly" className="mlo-input" inputMode="numeric" defaultValue={Math.round(settings.monthlyCents / 100)} required /></label>
+            </div>
+            <p className="mlo-note">{CP.auto.spent(dollars(spent), dollars(settings.monthlyCents))}</p>
+            <label className="cd-agree">
+              <input type="checkbox" name="agree" value="yes" />
+              <span><strong>{CP.auto.agree}</strong> {consentText(settings.perOrderCents, settings.monthlyCents)} If you change the limits, the agreement is saved with the new amounts.</span>
+            </label>
+            {settings.consent && consentCovers(settings) ? <p className="mlo-note">{CP.auto.agreed(day(settings.consent.at))}</p> : null}
+            <p className="mlo-note">{CP.auto.gifts}</p>
+            <div className="mlo-actions"><button type="submit" className="mlo-btn">{CP.auto.save}</button></div>
+          </form>
+        </section>
+      ) : null}
       <section className="mlo-section" aria-labelledby="hist-h">
         <h2 id="hist-h" className="text-xl">Sent</h2>
         {history.filter((o) => o.status !== "draft").length ? (
@@ -197,7 +336,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
                     <td>{KIND(o.kind, o.size)}</td>
                     <td>{o.contactIds.length}</td>
                     <td>{money(o.estimateCents)}</td>
-                    <td>{o.status === "sent" ? `Sent${o.orderId ? ` (Thanks.io #${o.orderId})` : ""}${o.testMode ? ", test mode" : ""}` : o.status === "failed" ? `Not sent: ${o.error}` : o.status}</td>
+                    <td>{o.status === "sent" ? <Link href={`/mlo/cards?d=${encodeURIComponent(o.id)}`}>{`Sent${o.sentBy === "auto" ? " by Full-auto" : ""}${o.orderId ? ` (Thanks.io #${o.orderId})` : ""}${o.testMode ? ", test mode" : ""}`}</Link> : o.status === "cancelled" ? "Stopped" : o.status === "failed" ? `Not sent: ${o.error}` : o.status}</td>
                   </tr>
                 ))}
               </tbody>

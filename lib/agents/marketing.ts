@@ -15,6 +15,7 @@ import type { Contact } from "@/lib/contacts/store";
 import { campaignStore } from "@/lib/campaigns/store";
 import { cardsOn } from "@/lib/cards/thanks";
 import { thanksStatus, recipientFor } from "@/lib/cards/service";
+import { cardStore } from "@/lib/cards/store";
 import type { Proposal } from "./runner";
 import type { TeamSettings } from "./store";
 
@@ -41,6 +42,12 @@ export const CONTENT: Record<number, string[]> = {
   12: ["Year in review: what you learned helping buyers this year", "Holiday wishes to your community", "Setting homebuying goals for next year", "A thank-you to the people who make closings happen"],
 };
 
+/** D118: the order M8 put together for this season (waiting, or sent), if any. */
+async function seasonOrder(userId: string, season: string) {
+  const orders = await cardStore().ordersFor(userId, 50).catch(() => []);
+  return orders.find((o) => o.plan?.season === season && (o.status === "draft" || o.status === "sent")) ?? null;
+}
+
 type Ctx = { user: User; settings: TeamSettings; now: Date; contacts: Map<string, Contact> };
 const md = (d: Date) => d.toISOString().slice(5, 10);
 
@@ -52,10 +59,19 @@ export async function marketingIdeas(ctx: Ctx, task: (agent: "marketing", key: s
   if (season) {
     const pastClients = [...ctx.contacts.values()].filter((c) => c.kind === "contact" && c.relationship === "past_client" && !c.locked && !c.noMail && recipientFor(c));
     const seasonYear = season.id === "new-year" && today >= "12-27" ? y + 1 : y;
+    const made = cardsOn() ? await seasonOrder(ctx.user.id, `${season.id}:${seasonYear}`) : null;
     if (!cardsOn()) {
       out.push(task("marketing", `season:${season.id}:${seasonYear}`, season.title, "Cards by mail aren't set up yet. The owner registers Command Center with Thanks.io once; then you connect your own account.", 30, { kind: "plan", href: "/mlo/cards", cooldownDays: 20 }));
     } else if (!(await thanksStatus(ctx.user)).connected) {
       out.push(task("marketing", `season:${season.id}:${seasonYear}`, season.title, `Connect your Thanks.io account to send them (${pastClients.length} past clients have a mailing address).`, 34, { kind: "plan", href: "/mlo/cards", cooldownDays: 20 }));
+    } else if (made) {
+      // D118: M8 already put this season's order together: open it (waiting for review), or say it went.
+      const noun = season.id === "holidays" ? "holiday" : season.id === "thanksgiving" ? "Thanksgiving" : "new year";
+      out.push(
+        made.status === "draft"
+          ? task("marketing", `season:${season.id}:${seasonYear}`, `Your ${noun} cards are ready to review`, `M8 put them together: ${made.contactIds.length} cards to "${made.plan?.listName ?? "your list"}", priced by Thanks.io. Change anything, then hold to buy.`, 52, { kind: "spend", href: `/mlo/cards?d=${encodeURIComponent(made.id)}`, cooldownDays: 20 })
+          : task("marketing", `season:${season.id}:${seasonYear}`, season.title, `Sent: ${made.contactIds.length} cards went to Thanks.io${made.sentBy === "auto" ? " on Full-auto" : ""}.`, 10, { kind: "plan", href: `/mlo/cards?d=${encodeURIComponent(made.id)}`, cooldownDays: 20 }),
+      );
     } else if (pastClients.length) {
       out.push(task("marketing", `season:${season.id}:${seasonYear}`, season.title, `${pastClients.length} past clients have a mailing address. The Cards page opens with the message and the people filled in; Thanks.io shows the price before anything is sent.`, 46, { kind: "spend", href: `/mlo/cards?starter=${season.starter}&group=past_client`, cooldownDays: 20 }));
     }

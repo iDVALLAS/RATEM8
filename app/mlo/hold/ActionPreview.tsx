@@ -27,6 +27,7 @@ export function ActionForm({
   danger,
   blocked,
   note,
+  what,
   children,
 }: {
   /** One at a time per key. */
@@ -41,6 +42,8 @@ export function ActionForm({
   /** Why it can't be done now (the reason and its fix are in the children). */
   blocked?: boolean;
   note?: string;
+  /** D118: one short line over the hold saying exactly what it confirms. */
+  what?: string;
   children: React.ReactNode;
 }) {
   const { close } = usePreview();
@@ -88,6 +91,7 @@ export function ActionForm({
         onPlain={() => void (armed.current = true)}
         plainLabel={plainLabel ?? (danger ? H.plainDelete : kind === "approve" ? H.plainApprove : H.plainDo)}
         note={note ?? (kind === "delete" ? H.delayNoteDelete : H.delayNote)}
+        what={what}
       />
     </form>
   );

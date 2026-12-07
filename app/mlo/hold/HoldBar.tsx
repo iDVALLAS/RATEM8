@@ -35,6 +35,7 @@ export default function HoldBar({
   plainLabel,
   describedBy,
   note,
+  what,
 }: {
   label: string;
   long?: boolean;
@@ -46,6 +47,8 @@ export default function HoldBar({
   describedBy?: string;
   /** The 5-second line (default: the send one). */
   note?: string;
+  /** D118: one short line over the hold saying exactly what it confirms. */
+  what?: string;
 }) {
   const id = useId();
   const { markTip } = useHold();
@@ -60,6 +63,7 @@ export default function HoldBar({
         long={long}
         danger={danger}
         disabled={!state.ok}
+        what={state.ok ? what : undefined}
         describedBy={[describedBy, `${id}-d`].filter(Boolean).join(" ")}
         onFire={() => {
           markTip();

@@ -3,9 +3,13 @@
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/accounts/auth";
 import { encodeFlash } from "@/lib/mlo/flash";
-import { disconnectThanks, discardCards, prepareCards, prepareNeighborhood, sendCards, setNoMail } from "@/lib/cards/service";
+import { cancelCards, disconnectThanks, discardCards, prepareCards, prepareNeighborhood, sendCards, setNoMail } from "@/lib/cards/service";
+import { assembleCards, saveCardSettings } from "@/lib/cards/plan";
 
-const go = (path: string, ok: boolean, lines: string[]): never => redirect(`${path}${path.includes("?") ? "&" : "?"}f=${encodeURIComponent(encodeFlash({ ok, lines }))}`);
+const go = (where: string, ok: boolean, lines: string[]): never => {
+  const [path, hash] = where.split("#");
+  return redirect(`${path}${path.includes("?") ? "&" : "?"}f=${encodeURIComponent(encodeFlash({ ok, lines }))}${hash ? `#${hash}` : ""}`);
+};
 const me = async () => (await currentUser()) ?? redirect("/sign-in");
 
 /** D53: price the cards (nothing is charged), then show the review. */
@@ -65,4 +69,26 @@ export async function neighborhoodAction(fd: FormData): Promise<void> {
   });
   if (r.ok) redirect(`/mlo/cards?d=${encodeURIComponent(r.order.id)}`);
   go("/mlo/cards", false, [r.error]);
+}
+
+/** D118: "mail holiday cards to my agent list": M8 puts the order together and Thanks.io prices it (Full-auto may send it). */
+export async function assembleCardsAction(fd: FormData): Promise<void> {
+  const u = await me();
+  const r = await assembleCards(u, { occasion: String(fd.get("occasion") ?? ""), listId: String(fd.get("listId") ?? ""), card: String(fd.get("card") ?? "notecard"), ask: String(fd.get("ask") ?? "") });
+  if (r.ok) redirect(`/mlo/cards?d=${encodeURIComponent(r.order.id)}`);
+  go("/mlo/cards", false, [r.error, ...(r.skipped?.length ? [`Left out: ${r.skipped.slice(0, 6).map((s) => `${s.name} (${s.reason})`).join("; ")}${r.skipped.length > 6 ? ` and ${r.skipped.length - 6} more` : ""}.`] : [])]);
+}
+
+/** D118: Ask me first / Full-auto / Off, the budgets and who gets seasonal cards. */
+export async function saveCardSettingsAction(fd: FormData): Promise<void> {
+  const u = await me();
+  const r = await saveCardSettings(u, { mode: String(fd.get("mode") ?? ""), perOrderDollars: String(fd.get("perOrder") ?? "").replace(/[$,\s]/g, ""), monthlyDollars: String(fd.get("monthly") ?? "").replace(/[$,\s]/g, ""), listId: String(fd.get("listId") ?? ""), card: String(fd.get("card") ?? "notecard"), agree: fd.get("agree") === "yes" });
+  if (!r.ok) return go("/mlo/cards#autopilot", false, [r.error]);
+  go("/mlo/cards#autopilot", true, [r.settings.mode === "auto" ? "Full-auto is on for cards, inside your limits. You get an email with Stop each time." : r.settings.mode === "off" ? "M8 won't put card orders together on its own." : "M8 puts card orders together and waits for you to review them."]);
+}
+
+/** D118: Stop an order (one tap: it takes something back). Thanks.io refunds it while it's still reviewing. */
+export async function stopCardsAction(orderId: string): Promise<void> {
+  const r = await cancelCards(await me(), orderId);
+  go(`/mlo/cards?d=${encodeURIComponent(orderId)}`, r.ok, [r.ok ? "Stopped. Thanks.io took the order back and returned the credits to your account." : r.error]);
 }

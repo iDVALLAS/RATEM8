@@ -5,6 +5,7 @@
  */
 import { neon } from "@neondatabase/serverless";
 import { databaseUrl } from "@/lib/m8/server";
+import type { CardSettings } from "./autopilot";
 
 export type CardAccount = {
   userId: string;
@@ -19,6 +20,25 @@ export type CardAccount = {
 export type CardKind = "notecard" | "postcard";
 export type PostcardSize = "4x6" | "6x9";
 export type Skipped = { contactId: string; name: string; reason: string };
+
+/** D118: an order M8 put together (from the loan officer's words, or on its own for the season). */
+export type CardPlan = {
+  occasion: string;
+  listId: string;
+  listName: string;
+  /** "holidays:2026" when M8 made it on its own for the season, else null. */
+  season: string | null;
+  /** The loan officer's words, when they asked (kept short). */
+  ask: string;
+  /** What Full-auto decided: waiting for the loan officer ("review"), or sent on its own ("sent"). */
+  auto: "review" | "sent";
+  /** Why it waited, in plain words (empty when it went). */
+  reason: string;
+  /** The design was picked by its name fitting the occasion (else the first design). */
+  designFits: boolean;
+  /** People on the list beyond the 500 an order holds. */
+  over: number;
+};
 
 export type CardOrder = {
   id: string;
@@ -40,7 +60,12 @@ export type CardOrder = {
   balanceCents: number | null;
   coveredByBalance: boolean | null;
   testMode: boolean;
-  status: "draft" | "sending" | "sent" | "failed" | "discarded";
+  status: "draft" | "sending" | "sent" | "failed" | "discarded" | "cancelled";
+  /** D118: how it's put together and decided, when M8 did it. */
+  plan?: CardPlan | null;
+  /** D118: who bought it: the loan officer's hold ("you") or Full-auto ("auto"). */
+  sentBy?: "you" | "auto";
+  cancelledAt?: string | null;
   orderId: number | null;
   error: string;
   createdAt: string;
@@ -56,6 +81,11 @@ export interface CardStore {
   ordersFor(ownerUserId: string, limit?: number): Promise<CardOrder[]>;
   /** Sent orders that included this person, newest first. */
   ordersForContact(contactId: string, limit?: number): Promise<CardOrder[]>;
+  /** D118: the loan officer's card switches and budgets (null = the defaults). */
+  settings(userId: string): Promise<CardSettings | null>;
+  putSettings(s: CardSettings): Promise<void>;
+  /** D118: everyone with Thanks.io connected (the morning run's seasonal orders). */
+  connectedOwners(): Promise<string[]>;
 }
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -63,6 +93,7 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 class MemoryCardStore implements CardStore {
   private a = new Map<string, CardAccount>();
   private o = new Map<string, CardOrder>();
+  private s = new Map<string, CardSettings>();
   async account(u: string) {
     const x = this.a.get(u);
     return x ? clone(x) : null;
@@ -86,6 +117,16 @@ class MemoryCardStore implements CardStore {
   async ordersForContact(contactId: string, limit = 20) {
     return [...this.o.values()].filter((x) => x.status === "sent" && x.contactIds.includes(contactId)).sort((a, b) => (b.sentAt ?? "").localeCompare(a.sentAt ?? "")).slice(0, limit).map(clone);
   }
+  async settings(u: string) {
+    const x = this.s.get(u);
+    return x ? clone(x) : null;
+  }
+  async putSettings(x: CardSettings) {
+    this.s.set(x.userId, clone(x));
+  }
+  async connectedOwners() {
+    return [...this.a.values()].filter((x) => x.status === "connected").map((x) => x.userId);
+  }
 }
 
 type Q = (t: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -97,6 +138,7 @@ class NeonCardStore implements CardStore {
     return (this.ready ??= Promise.all([
       this.q(`CREATE TABLE IF NOT EXISTS cc_card_accounts (user_id text PRIMARY KEY, data jsonb NOT NULL, updated_at text NOT NULL)`),
       this.q(`CREATE TABLE IF NOT EXISTS cc_card_orders (id text PRIMARY KEY, owner_user_id text NOT NULL, status text NOT NULL, created_at text NOT NULL, data jsonb NOT NULL)`),
+      this.q(`CREATE TABLE IF NOT EXISTS cc_card_settings (user_id text PRIMARY KEY, data jsonb NOT NULL, updated_at text NOT NULL)`),
     ]).catch((e) => {
       this.ready = null;
       throw e;
@@ -133,6 +175,20 @@ class NeonCardStore implements CardStore {
     await this.init();
     const r = await this.q(`SELECT data FROM cc_card_orders WHERE status = 'sent' AND data->'contactIds' ? $1 ORDER BY created_at DESC LIMIT $2`, [contactId, limit]);
     return r.map((x) => parse<CardOrder>(x.data));
+  }
+  async settings(u: string) {
+    await this.init();
+    const r = await this.q(`SELECT data FROM cc_card_settings WHERE user_id = $1`, [u]);
+    return r[0] ? parse<CardSettings>(r[0].data) : null;
+  }
+  async putSettings(x: CardSettings) {
+    await this.init();
+    await this.q(`INSERT INTO cc_card_settings (user_id, data, updated_at) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`, [x.userId, JSON.stringify(x), new Date().toISOString()]);
+  }
+  async connectedOwners() {
+    await this.init();
+    const r = await this.q(`SELECT user_id FROM cc_card_accounts WHERE data->>'status' = 'connected' LIMIT 1000`);
+    return r.map((x) => String(x.user_id));
   }
 }
 

@@ -97,7 +97,11 @@ export const QUESTION_BANK: BankRow[] = [
   ...rows("/mlo/leads", "typo", ["my lead scorcard", "add a lead vender"]),
   ...rows("/mlo/campaigns", "plain", ["start a drip campaign for new leads", "set up a follow-up sequence", "make a newsletter campaign", "nurture my past clients with a campaign"]),
   ...rows("/mlo/campaigns", "typo", ["start a campain", "make a campaing for leads"]),
-  ...rows("/mlo/cards", "plain", ["send holiday cards to my past clients", "mail a postcard", "connect Thanks.io", "mail a neighborhood"]),
+  ...rows("/mlo/cards", "plain", ["mail a postcard", "connect Thanks.io", "mail a neighborhood"]),
+  // D118: one sentence → a card order (the words ride along as ?ask=).
+  ...rows("/mlo/cards#ask", "plain", ["send holiday cards to my past clients", "mail holiday season cards to this real estate agent list", "mail holiday cards to my agents", "send thanksgiving cards to my past clients", "mail new year postcards to my sphere list", "order holiday notecards for all my realtors", "holiday cards for my past clients"]),
+  ...rows("/mlo/cards#ask", "typo", ["mail holliday cards to my agent list", "send holiday crads to my past clients"]),
+  ...rows("/mlo/cards#ask", "synonym", ["mail season's greetings cards to my realtor partners", "send christmas cards to my clients"]),
   ...rows("/mlo/cards", "typo", ["send postcrds", "send holidy cards"]),
   ...rows("/mlo/videos", "plain", ["record a video message", "send a video to a client", "who watched my video"]),
   ...rows("/mlo/videos", "typo", ["record a vidoe", "send a viedo"]),
