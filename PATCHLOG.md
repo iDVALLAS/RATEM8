@@ -11340,3 +11340,9 @@ on arrival, no page errors. Screenshots sent to the owner.
 **Verified:** `npm run verify` passes (lint, copy, identity, licensing, 1930 tests, build, bundle). The word path for the page's example ("All loans closed with a rate from 7.2% to 9%") still reads closed + 7.2–9%. A real model answer can only be seen in production (the key lives there): after the promote, one ask should come back without the "AI isn't on" line and add an `import` row to `cc_ai_usage`.
 
 **Known:** the owner's screenshot showed a "City: Notes" chip from the word path; the request that made it wasn't visible. If it comes back with the AI on, note the words typed.
+
+## Promote — D119.1 to production (2026-12-08)
+
+- Preview dpl_9vmCnsC9TisFstjuhYWeNpJehUvh (73254997): `/api/health` ok; remote red team 43/43.
+- Production dpl_9FctvfwPLMU6H9EByEAkP3qEazLt (same commit) READY and aliased to loanm8.com; `/api/health` ok.
+- To confirm with the owner: Ask M8 for a list answers without the "AI isn't on" line.
