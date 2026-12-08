@@ -17,7 +17,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { User } from "@/lib/accounts/store";
-import { aiCall, aiOffReason, type Meter } from "@/lib/ai/meter";
+import { aiCall, aiOffReason, logAiFailure, toolOnly, type Meter } from "@/lib/ai/meter";
 import { cleanData, dataRule, newNonce } from "@/lib/concierge/data";
 import { listRefusal } from "./ask-words";
 import { findSuggestions, type AiGroup } from "./cleanup";
@@ -61,9 +61,11 @@ function apiCall(meter: Meter): GroupCall {
     const r = await client.messages.create({
       model: meter.model,
       max_tokens: 1500,
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: `${system}\n\n${toolOnly(tool.name)}`, cache_control: { type: "ephemeral" } }],
       tools: [tool],
-      tool_choice: { type: "tool", name: tool.name },
+      // The current models refuse a forced tool_choice (a 400 that dropped every answer to the no-AI path); "auto" with a
+      // strict tool and the line above gives the same single, schema-checked call.
+      tool_choice: { type: "auto" },
       messages: [{ role: "user", content: user }],
     } as unknown as Anthropic.Messages.MessageCreateParamsNonStreaming);
     await meter.record(r.usage);
@@ -147,7 +149,8 @@ export async function groupLabels(actor: User, opts: { call?: GroupCall | null; 
     await cleanupStore().setAi(book, [...state.ai, ...groups.map((g) => ({ ...g, at }))].slice(-40));
     await scanBook(actor, book, now).catch(() => null);
     return { ok: true, groups: groups.length };
-  } catch {
+  } catch (e) {
+    await logAiFailure("import", e);
     return { ok: false, reason: "failed" };
   }
 }

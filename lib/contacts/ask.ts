@@ -20,7 +20,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { User } from "@/lib/accounts/store";
-import { aiCall, type Meter } from "@/lib/ai/meter";
+import { aiCall, logAiFailure, toolOnly, type Meter } from "@/lib/ai/meter";
 import { cleanData, dataRule, newNonce } from "@/lib/concierge/data";
 import { cleanRule, isEmptyRule, ListRuleSchema, PERMISSIONS, RELATIONSHIPS, type ListRule } from "./filter";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, RATE_TYPES } from "./loan";
@@ -203,9 +203,11 @@ function apiCall(meter: Meter): AskCall {
     const r = await client.messages.create({
       model: meter.model,
       max_tokens: 800,
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: `${system}\n\n${toolOnly(tool.name)}`, cache_control: { type: "ephemeral" } }],
       tools: [tool],
-      tool_choice: { type: "tool", name: tool.name },
+      // The current models refuse a forced tool_choice (a 400 that dropped every answer to the no-AI path); "auto" with a
+      // strict tool and the line above gives the same single, schema-checked call.
+      tool_choice: { type: "auto" },
       messages: [{ role: "user", content: user }],
     } as unknown as Anthropic.Messages.MessageCreateParamsNonStreaming);
     await meter.record(r.usage);
@@ -242,8 +244,9 @@ export async function askForList(user: Pick<User, "id"> | null, request: string,
       const rule = p?.success ? ruleFromAnswer(p.data, ask) : null;
       if (rule && !isEmptyRule(rule)) return { ok: true, rule, by: "m8" };
       if (rule && rule.kind === "agent") return { ok: true, rule, by: "m8" };
-    } catch {
-      // Falls through to the words below.
+    } catch (e) {
+      // Logged (reason code only), then the words below.
+      await logAiFailure("import", e);
     }
   }
   const words = parseListRequest(ask, now);

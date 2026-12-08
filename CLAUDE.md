@@ -639,6 +639,7 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     another page shows at once a turning ring where it landed (touch: above the finger; keyboard: beside the link) and a thin bar across
     the top that finishes when the page lands; "Opening …" for screen readers; same-page #anchors, new tabs, files, /api/ and
     `data-no-progress` (phone Concierge tab) skipped; clears after 12 s; `--cc-navc` lime, Pine on Paper; reduced motion holds still.
+    D119.1: no forced `tool_choice` (the current models 400 on "tool"/"any"; Ask M8 for a list, list suggestions at import and the Clean up label grouping fell to their no-AI paths): `tool_choice: auto` + strict tool + `toolOnly(name)` in the system text; failures logged `[cc-ai]` (`logAiFailure`); `lib/ai/tool-choice.test.ts` fails on a forced one.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -765,7 +766,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1928 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1930 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

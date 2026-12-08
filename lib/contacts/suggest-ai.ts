@@ -15,7 +15,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { User } from "@/lib/accounts/store";
-import { aiCall, type Meter } from "@/lib/ai/meter";
+import { aiCall, logAiFailure, toolOnly, type Meter } from "@/lib/ai/meter";
 import { cleanData, dataRule, newNonce } from "@/lib/concierge/data";
 import { RELATIONSHIPS, type ListRule } from "./filter";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, RATE_TYPES } from "./loan";
@@ -90,9 +90,11 @@ function apiCall(meter: Meter): SuggestCall {
     const r = await client.messages.create({
       model: meter.model,
       max_tokens: 2000,
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: `${system}\n\n${toolOnly(tool.name)}`, cache_control: { type: "ephemeral" } }],
       tools: [tool],
-      tool_choice: { type: "tool", name: tool.name },
+      // The current models refuse a forced tool_choice (a 400 that dropped every answer to the no-AI path); "auto" with a
+      // strict tool and the line above gives the same single, schema-checked call.
+      tool_choice: { type: "auto" },
       messages: [{ role: "user", content: user }],
     } as unknown as Anthropic.Messages.MessageCreateParamsNonStreaming);
     await meter.record(r.usage);
@@ -136,7 +138,8 @@ export async function suggestListsAI(user: Pick<User, "id"> | null, raw: unknown
       if (rule) lists.push({ name: cleanData(name, 60), rule });
     }
     return { ok: true, lists };
-  } catch {
+  } catch (e) {
+    await logAiFailure("import", e);
     return { ok: false };
   }
 }

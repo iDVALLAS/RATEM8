@@ -218,3 +218,10 @@ export async function logAiFailure(route: AiRoute, e: unknown): Promise<AiFailur
   await report("warning", new Error(`cc-ai ${route} ${f.code} ${f.status ?? ""}`.trim()), { route, code: f.code });
   return f;
 }
+
+/**
+ * The line a strict tool's system prompt ends with. The current models answer a forced tool_choice ("tool"/"any") with a
+ * 400, so these calls send tool_choice "auto" and ask for the one call in words; the strict schema still checks it, and
+ * an answer in text instead is dropped to the no-AI path like any other unusable answer.
+ */
+export const toolOnly = (name: string) => `Answer only by calling the ${name} tool, exactly once, with no text before or after it.`;

@@ -11328,3 +11328,15 @@ on arrival, no page errors. Screenshots sent to the owner.
 - Production redeployed on the same commit (015a268) so the key loads: the first try (dpl_7CFNnDoWb6iS3X8JuTio883PXnff) failed while downloading a Google font at build time (`next/font`, a network hiccup); the retry, dpl_FjENmp5zDRzLNpk35PzypPgEVNgg, is READY on loanm8.com and `/api/health` answers ok.
 - To confirm: one question to the setup assistant or the Concierge should add a row to `cc_ai_usage` (last row before the fix: 2026-11-26).
 - Reminder: the public M8 chat key (`ANTHROPIC_API_KEY_M8`) expires 2027-03-31; replace it before then the same way.
+
+## D119.1 — "Ask M8 for a list" uses the AI again (2026-12-08)
+
+**Owner report:** with the new key in, Ask M8 for a list still said "M8's AI isn't on, so this was read by simple word matching."
+
+**Cause:** three features asked the model with a forced `tool_choice` (`{type: "tool"}`): Ask M8 for a list (Contacts and Lists for your team), the list suggestions at import, and Clean up's "Ask M8 to group similar labels". The models in the AI plans (`claude-sonnet-5-5`, `claude-opus-5-5`) answer a forced tool choice with a 400. Each feature caught the error without a word and used its no-AI path, so it read as "AI isn't on". Not the key: the setup assistant, which doesn't force a tool, answered.
+
+**Files:** `lib/contacts/ask.ts`, `lib/contacts/suggest-ai.ts`, `lib/contacts/cleanup-ai.ts` (`tool_choice: { type: "auto" }`, the strict tool unchanged, and `toolOnly(tool.name)` ends the system text: "Answer only by calling the make_list tool, exactly once…"; a text answer is dropped to the no-AI path like any unusable answer; failures now logged with `logAiFailure("import", e)`, reason code only), `lib/ai/meter.ts` (`toolOnly`), `lib/ai/tool-choice.test.ts` (new: no file in lib/ or app/ forces a tool; the three use `toolOnly`), `CLAUDE.md`.
+
+**Verified:** `npm run verify` passes (lint, copy, identity, licensing, 1930 tests, build, bundle). The word path for the page's example ("All loans closed with a rate from 7.2% to 9%") still reads closed + 7.2–9%. A real model answer can only be seen in production (the key lives there): after the promote, one ask should come back without the "AI isn't on" line and add an `import` row to `cc_ai_usage`.
+
+**Known:** the owner's screenshot showed a "City: Notes" chip from the word path; the request that made it wasn't visible. If it comes back with the AI on, note the words typed.
