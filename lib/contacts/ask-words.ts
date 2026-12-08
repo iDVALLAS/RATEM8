@@ -19,7 +19,7 @@
 import { LEAD_ADVICE, protectedTopic } from "@/lib/concierge/guard";
 import { KNOWN_SOURCES, SPHERE_KEY, VENDOR_FILE_KEY } from "@/lib/leads/source-key";
 import { US_STATES } from "@/lib/us-states";
-import { cleanRule, tidyCity, type ListRule } from "./filter";
+import { cleanRule, tidyCity, tidyWords, type ListRule } from "./filter";
 import type { LoanProgram } from "./loan";
 
 /** Words that point to a protected trait in a list request (on top of the Concierge's lane). */
@@ -73,6 +73,15 @@ const MONTHS = /^(january|february|march|april|may|june|july|august|september|oc
 /** Capitalized words after "in" that aren't a city. */
 const NOT_CITY = /^(the|my|our|your|a|an|all|any|this|that|last|next|person|town|total|general|progress|process|escrow|underwriting|review)$/i;
 
+/**
+ * D120: the words after a lead-in, in quotes or up to a comma, the end, or a word that starts another part of the
+ * request (and, who, in, from, since…). It never starts on one of those words.
+ */
+const STOPS = "and|or|who|whose|that|with|in|from|since|closed|before|after|near";
+const WORDS = `(?!(?:${STOPS})\\b)("[^"]{1,80}"|[^,.;!?"]{2,80}?)(?=$|[,.;!?"]| (?:${STOPS})\\b)`;
+/** D120: words ending at a fixed tail (" in their notes"). */
+const WORDS_TO = (tail: string) => `(?!(?:${STOPS})\\b)("[^"]{1,80}"|[^,.;!?"]{2,80}?) ${tail}`;
+
 const STATE_BY_NAME = new Map(US_STATES.map((s) => [s.name.toLowerCase(), s.code]));
 const STATE_CODES = new Set(US_STATES.map((s) => s.code));
 const PROGRAM_WORDS: [RegExp, LoanProgram][] = [
@@ -104,10 +113,41 @@ const yearOk = (y: number, now: Date) => y >= 1970 && y <= now.getUTCFullYear() 
  * could be read as a rule (the box then says so instead of showing everyone).
  */
 export function parseListRequest(text: string, now = new Date()): { rule: ListRule; understood: boolean } {
-  const raw = String(text ?? "").slice(0, 300);
-  const t = raw.toLowerCase().replace(/[“”"]/g, '"').replace(/\s+/g, " ").trim();
+  // Quotes and spaces made plain first, so `raw` and `t` line up letter for letter (D120 blanks matched phrases in both).
+  let raw = String(text ?? "").slice(0, 300).replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+  let t = raw.toLowerCase();
   const r: ListRule = {};
   if (!t) return { rule: {}, understood: false };
+
+  // D120: words in a detail, read first and then blanked so they can't be read as anything else
+  // ("referred by an agent" isn't a list of agents; "FHA" in "notes that say FHA" isn't the loan type).
+  /** null when it isn't there; else the words it found ("" for a phrase with none). */
+  const take = (re: RegExp): string | null => {
+    const m = re.exec(t);
+    if (!m || m.index === undefined) return null;
+    const g = m[1] ?? "";
+    const at = m.index + m[0].indexOf(g);
+    const words = tidyWords(raw.slice(at, at + g.length).replace(/^"|"$/g, ""));
+    raw = raw.slice(0, m.index) + " ".repeat(m[0].length) + raw.slice(m.index + m[0].length);
+    t = raw.toLowerCase();
+    return words;
+  };
+  const ref = take(new RegExp(`\\b(?:referred|sent(?: to me)?) by ${WORDS}`));
+  if (ref) {
+    if (/^(?:an?|the|some|any|my)?\s*(?:real estate )?(?:agents?|realtors?|someone|somebody|anyone|anybody|friends?|family|past clients?|clients?)$/i.test(ref)) r.hasReferrer = true;
+    else r.referredBy = ref;
+  } else if (take(/\b(?:no|without(?: a)?|missing(?: a)?|blank) referr(?:er|al)s?\b|\b(?:not|nobody|no one) referred\b/) !== null) r.hasReferrer = false;
+  else if (take(/\b(?:with|has|have|had) (?:a )?referr(?:er|al)s?\b|\b(?:who|that) (?:were|was) referred\b/) !== null) r.hasReferrer = true;
+  const notes = take(new RegExp(`\\b(?:with|has|have|having|mentions?|mentioning|says?|saying) ${WORDS_TO("in (?:their |the |my |his |her )?notes?\\b")}`)) ?? take(new RegExp(`\\bnotes? (?:that )?(?:says?|mentions?|mentioning|contains?|containing|with|includes?|including|about) ${WORDS}`));
+  if (notes) r.notes = notes;
+  const cob = take(new RegExp(`\\bco-? ?borrowers? (?:named |is |was |called |name )?${WORDS}`));
+  if (cob) r.coBorrower = cob;
+  const own = take(new RegExp(`\\b(?:my )?(?:own|custom) fields? (?:has |have |with |says? |that says? )?${WORDS}`));
+  if (own) r.ownField = own;
+  const addr = take(new RegExp(`\\b(?:mailing address|address|street|zip(?: code)?) (?:is |has |with |on |of |contains? |includes? )?${WORDS}`));
+  if (addr) r.address = addr;
+  const subj = take(new RegExp(`\\b(?:subject propert(?:y|ies)|propert(?:y|ies)|houses?|homes?|condos?) (?:(?:was|were|is|are|located) )*(?:in|on|at) ${WORDS}`));
+  if (subj && !MONTHS.test(subj)) r.subject = STATE_BY_NAME.get(subj.toLowerCase()) ?? subj;
 
   // Who: agents are their own kind; otherwise past clients, leads or sphere when named.
   const agents = /\b(real estate|realtors?|agents?|brokers?)\b/.test(t) && !/\bloan officers?\b/.test(t);

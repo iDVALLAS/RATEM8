@@ -249,6 +249,30 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                     {rule.amountMax !== undefined ? <input type="hidden" name="amax" value={rule.amountMax} /> : null}
                   </>
                 ) : null}
+                {/* D120: words in any detail on the contact. */}
+                <p className="cc-filters__sub">{lc.detailFilters}</p>
+                {kind === "contact" ? (
+                  <>
+                    <label className="mlo-field"><span>{lc.referredByLabel}</span><input name="ref" defaultValue={rule.referredBy ?? ""} maxLength={80} autoComplete="off" className="mlo-input" /></label>
+                    <label className="mlo-field"><span>{lc.hasReferrerLabel}</span>
+                      <select name="hasref" defaultValue={rule.hasReferrer === undefined ? "" : rule.hasReferrer ? "1" : "0"} className="mlo-select">
+                        <option value="">{lc.any}</option>
+                        {Object.entries(lc.hasReferrerOptions).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                      </select>
+                    </label>
+                  </>
+                ) : null}
+                <label className="mlo-field"><span>{lc.notesLabel}</span><input name="notes" defaultValue={rule.notes ?? ""} maxLength={80} autoComplete="off" className="mlo-input" /></label>
+                {kind === "contact" ? (
+                  <>
+                    <label className="mlo-field"><span>{lc.addressLabel}</span><input name="addr" defaultValue={rule.address ?? ""} maxLength={80} autoComplete="off" className="mlo-input" /></label>
+                    <label className="mlo-field"><span>{lc.subjectLabel}</span><input name="subj" defaultValue={rule.subject ?? ""} maxLength={80} autoComplete="off" className="mlo-input" /></label>
+                    <label className="mlo-field"><span>{lc.coBorrowerLabel}</span><input name="cob" defaultValue={rule.coBorrower ?? ""} maxLength={80} autoComplete="off" className="mlo-input" /></label>
+                    <label className="mlo-field"><span>{lc.ownFieldLabel}</span><input name="own" defaultValue={rule.ownField ?? ""} maxLength={80} autoComplete="off" className="mlo-input" /></label>
+                  </>
+                ) : null}
+                {rule.city ? <input type="hidden" name="city" value={rule.city} /> : null}
+                {rule.leadSource ? <input type="hidden" name="src" value={rule.leadSource} /> : null}
                 <label className="mlo-check cc-filters__check">
                   <input type="checkbox" name="noreply" value="1" defaultChecked={!!rule.neverReplied} />
                   <span>{lc.noReplyBox}</span>

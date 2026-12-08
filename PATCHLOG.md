@@ -11346,3 +11346,41 @@ on arrival, no page errors. Screenshots sent to the owner.
 - Preview dpl_9vmCnsC9TisFstjuhYWeNpJehUvh (73254997): `/api/health` ok; remote red team 43/43.
 - Production dpl_9FctvfwPLMU6H9EByEAkP3qEazLt (same commit) READY and aliased to loanm8.com; `/api/health` ok.
 - To confirm with the owner: Ask M8 for a list answers without the "AI isn't on" line.
+
+## D120 — Every contact detail can be searched (2026-12-08, preview only)
+
+**Why.** The owner asked why "Referred by" couldn't be listed by M8. It was saved on every contact but was never
+added to the list rules, so the Filters fold, "Ask M8 for a list" and the word matcher couldn't use it. The owner
+approved a mock-up of the chips and asked for it as one patch, on a preview, before any merge.
+
+**What changed.**
+- `lib/contacts/filter.ts`: `ListRule` gains `referredBy`, `notes`, `address`, `subject`, `coBorrower`, `ownField`
+  (words, any case) and `hasReferrer` (yes/no; words win). People only, except notes (agents too). One list,
+  `WORD_RULES`, drives the schema, `cleanRule`, the page address (`ref`, `notes`, `addr`, `subj`, `cob`, `own`,
+  `hasref`), the chips, `matches` (`wordHay`) and `ruleSql` (bound `LIKE … ESCAPE`, fixed key names only; own fields
+  through `jsonb_array_elements`, anything not an array read as none).
+- Contacts › Filters: a "Their details" group (Referred by, Referrer on file, Notes, Address, Subject property,
+  Co-borrower, Your own fields; agents: Notes). City and lead source now ride along as hidden fields when the fold
+  is applied (they used to drop).
+- Chips (`AskList.tsx`): each new chip opens an editor; Referred by has Has the words / Anyone on file / No one on
+  file; "+ Add a rule" lists them; × removes only that one. Lists for your team uses the same editor.
+- Ask M8 (`lib/contacts/ask.ts`): the field guide and the strict tool name the new fields; words are kept only when
+  the request itself has them (M8 can't invent what to look for). No contact data reaches the model.
+- No AI (`ask-words.ts`): "referred by Mike Jones", "referred by an agent" (anyone on file), "no referrer",
+  "91st Ave in their notes", "notes that say …", "co-borrower Smith", "my own field says …", "zip 98011",
+  "the house was in Bothell" / "homes in Texas" (subject). Matched phrases are blanked before the rest is read, so
+  "referred by an agent" isn't a list of agents and "FHA" inside notes words isn't the loan type.
+
+**Not changed.** The look and layout of Contacts; the Search box (still name, phone, email, city, tags);
+permission filters; birthdays stay refused as a list rule (the D80 fair-lending check treats birth dates as a
+protected-trait proxy, so the mock-up's birthday chip was left out; owner to decide).
+
+**Verified.** `lib/contacts/details-search.test.ts` (15): memory matching per field, has-a-referrer, people-only,
+blank details, SQL binds and escapes every word, address round trip, saved-list schema, chips/editors/×, Add a rule,
+the tool and guide, words kept only from the request, the no-AI asks (old asks unchanged), birthdays refused, and a
+coverage check that fails on a Details field with no rule (the other phone and the co-borrower's phone/email are the
+stated exceptions). The new SQL was also run against a local Postgres 16 and returned the same people as `matches`
+for 15 rules (escapes, blanks, a non-array own-fields value). `npm run verify`: passed (1945 tests, build, check:bundle).
+
+**Next up.** The owner views the preview. Separate, smaller: Agent Finder's "N more agents" line (show 50 of N,
+"Show more", a link to Contacts › Agents).

@@ -22,7 +22,7 @@ import { z } from "zod";
 import type { User } from "@/lib/accounts/store";
 import { aiCall, logAiFailure, toolOnly, type Meter } from "@/lib/ai/meter";
 import { cleanData, dataRule, newNonce } from "@/lib/concierge/data";
-import { cleanRule, isEmptyRule, ListRuleSchema, PERMISSIONS, RELATIONSHIPS, type ListRule } from "./filter";
+import { cleanRule, isEmptyRule, ListRuleSchema, PERMISSIONS, RELATIONSHIPS, tidyWords, WORD_RULES, type ListRule } from "./filter";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, RATE_TYPES } from "./loan";
 import { listPolicyRefusal, listRefusal, parseListRequest, type ListPolicyCode } from "./ask-words";
 import { KNOWN_SOURCES, SPHERE_KEY, sourceKey, VENDOR_FILE_KEY } from "@/lib/leads/source-key";
@@ -56,6 +56,13 @@ export const RULE_FIELD_GUIDE = [
   `leadSource: where a lead came from, as the request names it (${LEAD_SOURCE_NAMES}, or another name in the request), or "".`,
   `workedLoan: agents only: true for agents who worked one of the loan officer's own clients' closed loans ("agents I closed a loan with").`,
   `workedFrom, workedTo: agents only: that client's loan closed in this range, as YYYY-MM-DD, or "". "Agents I closed with in 2024" is workedLoan true, 2024-01-01 to 2024-12-31.`,
+  `referredBy: people only: words in who referred them, exactly as the request writes them ("referred by Mike Jones" is "Mike Jones"), or "".`,
+  `hasReferrer: people only: "yes" (anyone is on file as referring them), "no" (no one is) or "any". Use "yes" or "no" only when the request asks about having a referrer without naming one.`,
+  `notes: words to find in their notes, exactly as the request writes them ("91st Ave in their notes" is "91st Ave"), or "".`,
+  `address: people only: words to find in their mailing address (street or ZIP) as the request writes them, or "". A city alone goes in city.`,
+  `subject: people only: words to find in the subject property, the home the loan was on ("loans on houses in Springfield" is "Springfield"), or "".`,
+  `coBorrower: people only: words in the co-borrower's name, as the request writes them, or "".`,
+  `ownField: people only: words in one of the loan officer's own fields (its name or its value), as the request writes them, or "".`,
 ].join("\n");
 
 export const ASK_SYSTEM = `You turn a mortgage loan officer's request for a list of their own contacts into filter rules for their CRM. You never see any contact, only the request. Fill the make_list tool with the rules the request asks for and leave everything else at its "none" value ("", 0, [], "any", false). Never invent a value the request doesn't give.
@@ -102,8 +109,15 @@ const TOOL: Anthropic.Messages.Tool = {
       workedLoan: { type: "boolean" },
       workedFrom: { type: "string" },
       workedTo: { type: "string" },
+      referredBy: { type: "string" },
+      hasReferrer: { type: "string", enum: ["any", "yes", "no"] },
+      notes: { type: "string" },
+      address: { type: "string" },
+      subject: { type: "string" },
+      coBorrower: { type: "string" },
+      ownField: { type: "string" },
     },
-    required: ["protectedTrait", "kind", "relationship", "tags", "state", "closedFrom", "closedTo", "hasClosedDate", "rateMin", "rateMax", "amountMin", "amountMax", "programs", "rateType", "armChangeWithinDays", "purpose", "lender", "addedWithinDays", "quietDays", "neverContacted", "neverReplied", "permission", "city", "leadSource", "workedLoan", "workedFrom", "workedTo"],
+    required: ["protectedTrait", "kind", "relationship", "tags", "state", "closedFrom", "closedTo", "hasClosedDate", "rateMin", "rateMax", "amountMin", "amountMax", "programs", "rateType", "armChangeWithinDays", "purpose", "lender", "addedWithinDays", "quietDays", "neverContacted", "neverReplied", "permission", "city", "leadSource", "workedLoan", "workedFrom", "workedTo", "referredBy", "hasReferrer", "notes", "address", "subject", "coBorrower", "ownField"],
   },
 };
 
@@ -138,6 +152,14 @@ export const AskOut = z
     workedLoan: z.boolean().optional(),
     workedFrom: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).optional(),
     workedTo: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).optional(),
+    // D120 (optional, as D101's).
+    referredBy: z.string().max(80).optional(),
+    hasReferrer: z.enum(["any", "yes", "no"]).optional(),
+    notes: z.string().max(80).optional(),
+    address: z.string().max(80).optional(),
+    subject: z.string().max(80).optional(),
+    coBorrower: z.string().max(80).optional(),
+    ownField: z.string().max(80).optional(),
   })
   .strict();
 export type AskAnswer = z.infer<typeof AskOut>;
@@ -153,6 +175,12 @@ function leadSourceFrom(raw: string | undefined, lowerRequest: string): string |
   const named = lowerRequest.includes(name.toLowerCase()) || (known ? known.aliases.some((x) => x.length >= 4 && squashed.includes(x)) || squashed.includes(known.label.toLowerCase().replace(/[^a-z0-9]/g, "")) : false);
   return named ? key : undefined;
 }
+
+/** D120: words the model picked, kept only when the request has them (any case). */
+const inRequest = (w: string | undefined, lowerRequest: string) => {
+  const t = tidyWords(w);
+  return t && lowerRequest.includes(t.toLowerCase()) ? t : undefined;
+};
 
 /** The tool's answer as a rule. Tags only when the request itself has the word (M8 can't invent a tag). */
 export function ruleFromAnswer(a: AskAnswer, request: string): ListRule | null {
@@ -187,6 +215,9 @@ export function ruleFromAnswer(a: AskAnswer, request: string): ListRule | null {
     workedLoan: a.kind === "agents" && (a.workedLoan || !!a.workedFrom || !!a.workedTo) ? true : undefined,
     workedFrom: a.kind === "agents" ? a.workedFrom || undefined : undefined,
     workedTo: a.kind === "agents" ? a.workedTo || undefined : undefined,
+    // D120: words only when the request itself has them (M8 can't invent what to look for).
+    ...Object.fromEntries(WORD_RULES.map(([k]) => [k, inRequest(a[k], lower)])),
+    hasReferrer: a.hasReferrer === "yes" ? true : a.hasReferrer === "no" ? false : undefined,
   };
   for (const k of Object.keys(r) as (keyof ListRule)[]) if (r[k] === undefined || (Array.isArray(r[k]) && !(r[k] as unknown[]).length)) delete r[k];
   // The rule as stored must pass the same schema a saved list does (an unknown state, a bad date: dropped).

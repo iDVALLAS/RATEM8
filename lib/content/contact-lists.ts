@@ -55,6 +55,17 @@ export const contactListsCopy = {
     city: (c: string) => `City: ${c}`,
     leadSource: (label: string) => `Lead source: ${label}`,
     worked: (from: string | null, to: string | null) => (from && to ? `Closed a loan with you ${from} to ${to}` : from ? `Closed a loan with you on or after ${from}` : to ? `Closed a loan with you on or before ${to}` : "Closed a loan with you"),
+    // D120: words in a detail
+    words: {
+      referredBy: (w: string) => `Referred by: has “${w}”`,
+      notes: (w: string) => `Notes: has “${w}”`,
+      address: (w: string) => `Address: has “${w}”`,
+      subject: (w: string) => `Subject property: has “${w}”`,
+      coBorrower: (w: string) => `Co-borrower: has “${w}”`,
+      ownField: (w: string) => `Your own fields: has “${w}”`,
+    },
+    hasReferrer: "Has a referrer on file",
+    noReferrer: "No referrer on file",
     // D80
     loan: {
       tagAll: (t: string) => `Also tagged: ${t}`,
@@ -185,6 +196,16 @@ export const contactListsCopy = {
   },
   // ---- D80: the filters fold's loan rows ----
   loanFilters: "Their loan",
+  // ---- D120: the filters fold's detail rows ----
+  detailFilters: "Their details",
+  referredByLabel: "Referred by (words)",
+  hasReferrerLabel: "Referrer on file",
+  hasReferrerOptions: { "1": "Yes", "0": "No" } as Record<string, string>,
+  notesLabel: "Notes (words)",
+  addressLabel: "Address (words)",
+  subjectLabel: "Subject property (words)",
+  coBorrowerLabel: "Co-borrower (name)",
+  ownFieldLabel: "Your own fields (words)",
   programLabel: "Loan type",
   rateTypeLabel: "Fixed or ARM",
   rateMinLabel: "Note rate from (%)",
@@ -228,7 +249,10 @@ export const contactListsCopy = {
     yes: "Yes",
     no: "No",
     withinDays: "Within",
-    fields: { rate: "Note rate", closed: "Closed between", program: "Loan type", rateType: "Fixed or ARM", arm: "ARM first change", purpose: "Purpose", lender: "Lender", amount: "Loan amount", hasClosed: "Has a closed date", relationship: "Relationship", state: "State", tag: "Tag", city: "City", source: "Lead source", worked: "Closed a loan with you between" } as Record<string, string>,
+    fields: { rate: "Note rate", closed: "Closed between", program: "Loan type", rateType: "Fixed or ARM", arm: "ARM first change", purpose: "Purpose", lender: "Lender", amount: "Loan amount", hasClosed: "Has a closed date", relationship: "Relationship", state: "State", tag: "Tag", city: "City", source: "Lead source", worked: "Closed a loan with you between", referredBy: "Referred by", notes: "Notes", address: "Address", subject: "Subject property", coBorrower: "Co-borrower", ownField: "Your own fields" } as Record<string, string>,
+    // D120: the Referred by editor's three ways
+    refHow: { words: "Has the words", any: "Anyone on file", none: "No one on file" },
+    wordsNote: "Capitals don't matter. A different spelling (Mike vs. Michael) won't match.",
     rateNote: "Rates shown are the rate each client closed at, from your own records, for your eyes only. Messages to this list still go through permission checks.",
     saveAs: "Save as a list",
     addToCampaign: "Add to campaign",

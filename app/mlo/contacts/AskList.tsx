@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { cleanRule, describeRule, ruleQuery, type ListRule, type RuleChip } from "@/lib/contacts/filter";
+import { cleanRule, describeRule, ruleQuery, WORD_RULES, type ListRule, type RuleChip, type WordRule } from "@/lib/contacts/filter";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, RATE_TYPES, type LoanProgram, type LoanPurpose, type RateType } from "@/lib/contacts/loan";
 import { RELATIONSHIP_LABELS } from "@/lib/contacts/mapping";
 import { contactListsCopy as lc } from "@/lib/content/contact-lists";
@@ -11,11 +11,13 @@ import { KNOWN_SOURCES, SPHERE_KEY, sourceKey, VENDOR_FILE_KEY } from "@/lib/lea
 import { askListAction } from "./actions";
 
 const a = lc.ask;
-export type Group = "rate" | "closed" | "amount" | "program" | "rateType" | "arm" | "purpose" | "lender" | "hasClosed" | "relationship" | "state" | "tag" | "city" | "source" | "worked";
+export type Group = "rate" | "closed" | "amount" | "program" | "rateType" | "arm" | "purpose" | "lender" | "hasClosed" | "relationship" | "state" | "tag" | "city" | "source" | "worked" | WordRule;
 /** Which editor a chip opens (others can only be removed; the Filters fold changes them). */
-export const GROUP_OF: Record<string, Group> = { "rmin,rmax": "rate", "cfrom,cto": "closed", "amin,amax": "amount", prog: "program", rtype: "rateType", armdays: "arm", purpose: "purpose", lender: "lender", closed: "hasClosed", rel: "relationship", state: "state", tag: "tag", city: "city", src: "source", worked: "worked" };
+export const GROUP_OF: Record<string, Group> = { "rmin,rmax": "rate", "cfrom,cto": "closed", "amin,amax": "amount", prog: "program", rtype: "rateType", armdays: "arm", purpose: "purpose", lender: "lender", closed: "hasClosed", rel: "relationship", state: "state", tag: "tag", city: "city", src: "source", worked: "worked", ...Object.fromEntries(WORD_RULES.map(([k, key]) => [key, k])), hasref: "referredBy" };
 /** The rules "+ Add a rule" offers for people and for agents. */
-export const groupsFor = (kind: "contact" | "agent"): Group[] => (kind === "agent" ? ["worked", "state", "city", "tag"] : ["relationship", ...LOAN_GROUPS, "source", "state", "city", "tag"]);
+export const groupsFor = (kind: "contact" | "agent"): Group[] => (kind === "agent" ? ["worked", "state", "city", "tag", "notes"] : ["relationship", ...LOAN_GROUPS, "source", "state", "city", "tag", ...DETAIL_GROUPS]);
+/** D120: the detail rules (words in Referred by, Notes, the address, the subject property, the co-borrower, your own fields). */
+const DETAIL_GROUPS: Group[] = WORD_RULES.map(([k]) => k);
 /** D101: the lead sources a chip can pick (the named vendors and your web form). */
 const SOURCE_PICKS = KNOWN_SOURCES.filter((x) => x.key !== SPHERE_KEY && x.key !== VENDOR_FILE_KEY);
 /** The chips' words, for every rule (D80 loan chips, D101 city, lead source, worked with). */
@@ -53,6 +55,11 @@ export function without(rule: ListRule, key: string, label: string): ListRule {
       case "city": delete r.city; break;
       case "src": delete r.leadSource; break;
       case "worked": delete r.workedLoan; delete r.workedFrom; delete r.workedTo; break;
+      case "hasref": delete r.hasReferrer; break;
+      default: {
+        const w = WORD_RULES.find(([, key]) => key === k);
+        if (w) delete r[w[0]];
+      }
     }
   }
   return cleanRule(r);
@@ -158,6 +165,9 @@ export default function AskList({ rule, asked, prefill = "" }: { rule: ListRule;
 
 /** One rule's editor: the values, then Show them (D101: also used by Lists for your team, with its own button words). */
 export function Editor({ group, rule, onApply, onCancel, applyLabel = a.apply }: { group: Group; rule: ListRule; onApply: (r: ListRule) => void; onCancel: () => void; applyLabel?: string }) {
+  const isWords = WORD_RULES.some(([k]) => k === group);
+  // D120: Referred by also has "anyone on file" / "no one on file".
+  const [how, setHow] = useState<"words" | "any" | "none">(() => (group === "referredBy" && !rule.referredBy && rule.hasReferrer !== undefined ? (rule.hasReferrer ? "any" : "none") : "words"));
   const [lo, setLo] = useState(() => (group === "rate" ? String(rule.rateMin ?? "") : group === "amount" ? String(rule.amountMin ?? "") : group === "closed" ? rule.closedFrom ?? "" : group === "worked" ? rule.workedFrom ?? "" : ""));
   const [hi, setHi] = useState(() => (group === "rate" ? String(rule.rateMax ?? "") : group === "amount" ? String(rule.amountMax ?? "") : group === "closed" ? rule.closedTo ?? "" : group === "worked" ? rule.workedTo ?? "" : ""));
   const [progs, setProgs] = useState<LoanProgram[]>(rule.program ?? []);
@@ -173,7 +183,7 @@ export function Editor({ group, rule, onApply, onCancel, applyLabel = a.apply }:
       case "tag": return rule.tagsAny?.[0] ?? "";
       case "city": return rule.city ?? "";
       case "source": return rule.leadSource ?? SOURCE_PICKS[0].key;
-      default: return "";
+      default: return isWords ? rule[group as WordRule] ?? "" : "";
     }
   });
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
@@ -196,6 +206,12 @@ export function Editor({ group, rule, onApply, onCancel, applyLabel = a.apply }:
       case "city": r.city = one.trim() || undefined; break;
       case "source": r.leadSource = sourceKey(one) || undefined; break;
       case "worked": r.workedLoan = true; r.workedFrom = lo || undefined; r.workedTo = hi || undefined; break;
+      default:
+        if (isWords) {
+          const k = group as WordRule;
+          if (k === "referredBy" && how !== "words") { delete r.referredBy; r.hasReferrer = how === "any"; }
+          else { r[k] = one.trim() || undefined; if (k === "referredBy") delete r.hasReferrer; }
+        }
     }
     onApply(r);
   };
@@ -219,6 +235,19 @@ export function Editor({ group, rule, onApply, onCancel, applyLabel = a.apply }:
               </label>
             ))}
           </fieldset>
+        ) : isWords ? (
+          <>
+            {group === "referredBy" ? (
+              <label className="mlo-field">
+                <span>{title}</span>
+                <select className="mlo-select" value={how} onChange={(e) => setHow(e.target.value as typeof how)}>
+                  {(["words", "any", "none"] as const).map((h) => <option key={h} value={h}>{a.refHow[h]}</option>)}
+                </select>
+              </label>
+            ) : null}
+            {how === "words" ? <label className="mlo-field"><span>{group === "referredBy" ? a.refHow.words : title}</span><input className="mlo-input" value={one} onChange={(e) => setOne(e.target.value)} maxLength={80} autoComplete="off" /></label> : null}
+            <p className="mlo-note cc-ask__wordsnote">{a.wordsNote}</p>
+          </>
         ) : group === "lender" || group === "tag" || group === "city" ? (
           <label className="mlo-field"><span>{title}</span><input className="mlo-input" value={one} onChange={(e) => setOne(e.target.value)} maxLength={60} autoComplete="off" /></label>
         ) : (

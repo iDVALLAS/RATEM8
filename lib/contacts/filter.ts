@@ -92,6 +92,21 @@ export type ListRule = {
   /** With workedLoan: that client's loan closed on or after / on or before (YYYY-MM-DD). */
   workedFrom?: string;
   workedTo?: string;
+  // ---- D120: every detail on a contact can be searched (words, any case) ----
+  /** People: words in "Referred by" ("Mike Jones"). */
+  referredBy?: string;
+  /** People: true = a referrer is on file, false = none is (ignored when `referredBy` has words). */
+  hasReferrer?: boolean;
+  /** Words in their notes (people and agents). */
+  notes?: string;
+  /** People: words in the mailing address (street, city, state, ZIP). */
+  address?: string;
+  /** People: words in the subject property, the home the loan was on (street, city, state, ZIP). */
+  subject?: string;
+  /** People: words in the co-borrower's name. */
+  coBorrower?: string;
+  /** People: words in one of the loan officer's own fields (its label or its value). */
+  ownField?: string;
 };
 
 const IMP = /^imp_[A-Za-z0-9_-]{6,40}$/;
@@ -134,7 +149,29 @@ export const ListRuleSchema = z.object({
   workedLoan: z.boolean().optional(),
   workedFrom: z.string().regex(ISO_DAY).optional(),
   workedTo: z.string().regex(ISO_DAY).optional(),
+  referredBy: z.string().trim().min(1).max(80).optional(),
+  hasReferrer: z.boolean().optional(),
+  notes: z.string().trim().min(1).max(80).optional(),
+  address: z.string().trim().min(1).max(80).optional(),
+  subject: z.string().trim().min(1).max(80).optional(),
+  coBorrower: z.string().trim().min(1).max(80).optional(),
+  ownField: z.string().trim().min(1).max(80).optional(),
 });
+
+/** D120: the detail rules that look for words, with the fixed names their page-address keys use. */
+export const WORD_RULES = [
+  ["referredBy", "ref"],
+  ["notes", "notes"],
+  ["address", "addr"],
+  ["subject", "subj"],
+  ["coBorrower", "cob"],
+  ["ownField", "own"],
+] as const;
+export type WordRule = (typeof WORD_RULES)[number][0];
+/** D120: words as a rule keeps them (no control characters, spaces tidied, 80 at most). */
+export const tidyWords = (s: string | undefined | null) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+/** D120: the LIKE pattern for words (the % _ \\ in them matched as themselves). */
+const likeWords = (w: string) => `%${w.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
 
 /** D101: a city as a rule keeps letters, spaces and . ' - only ("St. Louis", "Coeur d'Alene"). */
 export const tidyCity = (s: string | undefined | null) => String(s ?? "").replace(/[^\p{L} .'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -200,6 +237,17 @@ export function cleanRule(r: ListRule): ListRule {
     if (r.workedLoan || wf || wt) out.workedLoan = true;
     if (wf) out.workedFrom = wf;
     if (wt) out.workedTo = wt;
+  }
+  // D120: words in a detail. Notes for anyone; the rest are people's details only.
+  const notes = tidyWords(r.notes);
+  if (notes) out.notes = notes;
+  if (out.kind !== "agent") {
+    for (const [k] of WORD_RULES) {
+      if (k === "notes") continue;
+      const w = tidyWords(r[k]);
+      if (w) out[k] = w;
+    }
+    if (!out.referredBy && typeof r.hasReferrer === "boolean") out.hasReferrer = r.hasReferrer;
   }
   return out;
 }
@@ -291,6 +339,14 @@ export function ruleFromParams(p: Params): ListRule {
   if (read(p, "worked") === "1") r.workedLoan = true;
   r.workedFrom = read(p, "wfrom") || undefined;
   r.workedTo = read(p, "wto") || undefined;
+  // D120
+  for (const [k, key] of WORD_RULES) {
+    const w = read(p, key).slice(0, 200);
+    if (w.trim()) r[k] = w;
+  }
+  const hasref = read(p, "hasref");
+  if (hasref === "1") r.hasReferrer = true;
+  else if (hasref === "0") r.hasReferrer = false;
   return cleanRule(r);
 }
 
@@ -329,6 +385,8 @@ export function ruleToParams(rule: ListRule): Record<string, string> {
   if (r.workedLoan) o.worked = "1";
   if (r.workedFrom) o.wfrom = r.workedFrom;
   if (r.workedTo) o.wto = r.workedTo;
+  for (const [k, key] of WORD_RULES) if (r[k]) o[key] = r[k]!;
+  if (r.hasReferrer !== undefined) o.hasref = r.hasReferrer ? "1" : "0";
   return o;
 }
 export const ruleQuery = (rule: ListRule) => new URLSearchParams(ruleToParams(rule)).toString();
@@ -369,6 +427,10 @@ export function describeRule(rule: ListRule, labels: {
     city?: (c: string) => string;
     leadSource?: (label: string) => string;
     worked?: (from: string | null, to: string | null) => string;
+    /** D120 */
+    words?: Record<WordRule, (w: string) => string>;
+    hasReferrer?: string;
+    noReferrer?: string;
   };
 }): RuleChip[] {
   const r = cleanRule(rule);
@@ -402,6 +464,9 @@ export function describeRule(rule: ListRule, labels: {
   if (r.city && c.city) out.push({ key: "city", label: c.city(r.city) });
   if (r.leadSource && c.leadSource) out.push({ key: "src", label: c.leadSource(sourceLabel(r.leadSource)) });
   if (r.workedLoan && c.worked) out.push({ key: "worked", label: c.worked(r.workedFrom ? spellDay(r.workedFrom) : null, r.workedTo ? spellDay(r.workedTo) : null) });
+  if (c.words) for (const [k, key] of WORD_RULES) if (r[k]) out.push({ key, label: c.words[k](r[k]!) });
+  if (r.hasReferrer === true && c.hasReferrer) out.push({ key: "hasref", label: c.hasReferrer });
+  if (r.hasReferrer === false && c.noReferrer) out.push({ key: "hasref", label: c.noReferrer });
   return out;
 }
 
@@ -440,9 +505,26 @@ export type RuleContact = {
   firstName: string; lastName: string; email: string | null; phone: string | null; city: string | null; agent?: { brokerage: string | null } | null;
   /** D101 */
   leadSource?: string | null; source?: string | null;
+  /** D120 */
+  referredBy?: string | null; notes?: string | null; street?: string | null; zip?: string | null;
+  coBorrower?: { firstName?: string | null; lastName?: string | null } | null;
+  details?: { label: string; value: string }[] | null;
   /** D80 */
-  loan?: { closedOn: string | null; amount: number | null; noteRate: number | null; program?: string | null; rateType?: string | null; armFirstChange?: string | null; purpose?: string | null; lender?: string | null } | null;
+  loan?: { closedOn: string | null; amount: number | null; noteRate: number | null; program?: string | null; rateType?: string | null; armFirstChange?: string | null; purpose?: string | null; lender?: string | null; subject?: { street: string | null; city: string | null; state: string | null; zip: string | null } | null } | null;
 };
+
+/** D120: the text each word rule looks in, for one contact (the same parts, in the same order, as `ruleSql`). */
+export function wordHay(c: RuleContact, k: WordRule): string[] {
+  const join = (...xs: (string | null | undefined)[]) => xs.map((x) => String(x ?? "").trim()).filter(Boolean).join(" ");
+  switch (k) {
+    case "referredBy": return [c.referredBy ?? ""];
+    case "notes": return [c.notes ?? ""];
+    case "address": return [join(c.street, c.city, c.state, c.zip)];
+    case "subject": { const s = c.loan?.subject; return [join(s?.street, s?.city, s?.state, s?.zip)]; }
+    case "coBorrower": return [join(c.coBorrower?.firstName, c.coBorrower?.lastName)];
+    case "ownField": return (Array.isArray(c.details) ? c.details : []).map((d) => join(d?.label, d?.value));
+  }
+}
 /** The facts the memory store gathers when a rule needs them. */
 export type RuleFacts = { consents?: ConsentEntry[]; lastOut?: string | null; anyIn?: boolean; agentClosings?: string[] };
 /** Outbound touches that count as "contacted" (a refused or failed send doesn't). */
@@ -500,6 +582,12 @@ export function matches(c: RuleContact, rule: ListRule, facts: RuleFacts, now: D
     if (!((c.tags ?? []).includes(`lead:${r.leadSource}`) || (c.leadSource ?? "").toLowerCase().includes(n) || (c.source ?? "").toLowerCase().includes(n))) return false;
   }
   if (r.workedLoan && !(facts.agentClosings ?? []).some((d) => !!d && (!r.workedFrom || d >= r.workedFrom) && (!r.workedTo || d <= r.workedTo))) return false;
+  // D120: words in a detail (any case).
+  for (const [k] of WORD_RULES) {
+    const w = r[k];
+    if (w && !wordHay(c, k).some((h) => h.toLowerCase().includes(w.toLowerCase()))) return false;
+  }
+  if (r.hasReferrer !== undefined && !!(c.referredBy ?? "").trim() !== r.hasReferrer) return false;
   return true;
 }
 
@@ -572,6 +660,15 @@ export function ruleSql(rule: ListRule, now: Date, params: unknown[]): string[] 
     const range = [r.workedFrom ? ` AND cl.body->'loan'->>'closedOn' >= ${bind(r.workedFrom)}` : "", r.workedTo ? ` AND cl.body->'loan'->>'closedOn' <= ${bind(r.workedTo)}` : ""].join("");
     where.push(`EXISTS (SELECT 1 FROM cc_contacts cl WHERE cl.owner_user_id = cc_contacts.owner_user_id AND cl.kind = 'contact' AND cl.body->'partnerUpdates'->>'agentContactId' = cc_contacts.id AND coalesce(cl.body->'loan'->>'closedOn', '') <> ''${range})`);
   }
+  // D120: words in a detail (any case; the words are bound, the SQL names only fixed keys).
+  for (const [k] of WORD_RULES) {
+    const w = r[k];
+    if (!w) continue;
+    const n = bind(likeWords(w));
+    where.push(k === "ownField" ? `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(body->'details') = 'array' THEN body->'details' ELSE '[]'::jsonb END) d WHERE lower(${joinSql(["d->>'label'", "d->>'value'"])}) LIKE ${n} ESCAPE '\\')` : `lower(${WORD_SQL[k]}) LIKE ${n} ESCAPE '\\'`);
+  }
+  if (r.hasReferrer === true) where.push(`trim(coalesce(body->>'referredBy', '')) <> ''`);
+  if (r.hasReferrer === false) where.push(`trim(coalesce(body->>'referredBy', '')) = ''`);
   return where;
 }
 
@@ -580,3 +677,14 @@ const loanText = (key: "program" | "rateType" | "armFirstChange" | "purpose" | "
 const CLOSED_ON = `coalesce(body->'loan'->>'closedOn', '')`;
 /** D80: a number in the contact's loan, or NULL when it isn't one (rates rounded to the thousandth, as `matches`). */
 const loanNum = (key: "noteRate" | "amount", round = false) => `(CASE WHEN jsonb_typeof(body->'loan'->'${key}') = 'number' THEN ${round ? `round((body->'loan'->>'${key}')::numeric, 3)` : `(body->'loan'->>'${key}')::numeric`} END)`;
+/** D120: parts joined by one space, blanks left out (as `wordHay`). */
+const joinSql = (parts: string[]) => `concat_ws(' ', ${parts.map((x) => `nullif(trim(${x}), '')`).join(", ")})`;
+const SUBJ = (k: string) => `body->'loan'->'subject'->>'${k}'`;
+/** D120: the text each word rule reads (fixed key names only). */
+const WORD_SQL: Record<Exclude<WordRule, "ownField">, string> = {
+  referredBy: `coalesce(body->>'referredBy', '')`,
+  notes: `coalesce(body->>'notes', '')`,
+  address: joinSql(["body->>'street'", "body->>'city'", "body->>'state'", "body->>'zip'"]),
+  subject: joinSql([SUBJ("street"), SUBJ("city"), SUBJ("state"), SUBJ("zip")]),
+  coBorrower: joinSql(["body->'coBorrower'->>'firstName'", "body->'coBorrower'->>'lastName'"]),
+};

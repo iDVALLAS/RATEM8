@@ -1135,6 +1135,7 @@
 .cc-app .cc-ask__edit .cc-card__title { margin: 0; }
 .cc-ask__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 10px 12px; align-items: end; }
 .cc-ask__set { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; border: 0; }
+.cc-ask__wordsnote { grid-column: 1 / -1; margin: 0; }
 .cc-app .cc-ask__note { margin: 0; font-size: 13px; }
 .cc-app .cc-person__loan { margin: 0; color: var(--fg-soft); font-size: 13.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .cc-app .cc-ratenote { margin: 0 0 8px; font-size: 13px; }
