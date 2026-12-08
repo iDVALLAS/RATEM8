@@ -11320,3 +11320,11 @@ on arrival, no page errors. Screenshots sent to the owner.
 - **Deployed:** commit b2eb8af as dpl_6r12edxScfgvnEPrgNG8zZVX3Zvd, READY and aliased to loanm8.com, www.loanm8.com and ratem-8.vercel.app.
 - **Site check:** loanm8.com `/api/health` 200 (`ok: true`, chat on).
 - **Not verified:** the ring and bar signed in on production on a real phone (checked locally with slowed page loads).
+
+## Ops — Command Center AI key replaced (2026-12-08)
+
+- Cause of every Command Center AI failure since 2026-11-26: the Command Center Anthropic key expired on 2026-11-27, so each call was refused and the setup assistant fell back to its checklist ("the AI key wasn't accepted").
+- The owner made a new key and put it in `CC_ANTHROPIC_API_KEY` (Production + Preview, Sensitive). No code change.
+- Production redeployed on the same commit (015a268) so the key loads: the first try (dpl_7CFNnDoWb6iS3X8JuTio883PXnff) failed while downloading a Google font at build time (`next/font`, a network hiccup); the retry, dpl_FjENmp5zDRzLNpk35PzypPgEVNgg, is READY on loanm8.com and `/api/health` answers ok.
+- To confirm: one question to the setup assistant or the Concierge should add a row to `cc_ai_usage` (last row before the fix: 2026-11-26).
+- Reminder: the public M8 chat key (`ANTHROPIC_API_KEY_M8`) expires 2027-03-31; replace it before then the same way.
