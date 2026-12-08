@@ -171,7 +171,21 @@ export type WordRule = (typeof WORD_RULES)[number][0];
 /** D120: words as a rule keeps them (no control characters, spaces tidied, 80 at most). */
 export const tidyWords = (s: string | undefined | null) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 /** D120: the LIKE pattern for words (the % _ \\ in them matched as themselves). */
-const likeWords = (w: string) => `%${w.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
+/** D120.1: the words of a search, each on its own: any case, any order, extra spaces and the commas,
+ *  periods and quotes around a word ignored ("pat lee morgan" finds "Morgan, Pat Lee"). */
+export const searchWords = (w: string | undefined | null): string[] => [
+  ...new Set(
+    tidyWords(w)
+      .toLowerCase()
+      .replace(/[\u2018\u2019]/g, "'")
+      .split(" ")
+      .map((t) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+      .filter(Boolean),
+  ),
+].slice(0, 8);
+/** D120.1: the text a word is looked for in (the same reading in memory and in SQL). */
+const searchHay = (h: string) => h.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+const likeWord = (t: string) => `%${t.replace(/[\\%_]/g, "\\$&")}%`;
 
 /** D101: a city as a rule keeps letters, spaces and . ' - only ("St. Louis", "Coeur d'Alene"). */
 export const tidyCity = (s: string | undefined | null) => String(s ?? "").replace(/[^\p{L} .'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -239,13 +253,14 @@ export function cleanRule(r: ListRule): ListRule {
     if (wt) out.workedTo = wt;
   }
   // D120: words in a detail. Notes for anyone; the rest are people's details only.
+  // D120.1: words with nothing searchable in them ("...") are left out.
   const notes = tidyWords(r.notes);
-  if (notes) out.notes = notes;
+  if (searchWords(notes).length) out.notes = notes;
   if (out.kind !== "agent") {
     for (const [k] of WORD_RULES) {
       if (k === "notes") continue;
       const w = tidyWords(r[k]);
-      if (w) out[k] = w;
+      if (searchWords(w).length) out[k] = w;
     }
     if (!out.referredBy && typeof r.hasReferrer === "boolean") out.hasReferrer = r.hasReferrer;
   }
@@ -585,7 +600,8 @@ export function matches(c: RuleContact, rule: ListRule, facts: RuleFacts, now: D
   // D120: words in a detail (any case).
   for (const [k] of WORD_RULES) {
     const w = r[k];
-    if (w && !wordHay(c, k).some((h) => h.toLowerCase().includes(w.toLowerCase()))) return false;
+    const ws = searchWords(w);
+    if (ws.length && !wordHay(c, k).some((h) => ws.every((t) => searchHay(h).includes(t)))) return false;
   }
   if (r.hasReferrer !== undefined && !!(c.referredBy ?? "").trim() !== r.hasReferrer) return false;
   return true;
@@ -662,10 +678,11 @@ export function ruleSql(rule: ListRule, now: Date, params: unknown[]): string[] 
   }
   // D120: words in a detail (any case; the words are bound, the SQL names only fixed keys).
   for (const [k] of WORD_RULES) {
-    const w = r[k];
-    if (!w) continue;
-    const n = bind(likeWords(w));
-    where.push(k === "ownField" ? `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(body->'details') = 'array' THEN body->'details' ELSE '[]'::jsonb END) d WHERE lower(${joinSql(["d->>'label'", "d->>'value'"])}) LIKE ${n} ESCAPE '\\')` : `lower(${WORD_SQL[k]}) LIKE ${n} ESCAPE '\\'`);
+    const ws = searchWords(r[k]);
+    if (!ws.length) continue;
+    const all = (hay: string) => ws.map((t) => `${hay} LIKE ${bind(likeWord(t))} ESCAPE '\\'`).join(" AND ");
+    const hay = (x: string) => `translate(lower(${x}), '\u2018\u2019', '''''')`;
+    where.push(k === "ownField" ? `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(body->'details') = 'array' THEN body->'details' ELSE '[]'::jsonb END) d WHERE ${all(hay(joinSql(["d->>'label'", "d->>'value'"])))})` : `(${all(hay(WORD_SQL[k]))})`);
   }
   if (r.hasReferrer === true) where.push(`trim(coalesce(body->>'referredBy', '')) <> ''`);
   if (r.hasReferrer === false) where.push(`trim(coalesce(body->>'referredBy', '')) = ''`);

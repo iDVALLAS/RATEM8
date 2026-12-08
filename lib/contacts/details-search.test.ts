@@ -10,7 +10,7 @@ import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import { contactPageCopy as cp } from "@/lib/content/contact-page";
 import { RELATIONSHIP_LABELS } from "./mapping";
 import { EDIT_FIELDS } from "./editing";
-import { cleanRule, describeRule, ListRuleSchema, matches, ruleFromParams, ruleSql, ruleToParams, WORD_RULES, type ListRule, type RuleContact } from "./filter";
+import { cleanRule, describeRule, ListRuleSchema, matches, ruleFromParams, ruleSql, ruleToParams, searchWords, WORD_RULES, type ListRule, type RuleContact } from "./filter";
 import { AskOut, ASK_TOOL, RULE_FIELD_GUIDE, ruleFromAnswer, type AskAnswer } from "./ask";
 import { listRefusal, parseListRequest } from "./ask-words";
 import { GROUP_OF, groupsFor, without } from "@/app/mlo/contacts/AskList";
@@ -44,6 +44,22 @@ describe("D120 word rules: memory", () => {
     expect(fits(c, { ownField: "HOA" })).toBe(false);
   });
 
+  it("D120.1: each word on its own: any order, extra spaces, commas, periods and curly quotes", () => {
+    const c = person({ referredBy: "Morgan,\u00a0 Pat  Lee.", notes: "Call O\u2019Brien re: the Smith file" });
+    expect(fits(c, { referredBy: "pat lee morgan" })).toBe(true);
+    expect(fits(c, { referredBy: "Pat Morgan" })).toBe(true);
+    expect(fits(c, { referredBy: "\"Pat, Morgan.\"" })).toBe(true);
+    expect(fits(c, { referredBy: "Pat Jones" })).toBe(false);
+    expect(fits(c, { notes: "o'brien smith" })).toBe(true);
+    expect(searchWords(" Pat,  Lee  Morgan. ")).toEqual(["pat", "lee", "morgan"]);
+    expect(searchWords("...")).toEqual([]);
+    expect(cleanRule({ referredBy: "...", notes: " , " })).toEqual({});
+    // an own field's words must all be in the same field
+    const d = person({ details: [{ label: "Builder", value: "Toll" }, { label: "HOA", value: "Brothers" }] });
+    expect(fits(d, { ownField: "toll brothers" })).toBe(false);
+    expect(fits(d, { ownField: "builder toll" })).toBe(true);
+  });
+
   it("has a referrer: yes, no, and words win over it", () => {
     const has = person();
     const none = person({ referredBy: "  " });
@@ -69,10 +85,11 @@ describe("D120 word rules: Neon", () => {
   it("binds the words (never in the SQL text) and escapes % _ \\", () => {
     for (const [k] of WORD_RULES) {
       const params: unknown[] = [];
-      const sql = ruleSql({ [k]: "Ann 50%_off\\" } as ListRule, NOW, params).join(" AND ");
+      const sql = ruleSql({ [k]: "Ann 50%_off\\x" } as ListRule, NOW, params).join(" AND ");
       expect(sql).not.toContain("Ann");
       expect(sql).not.toContain("50");
-      expect(params).toContain("%ann 50\\%\\_off\\\\%");
+      expect(params).toContain("%ann%");
+      expect(params).toContain("%50\\%\\_off\\\\x%");
       expect(sql).toMatch(/LIKE \$\d+ ESCAPE/);
     }
   });

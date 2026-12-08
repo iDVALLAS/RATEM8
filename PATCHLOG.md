@@ -11384,3 +11384,20 @@ for 15 rules (escapes, blanks, a non-array own-fields value). `npm run verify`: 
 
 **Next up.** The owner views the preview. Separate, smaller: Agent Finder's "N more agents" line (show 50 of N,
 "Show more", a link to Contacts › Agents).
+
+## D120.1 — Word searches match word by word (2026-12-08, preview only)
+
+**Why:** on the preview, a three-word `Referred by: has "…"` search found nobody. The D120 search looked for the
+whole phrase exactly as typed, so a stored "Morgan, Pat Lee" for "pat lee morgan", a double space, a non-breaking space or a
+trailing period made it miss.
+
+**What changed** (`lib/contacts/filter.ts`): `searchWords` splits the words (any case, punctuation around a word
+dropped, curly apostrophes read as straight ones, up to 8). A person matches when every word is in the same field,
+in any order. Memory (`matches`) and Neon (`ruleSql`, one bound `LIKE` per word, `translate` for curly quotes) read
+it the same way. `cleanRule` drops words with nothing searchable in them ("...").
+
+**Verified:** `details-search.test.ts` gains the order/punctuation/same-field case; a local Postgres 16 run of 12 rules
+(including non-breaking spaces, curly quotes, `%`/`_`/`\`, and a non-array `details`) returned the same people as
+memory. `npm run verify` passed (1946 tests).
+
+**Not promoted.** Preview only, as asked.

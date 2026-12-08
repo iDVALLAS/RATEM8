@@ -646,6 +646,8 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     with editors (Referred by: Has the words / Anyone on file / No one on file), Ask M8 (guide + strict tool; words kept only if the request has
     them) and the no-AI reading ("referred by Mike Jones", "91st Ave in their notes", "house was in Bothell"; matched phrases blanked first).
     `details-search.test.ts` fails on a Details field with no rule. Birthdays stay unsearchable (fair-lending refusal unchanged).
+    D120.1: each word is looked for on its own (`searchWords`: any order, extra spaces, commas, periods and curly quotes ignored, up to 8
+    words, all in the same field), so "pat lee morgan" finds "Morgan, Pat Lee"; words with nothing searchable are dropped.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -772,7 +774,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1945 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1946 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.
