@@ -38,7 +38,7 @@ export const recordPermissionCopy = {
   step1: "What did they say yes to?",
   step2: "How do you know?",
   step3: "Record it",
-  mixedLead: "They're different kinds of people, so each group gets its own row. Set a row once and it covers everyone in it.",
+  mixedLead: "You picked more than one kind of person (past clients, agents, leads), and what each kind agreed to, and how you know, can differ. So each kind has its own row: what you tick on a row is recorded for everyone in that row. Recording permission sends nothing to anyone.",
   include: (g: PickGroup, x: number) => `Include ${groupCount(g, x)}`,
   everything: "Everything below",
   texts: "Texts from me",

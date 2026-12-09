@@ -27,6 +27,7 @@ import { LOAN_PROGRAMS, LOAN_PURPOSES, loanLine, RATE_TYPES } from "@/lib/contac
 import AskList from "./AskList";
 import { gateFor } from "@/lib/messaging/service";
 import { currentList, listsFor, suggestListName } from "@/lib/contacts/lists";
+import { listEmailCopy as le } from "@/lib/content/list-email";
 import { listImports } from "@/lib/contacts/imports";
 import { assignees } from "@/lib/contacts/bulk";
 import { campaignStore } from "@/lib/campaigns/store";
@@ -375,6 +376,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                     {filtered && !current ? <> · <a href="#save-list">{lc.ask.saveAs}</a></> : null}
                     {filtered ? <> · <Link href={askedQs({ select: "all", act: "campaign" })}>{lc.ask.addToCampaign}</Link></> : null}
                     {filtered ? <> · <Link href={current ? `/mlo/calls?list=${encodeURIComponent(current.id)}` : `/mlo/calls?from=filter&${ruleQs}`}>{lc.callList}</Link></> : null}
+                    {filtered ? <> · <Link href={`/mlo/contacts/email?scope=list&${ruleQs}${current ? `&name=${encodeURIComponent(current.name)}` : ""}`}>{le.link}</Link></> : null}
                     {filtered ? <> · <Link href={askedQs({ select: "all", act: "download" })}>{lc.ask.download}</Link></> : null}
                     {total > 0 && sp.select !== "all" ? <> · <Link href={qs({ select: "all" })}>{lc.selectList}</Link></> : null}
                     {filtered ? <> · <Link href={kind === "agent" ? "/mlo/contacts?kind=agent" : "/mlo/contacts"}>{tc.clear}</Link></> : null}

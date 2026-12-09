@@ -109,7 +109,9 @@ export const contactListsCopy = {
   selectList: "Select all",
   // The bulk bar
   action: "Action",
-  actions: { tag: "Add or remove a tag", campaign: "Add to a campaign", permission: "Record permission", check: "Check do-not-call and phone type", assign: "Assign to a team member", download: "Download a spreadsheet (CSV)", delete: "Delete" },
+  actions: { tag: "Add or remove a tag", campaign: "Add to a campaign", email: "Email", permission: "Record permission", check: "Check do-not-call and phone type", assign: "Assign to a team member", download: "Download a spreadsheet (CSV)", delete: "Delete" },
+  emailGo: "Write the email",
+  emailNote: "One email, a copy each, sent one at a time to the people your contact rules allow. You preview it before anything goes.",
   pickCampaign: "Campaign",
   noCampaigns: "No campaigns yet.",
   newCampaign: "Start one",

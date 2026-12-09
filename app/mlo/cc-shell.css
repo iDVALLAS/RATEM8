@@ -1671,3 +1671,13 @@ html.cc-pointing [data-cc-help]:hover, html.cc-pointing [data-cc-help]:focus-vis
   .cc-navring { animation: none; }
   .cc-navring::after { animation: none; border-right-color: var(--cc-navc); }
 }
+
+/* ─── D121 Email a list: the message box, what the first person sees (in the preview sheet, which sits outside .cc-app), and the list emails' progress. */
+.cc-app .cc-lme__body { min-height: 180px; resize: vertical; }
+.cc-app .cc-lme__tools { align-items: center; }
+.cc-lme__mail { border: 1px solid var(--rule-strong); border-radius: 12px; padding: 12px 14px; background: var(--bg-sunken); }
+.cc-lme__subj { margin: 0 0 8px; font-weight: 600; }
+.cc-lme__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-app .cc-lme__jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cc-app .cc-lme__job { border-top: 1px solid var(--rule); padding-top: 12px; }
+.cc-app .cc-lme__job > p { margin: 0 0 4px; overflow-wrap: anywhere; }

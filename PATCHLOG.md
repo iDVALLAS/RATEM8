@@ -11457,3 +11457,28 @@ promote it and please look at the site for needed fixes like this".
 
 **Verified:** `npm run verify` passed (1948 tests); the link audit again on a local server; "Save as a list" → cursor
 in the name box with the suggested name → Save list → the list is a chip in the Lists row.
+
+## D121 — Email a list (2026-12-09)
+
+**Owner (2026-12-09):** "i need to add email a list as an a la carte option" (arrow at the list header beside
+Download); picked "One email to everyone"; "'email' is enough not 'email them'". Also asked what Record permission's
+"different kinds of people" line means and whether recording permission sends anything (it doesn't).
+
+**What changed:**
+- `lib/contacts/list-email.ts`: who gets it (the gate per person, email + marketing, today's caps aside), the word
+  check (`checkListWords`, the playbook check with {first}; agents' rules when any agent is on the list), the job
+  store `cc_list_emails` (Neon, memory fallback), `startListEmail` (everything re-checked on the server),
+  `runListEmail` (one `sendEmail` per person, marked before the next; lock per job; 300 a day per loan officer, the
+  rest the next morning at 9 in their time zone; a "try later" answer pauses the job), `resumeListEmails` (CcShell
+  page views), `runDueListEmails` (the daily tick), `stopListEmail`, and `writeListEmail` (Write it with M8 for the
+  whole list: the audience kind, topic, ask and voice notes in nonce blocks; no names, emails or loan details; kept
+  only if it passes; else the plain draft).
+- `/mlo/contacts/email` (`page.tsx`, `ListEmail.tsx`, `actions.ts`): Who gets it (count, left out and why), Write it
+  (M8, subject, message, "Add their first name", counter), Preview and send (what the first person sees, hold to
+  send to N, 5 s undo), Your list emails (progress, skipped and why, Stop, Refresh).
+- Contacts: "Email" in a list's header row before Download; "Email" in the bulk bar (picked people or the whole
+  matching list).
+- `lib/content/record-permission.ts` `mixedLead` explains the rows and says recording permission sends nothing.
+
+**Decisions:** purpose is always "an offer or check-in" (marketing), the stricter one; birthdays, anniversaries
+and loan updates aren't list quick picks (they're one person's); assistants can write but not send.

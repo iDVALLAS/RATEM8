@@ -7,6 +7,7 @@ import { teamStore } from "@/lib/agents/store";
 import { sendDueMoves, teamOn } from "@/lib/agents/runner";
 import { loaStore } from "@/lib/loa/store";
 import { sendQueued } from "@/lib/loa/autopilot";
+import { runDueListEmails } from "@/lib/contacts/list-email";
 
 /**
  * GET /api/cc/campaigns/tick — runs every campaign step that's due (D51).
@@ -39,7 +40,9 @@ export async function GET(req: Request) {
       if (!user || user.status !== "active") continue;
       loa += (await sendQueued(user).catch(() => ({ sent: 0 }))).sent;
     }
-    return Response.json({ ok: true, ...r, team, loa });
+    // D121: list emails waiting for today's limit or a reconnected mailbox.
+    const listEmails = await runDueListEmails(new Date()).catch(() => 0);
+    return Response.json({ ok: true, ...r, team, loa, listEmails });
   } catch (e) {
     await report("error", e, { route: "campaigns-tick", stage: "run" });
     return Response.json({ ok: false }, { status: 500 });

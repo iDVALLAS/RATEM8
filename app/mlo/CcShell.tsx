@@ -36,6 +36,9 @@ export default async function CcShell({ children }: { children: React.ReactNode;
     after(async () => {
       const { sendQueuedOnOpen } = await import("@/lib/loa/autopilot");
       await sendQueuedOnOpen(user).catch(() => undefined);
+      // D121: a list email still sending (cut off, or waiting for today's limit) picks up again.
+      const { resumeListEmails } = await import("@/lib/contacts/list-email");
+      await resumeListEmails(user).catch(() => 0);
     });
   }
   // D79: new-lead alerts that waited for the notification hours go out once they're open.

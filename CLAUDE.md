@@ -654,6 +654,14 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     `--cc-hi` wash and its count in `--accent` (lime on Night/Dim; Pine edge, mint wash, white boxes on Paper); same size as before.
     D120.4: a same-page link to a fold, a form or a `data-land` section opens it and puts the cursor in its first box with a short
     `.cc-landed` outline (`HashOpen`); "Save as a list" lands in the name box, pre-filled by `suggestListName` from the chips.
+    D121 Email a list (owner 2026-12-09, "One email to everyone"; `lib/contacts/list-email.ts`, `/mlo/contacts/email`, copy `lib/content/list-email.ts`):
+    "Email" in a list's header row (before Download) and in the bulk bar (`ids=` or `scope=list`, `checkScope`); who gets it = the gate per
+    person for email/marketing (no prior yes needed for email; no address, unsubscribed, hold, state are left out with counts), ≤1,000 people;
+    one subject + message ({first} → each first name, "there" without), checked like a playbook (`checkListWords` = `checkPlaybook`, agents'
+    rules when any agent is on it); Write it with M8 for the list (audience kind, topic, ask, voice notes only; no names; template fallback);
+    preview (as the first person sees it) + hold; each copy via `sendEmail` (marketing, signature, footer), marked before the next, a 90 s lock
+    per job, 300 a day per LO (rest next morning), "try later" pauses the job; runs in `after()`, on page views and the daily tick; Stop;
+    `cc_list_emails`; not assistants; audit counts only. Record permission's mixed line now says recording sends nothing.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -780,7 +788,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1948 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1961 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.
