@@ -11421,3 +11421,16 @@ next thing to press. A chip only opens its editor.
   styles at the D80 block in `cc-shell.css` (tokens only). Nothing else on the page moved.
 
 **Verified:** `details-search.test.ts` checks the wording; `npm run verify` passed (1947 tests).
+
+## D120.3 — The "selected" bar in green (2026-12-09, preview only)
+
+**Owner (2026-12-09):** the bar that appears after Select all "comes up the same color as background ... let's have the
+box come up green". Mock-up Today / A (solid green) / B (green edge + wash); the owner chose **B**.
+
+**What changed:** `app/mlo/cc-shell.css` (after `.cc-bulkbar__row > .mlo-input`, tokens only): `.cc-bulkbar` gets a
+2px `var(--accent)` border (padding 11px, so the bar keeps its size), a `color-mix` of `--cc-hi` into `--bg-elevated`
+(12% Night/Dim, 24% Paper) and its count line in `--accent`. On Paper its boxes are white. Every `.cc-bulkbar` uses it:
+Contacts, import "Needs a look" and the pilot table. The primary button there is already the green one.
+
+**Verified:** `npm run verify` passed; local screenshots at 1280/390 in Night, Dim and Paper after "Select everyone on
+this page": green edge and wash, no sideways scroll, no page errors.

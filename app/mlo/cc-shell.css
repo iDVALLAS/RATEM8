@@ -486,6 +486,12 @@
 .cc-bulkbar__count { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--fg); font-size: 15px; }
 .cc-bulkbar__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cc-bulkbar__row > .mlo-input { flex: 1 1 180px; }
+/* D120.3 (owner chose B): the picked-people bar wears the page's green, a 2px edge and a light wash,
+   so it never blends into the rows above it. Lime on Night/Dim, Pine edge and mint wash on Paper. */
+.cc-app .cc-bulkbar { padding: 11px; border: 2px solid var(--accent); background: color-mix(in srgb, var(--cc-hi) 12%, var(--bg-elevated)); }
+.cc-app .cc-bulkbar__count > strong { color: var(--accent); }
+:root[data-theme="paper"] .cc-app .cc-bulkbar { background: color-mix(in srgb, var(--cc-hi) 24%, var(--bg-elevated)); }
+:root[data-theme="paper"] .cc-app .cc-bulkbar .mlo-input, :root[data-theme="paper"] .cc-app .cc-bulkbar .mlo-select { background: var(--bg-elevated); }
 .cc-linkbtn { min-height: 32px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
 /* The Tags panel. */
 .cc-tagadmin { display: grid; gap: 0; margin: 10px 0 0; padding: 0; list-style: none; }

@@ -650,6 +650,8 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     words, all in the same field), so "pat lee morgan" finds "Morgan, Pat Lee"; words with nothing searchable are dropped.
     D120.2 (owner chose mock-up A): a pencil on each editable Ask chip, "Tap a chip to change it, or × to remove it.", and a result
     line under the chips ("N people match this list · N can be texted today", gate on the first 25, "See them ↓" → `#list-results`).
+    D120.3 (owner chose B): the picked-people bar (`.cc-bulkbar`: Contacts, import Needs a look, pilot table) has a 2px `--accent` edge, a
+    `--cc-hi` wash and its count in `--accent` (lime on Night/Dim; Pine edge, mint wash, white boxes on Paper); same size as before.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
