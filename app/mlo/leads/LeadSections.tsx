@@ -266,7 +266,7 @@ export type MonthlyRow = { key: string; label: string; cents: number; madeThisMo
 export function MonthlyAmounts({ rows, options, month }: { rows: MonthlyRow[]; options: PickerOption[]; month: string }) {
   const m = LEADS.monthly;
   return (
-    <section className="mlo-section cc-monthly" id="monthly" aria-labelledby="leads-monthly">
+    <section className="mlo-section cc-monthly" id="monthly" aria-labelledby="leads-monthly" data-land>
       <h2 id="leads-monthly">{m.title}</h2>
       <p className="mlo-note">{m.intro}</p>
       {rows.length === 0 ? <p className="mlo-note">{m.none}</p> : (

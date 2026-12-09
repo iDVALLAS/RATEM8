@@ -430,3 +430,15 @@ describe("bulk actions (D78)", () => {
     expect(q.total).toBe(2);
   });
 });
+
+describe("D120.4 suggestListName", () => {
+  it("turns the filter chips into a short name", async () => {
+    const { suggestListName } = await import("./lists");
+    expect(suggestListName([{ label: "Relationship: Past client" }, { label: "State: WA" }])).toBe("Past client · WA");
+    expect(suggestListName([{ label: "Relationship: Past client" }, { label: "State: WA" }], ["past client · wa"])).toBe("Past client · WA 2");
+    expect(suggestListName([])).toBe("");
+    const long = suggestListName([{ label: "Referred by: has “Pat Lee Morgan”" }, { label: "Not contacted in 90 days" }, { label: "Closed a loan with you 2020-01-01 to 2021-12-31" }]);
+    expect(long.length).toBeLessThanOrEqual(58);
+    expect(long).toBe("Referred by: has “Pat Lee Morgan”");
+  });
+});

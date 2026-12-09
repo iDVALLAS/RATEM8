@@ -116,6 +116,27 @@ export function listStore(): ListStore {
 
 const tidyName = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_LIST_NAME);
 
+/**
+ * D120.4: the name "Save this list" starts with, made from the filter chips ("Relationship: Past client",
+ * "State: WA" → "Past client · WA"); whole chips only, at most MAX_LIST_NAME, and a name already taken gets " 2".
+ * The loan officer can keep it or type their own.
+ */
+export function suggestListName(chips: { label: string }[], taken: string[] = []): string {
+  const parts = chips.map((c) => c.label.replace(/^(Relationship|State|Tag|City|Lead source): /, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  let name = "";
+  for (const part of parts) {
+    const next = name ? `${name} · ${part}` : part;
+    if (next.length > MAX_LIST_NAME - 2) break;
+    name = next;
+  }
+  if (!name) name = tidyName(parts[0] ?? "").slice(0, MAX_LIST_NAME - 2).trim();
+  if (!name) return "";
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  if (!used.has(name.toLowerCase())) return name;
+  for (let i = 2; i < 100; i++) if (!used.has(`${name} ${i}`.toLowerCase())) return `${name} ${i}`;
+  return name;
+}
+
 /** The built-in lists, then the user's own (oldest first). */
 export async function listsFor(user: User): Promise<ListRef[]> {
   if (user.status !== "active") return DEFAULT_LISTS;

@@ -26,7 +26,7 @@ import { ADDED_DAYS, CONTACTED, describeRule, hasLoanRule, isEmptyRule, PERMISSI
 import { LOAN_PROGRAMS, LOAN_PURPOSES, loanLine, RATE_TYPES } from "@/lib/contacts/loan";
 import AskList from "./AskList";
 import { gateFor } from "@/lib/messaging/service";
-import { currentList, listsFor } from "@/lib/contacts/lists";
+import { currentList, listsFor, suggestListName } from "@/lib/contacts/lists";
 import { listImports } from "@/lib/contacts/imports";
 import { assignees } from "@/lib/contacts/bulk";
 import { campaignStore } from "@/lib/campaigns/store";
@@ -311,9 +311,9 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
               </noscript>
             ) : null}
             {filtered && !current ? (
-              <form action={saveListAction.bind(null, ruleQs)} className="cc-savelist" id="save-list">
+              <form action={saveListAction.bind(null, ruleQs)} className="cc-savelist" id="save-list" data-land>
                 <div className="mlo-row-form">
-                  <label className="mlo-field"><span>{lc.saveTitle}</span><input name="name" maxLength={60} required placeholder={lc.savePlaceholder} autoComplete="off" /></label>
+                  <label className="mlo-field"><span>{lc.saveTitle}</span><input name="name" maxLength={60} required placeholder={lc.savePlaceholder} defaultValue={suggestListName(chips, lists.map((l) => l.name))} autoComplete="off" /></label>
                   <button type="submit" className="mlo-btn mlo-btn--ghost">{lc.save}</button>
                 </div>
                 <label className="mlo-check cc-savelist__freeze">

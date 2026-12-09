@@ -193,7 +193,7 @@ export default async function Membership({ searchParams }: { searchParams: Promi
 
             {admin ? (
               <>
-                <section className="mlo-section" id="members">
+                <section className="mlo-section" id="members" data-land>
                   <h2>Members (owner and team leads)</h2>
                   <div className="mlo-scroll">
                     <table className="mlo-table">

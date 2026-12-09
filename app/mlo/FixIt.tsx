@@ -62,8 +62,14 @@ export function HashOpen() {
     const land = (el: HTMLElement) => {
       // Open every fold around it, and the element itself when it's an inline Edit.
       for (let p: HTMLElement | null = el; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
-      const target = el instanceof HTMLDetailsElement ? (el.querySelector<HTMLElement>(fields) ?? el) : el.matches(`${fields}, a, button`) ? el : (el.querySelector<HTMLElement>(`${fields}, a, button`) ?? el);
-      (target.closest("tr, li, section") ?? target).scrollIntoView({ block: "center" });
+      // D120.4: a box to type in wins over a link or button before it (Lead sources' "Remove" sits above its form).
+      const target = el instanceof HTMLDetailsElement ? (el.querySelector<HTMLElement>(fields) ?? el) : el.matches(`${fields}, a, button`) ? el : (el.querySelector<HTMLElement>(fields) ?? el.querySelector<HTMLElement>("a, button") ?? el);
+      // Center its row or section, unless that's taller than most of the screen: then center the box itself.
+      const box = target.closest<HTMLElement>("tr, li, section");
+      (box && box.getBoundingClientRect().height < window.innerHeight * 0.8 ? box : target).scrollIntoView({ block: "center" });
+      // D120.4: a short green outline on what you landed on, so it's clear where to type.
+      el.classList.add("cc-landed");
+      window.setTimeout(() => el.classList.remove("cc-landed"), 1800);
       // A section with nothing to type in (Face ID on a computer without it) still takes the focus, so the keyboard and
       // a screen reader start right there.
       if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
@@ -77,14 +83,18 @@ export function HashOpen() {
       }
       const id = decodeURIComponent(window.location.hash.replace(/^#/, ""));
       const d = id ? document.querySelector<HTMLDetailsElement>(`details[data-open-on="${CSS.escape(id)}"]`) : null;
-      if (d) land(d);
+      if (d) return land(d);
+      // D120.4: a link to a fold (an Edit pencil), a form or a section marked `data-land` ("Save as a list", "Set a
+      // monthly amount") opens it and puts the cursor in its first box, instead of only scrolling there.
+      const t = id ? document.getElementById(id) : null;
+      if (t && (t instanceof HTMLDetailsElement || t.matches("form, [data-land]"))) land(t);
     };
     // After the page's own content has painted, and again once a navigation's new content has replaced it (a field
     // that already has the focus is left alone, so typing is never interrupted).
     let done = false;
     const once = () => {
       const a = document.activeElement;
-      if (done && a && a !== document.body && a.closest("details[open], [data-focus]")) return;
+      if (done && a && a !== document.body && a.closest("details[open], [data-focus], form, [data-land]")) return;
       open();
       done = true;
     };

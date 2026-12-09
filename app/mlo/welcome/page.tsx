@@ -134,7 +134,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           </ul>
         </section>
 
-        <section className="mlo-section" id="report">
+        <section className="mlo-section" id="report" data-land>
           <h2>Report a problem</h2>
           <ReportForm />
         </section>

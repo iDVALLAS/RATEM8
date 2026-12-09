@@ -1147,6 +1147,8 @@
 .cc-app .cc-ask__see:hover { text-decoration: underline; }
 .cc-app .cc-ask__found--none { background: none; }
 .cc-app .cc-results { scroll-margin-top: 96px; }
+/* D120.4: a jump link that lands you in a box outlines where you landed for a moment (FixIt.tsx HashOpen). */
+.cc-app .cc-landed { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 14px; }
 .cc-ask__pick { max-width: 320px; }
 .cc-app .cc-ask__edit { display: grid; gap: 10px; padding: 14px 16px; }
 .cc-app .cc-ask__edit .cc-card__title { margin: 0; }

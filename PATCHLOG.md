@@ -11434,3 +11434,26 @@ Contacts, import "Needs a look" and the pilot table. The primary button there is
 
 **Verified:** `npm run verify` passed; local screenshots at 1280/390 in Night, Dim and Paper after "Select everyone on
 this page": green edge and wash, no sideways scroll, no page errors.
+
+## D120.4 — Jump links land you in the box (2026-12-09)
+
+**Owner (2026-12-09):** after tapping "Save as a list" "im not seeing it populate under the Lists chips"; "do it and
+promote it and please look at the site for needed fixes like this".
+
+**Why:** "Save as a list" only scrolled to the "Save this list" box; nothing said to type a name, so nothing was saved.
+
+**What changed:**
+- `app/mlo/FixIt.tsx` `HashOpen`: a same-page link (or an address with the #) to a `<details>` fold, a `form` or a
+  section marked `data-land` opens it, scrolls it to the middle (the box itself when its section is taller than most
+  of the screen) and puts the cursor in its first box to type in (before any link or button); a 1.8 s `.cc-landed`
+  outline in `--accent` shows where. A box you're already in isn't taken back.
+- "Save this list" (`#save-list`, `data-land`) starts with a name from the chips (`suggestListName` in
+  `lib/contacts/lists.ts`: "Relationship: Past client" + "State: WA" → "Past client · WA", whole chips, ≤ 58 letters,
+  a taken name gets " 2"); keep it or type your own.
+- The same problem, found by clicking every same-page link on 109 Command Center pages: Getting started "Report it"
+  (`#report`), the contact page's "Edit Birthday" pencil (`#birthday-edit`), Lead sources "Set a monthly amount per
+  source" (`#monthly`), Network "Fix this" (`#members`). All four now land in their box. No link landed under the top
+  bar or off the screen. ("See them ↓" goes to the people, not a box, on purpose.)
+
+**Verified:** `npm run verify` passed (1948 tests); the link audit again on a local server; "Save as a list" → cursor
+in the name box with the suggested name → Save list → the list is a chip in the Lists row.
