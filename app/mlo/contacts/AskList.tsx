@@ -9,6 +9,7 @@ import { contactListsCopy as lc } from "@/lib/content/contact-lists";
 import { US_STATES } from "@/lib/us-states";
 import { KNOWN_SOURCES, SPHERE_KEY, sourceKey, VENDOR_FILE_KEY } from "@/lib/leads/source-key";
 import { askListAction } from "./actions";
+import { Icon } from "../icons";
 
 const a = lc.ask;
 export type Group = "rate" | "closed" | "amount" | "program" | "rateType" | "arm" | "purpose" | "lender" | "hasClosed" | "relationship" | "state" | "tag" | "city" | "source" | "worked" | WordRule;
@@ -73,7 +74,10 @@ export function without(rule: ListRule, key: string, label: string): ListRule {
  * "+ Add a rule" for another. Every change is a new address, so the filter
  * always runs on the server, in the viewer's own book.
  */
-export default function AskList({ rule, asked, prefill = "" }: { rule: ListRule; asked: "m8" | "words" | null; prefill?: string }) {
+/** D120.2: what the page found, shown right under the chips (the people themselves are further down, at #list-results). */
+export type AskFound = { total: number; textable: number; checked: number };
+
+export default function AskList({ rule, asked, prefill = "", found = null }: { rule: ListRule; asked: "m8" | "words" | null; prefill?: string; found?: AskFound | null }) {
   const router = useRouter();
   const [text, setText] = useState(prefill);
   const input = useRef<HTMLInputElement>(null);
@@ -133,7 +137,7 @@ export default function AskList({ rule, asked, prefill = "" }: { rule: ListRule;
               return (
                 <li key={`${c.key}|${c.label}`} className="cc-ask__chip">
                   {g ? (
-                    <button type="button" className="cc-tag" aria-expanded={edit === g} aria-label={a.edit(c.label)} onClick={() => { setAdding(false); setEdit(edit === g ? null : g); }}>{c.label}</button>
+                    <button type="button" className="cc-tag cc-ask__chipbtn" aria-expanded={edit === g} aria-label={a.edit(c.label)} onClick={() => { setAdding(false); setEdit(edit === g ? null : g); }}><Icon name="pen" size={15} className="cc-ask__pen" />{c.label}</button>
                   ) : (
                     <span className="cc-tag">{c.label}</span>
                   )}
@@ -146,6 +150,18 @@ export default function AskList({ rule, asked, prefill = "" }: { rule: ListRule;
             </li>
           </ul>
         </div>
+      ) : null}
+      {chips.some((c: RuleChip) => GROUP_OF[c.key]) ? <p className="cc-ask__hint">{a.hint}</p> : null}
+      {found && chips.length ? (
+        found.total > 0 ? (
+          <p className="cc-ask__found" aria-live="polite">
+            <strong>{a.found(found.total, kind === "agent")}</strong>
+            <span>{a.foundRest}{found.checked ? ` · ${a.foundTextable(found.textable, found.checked, found.total)}` : ""}</span>
+            <a href="#list-results" className="cc-ask__see">{a.seeThem}</a>
+          </p>
+        ) : (
+          <p className="cc-ask__found cc-ask__found--none" aria-live="polite"><span>{a.foundNone}</span></p>
+        )
       ) : null}
       {adding ? (
         <label className="mlo-field cc-ask__pick">

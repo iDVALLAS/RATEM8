@@ -203,3 +203,16 @@ describe("D120 every Details field is searchable", () => {
     expect(cp.edit.referredBy).toBeTruthy();
   });
 });
+
+describe("D120.2 the Ask result line", () => {
+  it("says how many match and how many of them can be texted", () => {
+    const a = lc.ask;
+    expect(a.found(1, false)).toBe("1 person");
+    expect(a.found(1200, false)).toBe("1,200 people");
+    expect(a.found(2, true)).toBe("2 agents");
+    expect(a.foundTextable(3, 4, 4)).toBe("3 can be texted today");
+    expect(a.foundTextable(3, 25, 80)).toBe("3 of the first 25 can be texted today");
+    expect(a.hint).toMatch(/Tap a chip to change it/);
+    expect(a.foundNone).toMatch(/Tap the chip/);
+  });
+});

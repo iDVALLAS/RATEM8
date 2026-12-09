@@ -11401,3 +11401,23 @@ it the same way. `cleanRule` drops words with nothing searchable in them ("...")
 memory. `npm run verify` passed (1946 tests).
 
 **Not promoted.** Preview only, as asked.
+
+## D120.2 — The Ask result line and a hint on the chips (2026-12-09, preview only)
+
+**Owner (2026-12-09):** "it's a bit confusing to need to click the chip again after searching for the list ... we may want
+to hint at needing to click the chip". Mock-up versions Today / A / B; the owner chose **A**.
+
+**Why:** Ask already filters the list, but the people sit four boxes further down the page, so the chip looked like the
+next thing to press. A chip only opens its editor.
+
+**What changed:**
+- `app/mlo/contacts/AskList.tsx`: a pencil on each chip that can be changed; under the chips "Tap a chip to change it,
+  or × to remove it."; a result line "N people match this list · N can be texted today" with "See them ↓" (a plain
+  link to `#list-results`); with no match "Nobody matches yet. Tap the chip to change the words."
+- `app/mlo/contacts/page.tsx`: `found` = the page's own total plus the gate (`gateFor`, text/marketing, the same check
+  a send runs; nothing is sent) on the first `FOUND_GATE_CAP` 25 people of page one, 10 at a time; the results
+  section is `#list-results` (`scroll-margin-top` clears the bar).
+- Copy in `lib/content/contact-lists.ts` (`ask.hint`, `found`, `foundRest`, `foundTextable`, `seeThem`, `foundNone`);
+  styles at the D80 block in `cc-shell.css` (tokens only). Nothing else on the page moved.
+
+**Verified:** `details-search.test.ts` checks the wording; `npm run verify` passed (1947 tests).

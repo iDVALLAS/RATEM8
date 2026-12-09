@@ -25,6 +25,7 @@ import { UNLOCK_ATTESTATION } from "@/lib/contacts/attestation";
 import { ADDED_DAYS, CONTACTED, describeRule, hasLoanRule, isEmptyRule, PERMISSIONS, ruleFromParams, ruleToParams } from "@/lib/contacts/filter";
 import { LOAN_PROGRAMS, LOAN_PURPOSES, loanLine, RATE_TYPES } from "@/lib/contacts/loan";
 import AskList from "./AskList";
+import { gateFor } from "@/lib/messaging/service";
 import { currentList, listsFor } from "@/lib/contacts/lists";
 import { listImports } from "@/lib/contacts/imports";
 import { assignees } from "@/lib/contacts/bulk";
@@ -44,6 +45,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Contacts", robots: { index: false, follow: false } };
 
 const PAGE = 50;
+/** D120.2: people checked for "N can be texted today" in the Ask result line. */
+const FOUND_GATE_CAP = 25;
 
 /** /mlo/contacts — the loan officer's people (D2). Loan officers see their own; leads and the owner see the team's. */
 export default async function Contacts({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -77,6 +80,18 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
   const recentImports = me ? (await listImports(me, 10)).filter((r) => r.kind === (kind === "agent" ? "agents" : "contacts")) : [];
   const campaigns = me ? (await campaignStore().campaigns(me.id)).map((c) => ({ id: c.id, name: c.name, status: c.status })) : [];
   const team = me ? (await assignees(me)).map((u) => ({ id: u.id, name: u.name || u.email })) : [];
+  // D120.2: the result line under the Ask chips: the count, and how many of the first FOUND_GATE_CAP on this page the
+  // contact rules let you text today (the same check a send runs; nothing is sent).
+  let found: { total: number; textable: number; checked: number } | null = null;
+  if (me && filtered) {
+    const check = page === 0 ? contacts.slice(0, FOUND_GATE_CAP) : [];
+    let textable = 0;
+    for (let i = 0; i < check.length; i += 10) {
+      const ds = await Promise.all(check.slice(i, i + 10).map((c) => gateFor(me, c, "text", "marketing", now).catch(() => null)));
+      textable += ds.filter((d) => d && (d.allowed || d.retryAt)).length;
+    }
+    found = { total, textable, checked: check.length };
+  }
   const params = ruleToParams(rule);
   const qs = (extra: Record<string, string>, drop: string[] = []) => {
     const u = new URLSearchParams({ ...params, ...extra });
@@ -157,7 +172,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                 ))}
               </nav>
             ) : null}
-            <AskList key={`${ruleQs}|${asked ?? ""}`} rule={rule} asked={asked} prefill={(sp.ask ?? "").slice(0, 300)} />
+            <AskList key={`${ruleQs}|${asked ?? ""}`} rule={rule} asked={asked} prefill={(sp.ask ?? "").slice(0, 300)} found={found} />
             <form className="mlo-row-form" action="/mlo/contacts" method="get">
               {Object.entries(params).filter(([k]) => k !== "q").map(([k, val]) => <input key={k} type="hidden" name={k} value={val} />)}
               <input name="q" defaultValue={rule.q ?? ""} placeholder="Search name, phone, email, city, tag" className="mlo-input" aria-label="Search" style={{ flex: "1 1 240px" }} />
@@ -344,7 +359,7 @@ export default async function Contacts({ searchParams }: { searchParams: Promise
                 ))}
               </nav>
             ) : null}
-            <section className="mlo-section" data-cc-help="contacts.table">
+            <section className="mlo-section cc-results" id="list-results" data-cc-help="contacts.table">
               {total === 0 && filtered ? (
                 <p className="mlo-note">Nobody matches. <Link href={kind === "agent" ? "/mlo/contacts?kind=agent" : "/mlo/contacts"}>See everyone</Link>.</p>
               ) : total === 0 ? (

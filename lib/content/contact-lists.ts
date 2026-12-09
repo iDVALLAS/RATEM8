@@ -239,6 +239,13 @@ export const contactListsCopy = {
     empty: "Type what list you want first.",
     tryLine: "Try: “ARM loans that adjust in the next 12 months” · “VA loans in WA” · “agents I haven't talked to in 90 days”. M8 turns your words into these rules; it never sees the people.",
     addRule: "+ Add a rule",
+    // D120.2: under the chips, so it's clear the list is already showing and a chip only changes it.
+    hint: "Tap a chip to change it, or × to remove it.",
+    found: (n: number, agents: boolean) => `${n.toLocaleString("en-US")} ${agents ? (n === 1 ? "agent" : "agents") : n === 1 ? "person" : "people"}`,
+    foundRest: "match this list",
+    foundTextable: (n: number, checked: number, total: number) => (checked >= total ? `${n.toLocaleString("en-US")} can be texted today` : `${n.toLocaleString("en-US")} of the first ${checked.toLocaleString("en-US")} can be texted today`),
+    seeThem: "See them ↓",
+    foundNone: "Nobody matches yet. Tap the chip to change the words.",
     pickRule: "Rule to add",
     apply: "Show them",
     cancel: "Cancel",
