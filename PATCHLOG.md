@@ -11482,3 +11482,26 @@ Download); picked "One email to everyone"; "'email' is enough not 'email them'".
 
 **Decisions:** purpose is always "an offer or check-in" (marketing), the stricter one; birthdays, anniversaries
 and loan updates aren't list quick picks (they're one person's); assistants can write but not send.
+
+## D122 — A photo inside an email (2026-12-10)
+
+**Owner (2026-12-10):** "i need to be able to attach a photo to the email"; chose "inside the email, both places"
+(shown in the message, not a paperclip file; on Email a list and on a contact's email box).
+
+**What changed:**
+- `lib/mail/photo.ts`: `cc_mail_photos` (Neon, memory fallback), `readMailPhoto` (a JPEG by its own header, 64–1,600
+  px a side, ≤450 KB), `addMailPhoto` (40 a day per person, 24-byte random token), `photoFor` (only the sender's own,
+  still stored), `photoHtml` / `photoText`. Served by the existing public `/sig/<token>.jpg` route (signature photos
+  first, then these). Photos are kept: sent emails point at them.
+- `lib/mail/compose.ts`: an optional photo part under the message and above the signature; with a photo there's
+  always an HTML part; the plain-text part gets "Photo (description): <address>".
+- `lib/messaging/email.ts` `sendEmail(…, { photo })`: checks the photo is the sender's, runs its description
+  through `checkDraft`, logs "[Photo: …]" in the conversation.
+- `app/mlo/EmailPhoto.tsx`: "Add a photo" → shrunk on the device (longest side 1,200 px, JPEG; the phone's location
+  and other stored details left behind), thumbnail, optional "What's in the photo?", Change / Remove, and the rules
+  (words inside a picture can't be checked; people in marketing photos fall under fair-housing advertising rules).
+- Contact page email box and its preview (`ComposeSend` → `SendPreview` shows the photo); Email a list
+  (`ListEmail.tsx`, the job's `photo`, every copy carries it).
+
+**Decisions:** hosted rather than attached (works from Gmail, Microsoft and the platform address; no weight added to
+each of up to 1,000 emails; kinder to spam filters). Always JPEG. One photo per email.

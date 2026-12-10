@@ -25,6 +25,8 @@ import { incr, setOnce } from "@/lib/m8/kv";
 import { redactChatInput } from "@/lib/m8/redact";
 import { gateFor } from "@/lib/messaging/service";
 import { emailReadyFor, sendEmail } from "@/lib/messaging/email";
+import { photoFor } from "@/lib/mail/photo";
+import { checkDraft } from "@/lib/concierge/guard";
 import { checkPlaybook, fieldValues, type PbCheck } from "@/lib/agents/playbook-rules";
 import { teamStore } from "@/lib/agents/store";
 import { aiCall, aiOffReason, type Meter } from "@/lib/ai/meter";
@@ -57,6 +59,8 @@ export type ListEmailJob = {
   nextAt: string | null;
   note: string | null;
   people: PersonState[];
+  /** D122: a photo shown inside every copy (the sender's own; `sendEmail` re-checks it each time). */
+  photo?: { token: string; alt: string } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -234,8 +238,20 @@ export async function whoGetsIt(actor: User, scope: string, now = new Date()): P
 
 const areaFor = async (u: User) => (await teamStore().settings(u.id).catch(() => null))?.area ?? "";
 
+/** D122: the photo must be this person's own and still stored, and its description passes the same checks as the words. */
+async function checkPhoto(actor: User, photo: { token: string; alt: string } | null): Promise<{ ok: true; photo: { token: string; alt: string } | null } | { ok: false; error: string }> {
+  if (!photo?.token) return { ok: true, photo: null };
+  const p = await photoFor(actor.id, photo.token, photo.alt);
+  if (!p.ok) return p;
+  if (p.photo.alt) {
+    const a = checkDraft(p.photo.alt);
+    if (!a.ok) return { ok: false, error: `The photo's description can't be sent: it ${a.reason}.` };
+  }
+  return { ok: true, photo: { token: photo.token, alt: p.photo.alt } };
+}
+
 /** The words checked for this loan officer and this list, plus what the first person sees. */
-export async function checkListEmail(actor: User, scope: string, subject: string, body: string, now = new Date()): Promise<{ ok: true; count: number; sample: { first: string; subject: string; body: string } } | { ok: false; error: string }> {
+export async function checkListEmail(actor: User, scope: string, subject: string, body: string, now = new Date(), photo: { token: string; alt: string } | null = null): Promise<{ ok: true; count: number; sample: { first: string; subject: string; body: string } } | { ok: false; error: string }> {
   if (actor.role === "assistant") return { ok: false, error: L.assistant };
   const who = await whoGetsIt(actor, scope, now);
   if (!who) return { ok: false, error: L.none };
@@ -244,6 +260,8 @@ export async function checkListEmail(actor: User, scope: string, subject: string
   const area = await areaFor(actor);
   const k = checkListWords(actor, area, who.audience, subject, body);
   if (!k.ok) return { ok: false, error: k.reason };
+  const ph = await checkPhoto(actor, photo);
+  if (!ph.ok) return ph;
   const filled = fillFor(actor, area, k, { firstName: who.sampleFirst === "there" ? "" : who.sampleFirst });
   return { ok: true, count: who.can.length, sample: { first: who.sampleFirst, ...filled } };
 }
@@ -253,7 +271,7 @@ export async function checkListEmail(actor: User, scope: string, subject: string
 const audit = (actor: User, action: string, detail: Record<string, string | number | boolean | null>, now: Date) => accountStore().audit({ at: iso(now), actor: actor.email, action, detail }).catch(() => undefined);
 
 /** After the hold: re-checks everything on the server, saves the job and returns it (the caller starts the run). */
-export async function startListEmail(actor: User, scope: string, label: string, subject: string, body: string, now = new Date()): Promise<{ ok: true; job: ListEmailJob } | { ok: false; error: string }> {
+export async function startListEmail(actor: User, scope: string, label: string, subject: string, body: string, now = new Date(), photo: { token: string; alt: string } | null = null): Promise<{ ok: true; job: ListEmailJob } | { ok: false; error: string }> {
   if (actor.role === "assistant") return { ok: false, error: L.assistant };
   if (actor.status !== "active") return { ok: false, error: "Your account is turned off." };
   const who = await whoGetsIt(actor, scope, now);
@@ -264,6 +282,8 @@ export async function startListEmail(actor: User, scope: string, label: string, 
   const area = await areaFor(actor);
   const k = checkListWords(actor, area, who.audience, subject, body);
   if (!k.ok) return { ok: false, error: k.reason };
+  const ph = await checkPhoto(actor, photo);
+  if (!ph.ok) return ph;
   const job: ListEmailJob = {
     id: newId(),
     userId: actor.id,
@@ -275,11 +295,12 @@ export async function startListEmail(actor: User, scope: string, label: string, 
     nextAt: null,
     note: null,
     people: who.can.map((id) => ({ id, s: "wait" as const })),
+    photo: ph.photo,
     createdAt: iso(now),
     updatedAt: iso(now),
   };
   await listEmailStore().put(job);
-  await audit(actor, "contacts.list_email", { jobId: job.id, total: who.total, can: who.can.length, leftOut: who.total - who.can.length, audience: who.audience }, now);
+  await audit(actor, "contacts.list_email", { jobId: job.id, total: who.total, can: who.can.length, leftOut: who.total - who.can.length, audience: who.audience, photo: !!ph.photo }, now);
   return { ok: true, job };
 }
 
@@ -323,7 +344,7 @@ export async function runListEmail(jobId: string, now = new Date(), opts: { budg
       p.why = L.reasons.notYours;
     } else {
       const w = fillFor(actor, area, job, c);
-      const r = await send(actor, c.id, w.subject, w.body, "marketing", now, undefined, { origin: "human" }).catch(() => ({ ok: false as const, error: "Couldn't send." }));
+      const r = await send(actor, c.id, w.subject, w.body, "marketing", now, undefined, { origin: "human", photo: job.photo ?? null }).catch(() => ({ ok: false as const, error: "Couldn't send." }));
       if (r.ok) {
         p.s = "sent";
         n++;

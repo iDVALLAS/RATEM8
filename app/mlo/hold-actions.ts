@@ -117,7 +117,10 @@ export async function sendNowAction(fd: FormData): Promise<HoldResult> {
 async function sendTyped(u: User, contactId: string, fd: FormData): Promise<HoldResult> {
   const first = await firstName(contactId);
   if (channelOf(fd) === "email") {
-    const r = await sendEmail(u, contactId, str(fd, "subject", 78), str(fd, "body", 4000), purposeOf(fd));
+    const photo = str(fd, "photo", 40);
+    const args = [u, contactId, str(fd, "subject", 78), str(fd, "body", 4000), purposeOf(fd)] as const;
+    // D122: a photo rides in the options; without one the call is exactly as before.
+    const r = photo ? await sendEmail(...args, undefined, undefined, { photo: { token: photo, alt: str(fd, "photoAlt", 200) } }) : await sendEmail(...args);
     return r.ok ? { ok: true, message: H.results.emailed(first) } : { ok: false, error: r.error };
   }
   const r = await sendText(u, contactId, str(fd, "body", 4000), purposeOf(fd), await statusUrl());

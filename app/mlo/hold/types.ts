@@ -55,6 +55,8 @@ export type SendModel = {
   hidden?: Record<string, string>;
   /** D97 quick picks for "Write it with M8" (none: no M8 here). */
   topics?: { id: string; label: string }[];
+  /** D122: the photo shown inside the email (its own hidden fields ride in `hidden`). */
+  photo?: { src: string; alt: string; w: number; h: number } | null;
 };
 
 /** A Home or list button's draft, fetched when it's tapped. */

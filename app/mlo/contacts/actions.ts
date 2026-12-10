@@ -255,7 +255,8 @@ export async function sendEmailAction(fd: FormData): Promise<void> {
   if (!actor) redirect("/sign-in");
   const contactId = String(fd.get("contactId") ?? "");
   const purpose = fd.get("purpose") === "marketing" ? "marketing" : "service";
-  const res = await sendEmail(actor, contactId, String(fd.get("subject") ?? ""), String(fd.get("body") ?? ""), purpose);
+  const photo = String(fd.get("photo") ?? "").slice(0, 40);
+  const res = await sendEmail(actor, contactId, String(fd.get("subject") ?? ""), String(fd.get("body") ?? ""), purpose, undefined, undefined, photo ? { photo: { token: photo, alt: String(fd.get("photoAlt") ?? "") } } : {});
   redirect(`/mlo/contacts/${encodeURIComponent(contactId)}?f=${encodeFlash({ ok: res.ok, lines: [res.ok ? "Email sent. Replies go to your inbox." : res.error] })}#conversation`);
 }
 

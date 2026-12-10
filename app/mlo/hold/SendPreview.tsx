@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HOLD_COPY as H } from "@/lib/content/hold";
+import { emailPhotoCopy as P } from "@/lib/content/email-photo";
 import { holdState, blanksIn } from "@/lib/hold/policy";
 import { segmentLabel } from "@/lib/messaging/segments";
 import type { WriteResult } from "@/lib/concierge/write";
@@ -198,6 +199,13 @@ export default function SendPreview({
           required
         />
       </label>
+      {ch === "email" && model.photo ? (
+        <figure className="cc-pv__photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={model.photo.src} alt={model.photo.alt || P.imgAlt} width={model.photo.w} height={model.photo.h} />
+          <figcaption className="mlo-note">{P.shows}</figcaption>
+        </figure>
+      ) : null}
       <p className="cc-pv__foot">{[segs, spec?.foot].filter(Boolean).join(" · ")}</p>
 
       {!model.readOnly && write?.[ch] && model.topics?.length ? (

@@ -1681,3 +1681,17 @@ html.cc-pointing [data-cc-help]:hover, html.cc-pointing [data-cc-help]:focus-vis
 .cc-app .cc-lme__jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .cc-app .cc-lme__job { border-top: 1px solid var(--rule); padding-top: 12px; }
 .cc-app .cc-lme__job > p { margin: 0 0 4px; overflow-wrap: anywhere; }
+
+/* ─── D122 A photo inside an email: the picker (on the page) and the photo in the preview sheets (outside .cc-app). */
+.cc-app .cc-mph { display: grid; gap: 8px; min-width: 0; }
+.cc-app .cc-mph__picked { display: grid; gap: 12px; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); align-items: start; }
+.cc-app .cc-mph__img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--rule); background: var(--bg-sunken); }
+.cc-app .cc-mph__side { display: grid; gap: 8px; min-width: 0; }
+.cc-app .cc-mph > .mlo-note { margin: 0; }
+@media (max-width: 640px) {
+  .cc-app .cc-mph__picked { grid-template-columns: minmax(0, 1fr); }
+  .cc-app .cc-mph__img { max-width: 280px; }
+}
+.cc-lme__photo, .cc-pv__photo img { display: block; width: 100%; max-width: 360px; height: auto; border-radius: 8px; margin-top: 12px; }
+.cc-pv__photo { margin: 0; display: grid; gap: 4px; }
+.cc-pv__photo figcaption { margin: 0; }

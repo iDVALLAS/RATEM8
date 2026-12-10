@@ -23,7 +23,11 @@ export default function ComposeSend({ formId, model, action, label, write }: { f
     const subject = field("subject")?.value ?? "";
     const purpose = field("purpose")?.value === "marketing" ? "marketing" : "service";
     const to = field("to")?.value;
-    setLive({ ...model, purpose, by: "you", ...(model.to && to !== undefined ? { to: { ...model.to, value: to } } : {}), channels: model.channels.map((c) => (c.id === channel ? { ...c, body, ...(c.id === "email" ? { subject } : {}) } : { ...c, body: c.body || body })) });
+    // D122: a photo added in the composer goes with the email.
+    const token = field("photo")?.value ?? "";
+    const alt = field("photoAlt")?.value ?? "";
+    const photo = token ? { src: field("photoSrc")?.value ?? "", alt, w: Number(field("photoW")?.value) || 560, h: Number(field("photoH")?.value) || 420 } : null;
+    setLive({ ...model, purpose, by: "you", photo, hidden: { ...(model.hidden ?? {}), ...(token ? { photo: token, photoAlt: alt } : {}) }, ...(model.to && to !== undefined ? { to: { ...model.to, value: to } } : {}), channels: model.channels.map((c) => (c.id === channel ? { ...c, body, ...(c.id === "email" ? { subject } : {}) } : { ...c, body: c.body || body })) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, formId, channel]);
   const clear = () => {
@@ -31,6 +35,7 @@ export default function ComposeSend({ formId, model, action, label, write }: { f
     const s = field("subject");
     if (b) b.value = "";
     if (s) s.value = "";
+    document.getElementById(formId)?.dispatchEvent(new Event("cc:photo-clear"));
   };
   return (
     <PreviewSheet title={model.title} label={`${label}: ${model.title}`} trigger={<span>{label}</span>} triggerClassName="mlo-btn cc-pv-btn" submit onOpen={onOpen} dataKey={`compose:${formId}`}>

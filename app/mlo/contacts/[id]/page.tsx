@@ -78,6 +78,7 @@ import { composeModel, draftModel } from "@/lib/hold/models";
 import { approveDraftNowAction, deleteContactNowAction, forgetMemoryNowAction, removePropertyNowAction, sendNowAction, skipDraftNowAction } from "../../hold-actions";
 import PreviewSheet from "../../hold/PreviewSheet";
 import SendPreview from "../../hold/SendPreview";
+import EmailPhoto from "@/app/mlo/EmailPhoto";
 import ComposeSend from "../../hold/ComposeSend";
 import { ConfirmHold } from "../../hold/ActionPreview";
 import HoldInfo from "../../hold/HoldInfo";
@@ -227,6 +228,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                 <textarea name="body" rows={5} maxLength={4000} className="mlo-textarea" required />
                 <span className="mlo-note">Your <Link href="/mlo/signature">email signature</Link> and the required footer are added under it.</span>
               </label>
+              <EmailPhoto />
               <div className="mlo-row-form">
                 <select name="purpose" className="mlo-select" aria-label="What it's about" defaultValue="service">
                   <option value="service">About their loan or account ({gate.email.service.allowed ? "allowed now" : "not now"})</option>

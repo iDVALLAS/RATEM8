@@ -19,6 +19,8 @@
  *  - The body passes the same checks as every other draft.
  *  - D99: with a signature, the email has an HTML part too (the signature's
  *    links, bold labels and photo), and the plain-text part is unchanged.
+ *  - D122: an optional photo inside the email (lib/mail/photo.ts): only the
+ *    sender's own, and its description passes the same checks as the words.
  */
 import { randomBytes } from "node:crypto";
 import { accountStore, type User } from "@/lib/accounts/store";
@@ -32,6 +34,7 @@ import { checkDraft } from "@/lib/concierge/guard";
 import { recordPromises } from "@/lib/concierge/promises";
 import { clientLink } from "@/lib/clientpage/link";
 import { mailboxFor, sendFromMailbox } from "@/lib/mail/service";
+import { photoFor, photoHtml, photoText } from "@/lib/mail/photo";
 import { gateFor, type SendOutcome } from "./service";
 import { touchStore } from "./store";
 
@@ -93,7 +96,7 @@ export async function emailReadyFor(user: Pick<User, "id">): Promise<{ ready: bo
   return { ready: !!cfg, via: cfg ? "resend" : null, from: cfg?.from ?? null, reconnect: false };
 }
 
-export async function sendEmail(actor: User, contactId: string, rawSubject: string, rawBody: string, purpose: Purpose, now = new Date(), send: (msg: ResendMsg) => Promise<{ ok: boolean; id: string | null }> = resendSend, opts: { origin?: "human" | "concierge" | "template" | "campaign" | "agent"; after?: { text: string; note: string } } = {}): Promise<SendOutcome> {
+export async function sendEmail(actor: User, contactId: string, rawSubject: string, rawBody: string, purpose: Purpose, now = new Date(), send: (msg: ResendMsg) => Promise<{ ok: boolean; id: string | null }> = resendSend, opts: { origin?: "human" | "concierge" | "template" | "campaign" | "agent"; after?: { text: string; note: string }; photo?: { token: string; alt: string } | null } = {}): Promise<SendOutcome> {
   const c = await contactStore().get(contactId);
   if (!c || !canSee(actor, c)) return { ok: false, error: "No such contact." };
   if (!c.email) return { ok: false, error: "There's no email address for them." };
@@ -108,6 +111,14 @@ export async function sendEmail(actor: User, contactId: string, rawSubject: stri
   if (!s.ok) return { ok: false, error: `The subject ${s.reason}.` };
   const d = checkDraft(rawBody, { names: [c.firstName, c.lastName, actor.name.split(/\s+/)[0]], places: [c.city] });
   if (!d.ok) return { ok: false, error: `The email can't be sent: it ${d.reason}.` };
+  // D122: a photo must be the sender's own and still stored; its description is checked like the words.
+  const ph = opts.photo?.token ? await photoFor(actor.id, opts.photo.token, opts.photo.alt) : null;
+  if (ph && !ph.ok) return { ok: false, error: ph.error };
+  const photo = ph?.ok ? ph.photo : null;
+  if (photo?.alt) {
+    const a = checkDraft(photo.alt, { names: [c.firstName, c.lastName, actor.name.split(/\s+/)[0]], places: [c.city] });
+    if (!a.ok) return { ok: false, error: `The photo's description can't be sent: it ${a.reason}.` };
+  }
   const g = await gateFor(actor, c, "email", purpose, now);
   if (!g.allowed) {
     await accountStore().audit({ at: now.toISOString(), actor: actor.email, action: "gate.block.email", detail: { contactId, purpose, reason: g.reasons[0] ?? "" } });
@@ -117,7 +128,7 @@ export async function sendEmail(actor: User, contactId: string, rawSubject: stri
   const sig = await signatureBlock(actor).catch(() => null);
   // D107: fixed lines the server adds under the checked words (the partner portal invite: what it is and the join link). Never typed by anyone.
   const words = opts.after?.text ? `${d.text}\n\n${opts.after.text}` : d.text;
-  const { text, html } = composeEmail(words, sig, emailFooter(actor, clientLink(c.id, c.linkVersion ?? 0)));
+  const { text, html } = composeEmail(words, sig, emailFooter(actor, clientLink(c.id, c.linkVersion ?? 0)), photo ? { html: photoHtml(photo), text: photoText(photo) } : null);
   const mlo = mloById(actor.mloId);
   const fromName = (mlo?.name ?? actor.name ?? "LoanM8").replace(/[<>"]/g, "");
   let r: { ok: boolean; id: string | null; error?: string; retry?: boolean };
@@ -127,7 +138,7 @@ export async function sendEmail(actor: User, contactId: string, rawSubject: stri
   } else {
     r = await send({ from: `${fromName} <${cfg!.from}>`, to: c.email, replyTo: actor.email, subject: s.text, text, html });
   }
-  await touchStore().add({ id: `t_${randomBytes(9).toString("base64url")}`, contactId: c.id, ownerUserId: c.ownerUserId, channel: "email", purpose, direction: "out", body: `${s.text}\n\n${d.text}${opts.after?.note ? `\n\n${opts.after.note}` : ""}`, status: r.ok ? "sent" : "failed", providerId: r.id, note: g.basis, at: now.toISOString(), actor: actor.email, origin: opts.origin ?? "human" });
+  await touchStore().add({ id: `t_${randomBytes(9).toString("base64url")}`, contactId: c.id, ownerUserId: c.ownerUserId, channel: "email", purpose, direction: "out", body: `${s.text}\n\n${d.text}${photo ? `\n\n[${photo.alt ? `Photo: ${photo.alt}` : "Photo"}]` : ""}${opts.after?.note ? `\n\n${opts.after.note}` : ""}`, status: r.ok ? "sent" : "failed", providerId: r.id, note: g.basis, at: now.toISOString(), actor: actor.email, origin: opts.origin ?? "human" });
   await accountStore().audit({ at: now.toISOString(), actor: actor.email, action: "gate.send.email", detail: { contactId, purpose, ok: r.ok } });
   if (r.ok) await recordPromises(actor, c, d.text, `email:${r.id ?? now.toISOString()}`, now).catch(() => 0);
   return r.ok ? { ok: true } : { ok: false, error: r.error ?? "Resend didn't accept the email.", ...(r.retry ? { retryAt: later(r.error?.startsWith("Reconnect") ? 6 : 1) } : {}) };

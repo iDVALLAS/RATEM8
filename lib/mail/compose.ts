@@ -10,6 +10,10 @@
  * styles only, for Outlook and Gmail.
  *
  * Without a signature, an email stays plain text only, as before.
+ *
+ * D122: a photo (lib/mail/photo.ts) goes right under the message, before
+ * the signature: in the HTML part as the hosted picture, in the plain-text
+ * part as one line with its address. With a photo there's always an HTML part.
  */
 import { escapeHtml } from "@/lib/profile/sig-format";
 
@@ -35,14 +39,19 @@ export function textToHtml(s: string): string {
   return out.join("").replace(/\r?\n/g, "<br>");
 }
 
-export function composeEmail(body: string, sig: SigParts | null, footer: string | null = null): MailParts {
-  const text = footer === null ? (sig ? `${body}\n\n${sig.text}` : body) : `${body}\n\n${sig ? `${sig.text}\n\n` : ""}${footer}`;
-  if (!sig) return { text, html: null };
+/** A photo's two forms, made by lib/mail/photo.ts (photoHtml / photoText). */
+export type PhotoParts = { html: string; text: string };
+
+export function composeEmail(body: string, sig: SigParts | null, footer: string | null = null, photo: PhotoParts | null = null): MailParts {
+  const words = photo ? `${body}\n\n${photo.text}` : body;
+  const text = footer === null ? (sig ? `${words}\n\n${sig.text}` : words) : `${words}\n\n${sig ? `${sig.text}\n\n` : ""}${footer}`;
+  if (!sig && !photo) return { text, html: null };
   const html = [
     `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>`,
     `<body style="margin:0;padding:0;">`,
     `<div style="font-family:${FONT};font-size:14px;line-height:21px;color:#1d1d1f;">${textToHtml(body)}</div>`,
-    `<div style="margin:18px 0 0 0;">${sig.html}</div>`,
+    photo ? `<div style="margin:16px 0 0 0;">${photo.html}</div>` : "",
+    sig ? `<div style="margin:18px 0 0 0;">${sig.html}</div>` : "",
     footer === null ? "" : `<div style="margin:18px 0 0 0;font-family:${FONT};font-size:12px;line-height:18px;color:#6b6b70;">${textToHtml(footer)}</div>`,
     `</body></html>`,
   ].join("");

@@ -93,6 +93,10 @@ describe("hold actions call the existing send/approve functions", () => {
     expect(m.sendText).toHaveBeenCalledWith(user, "c1", "Hi", "marketing", "https://cc.example/api/twilio/status");
     await A.sendNowAction(fd({ contactId: "c1", channel: "email", purpose: "service", subject: "S", body: "B" }));
     expect(m.sendEmail).toHaveBeenCalledWith(user, "c1", "S", "B", "service");
+    // D122: a photo added in the composer rides along.
+    m.sendEmail.mockClear();
+    await A.sendNowAction(fd({ contactId: "c1", channel: "email", purpose: "service", subject: "S", body: "B", photo: "T".repeat(32), photoAlt: "The porch" }));
+    expect(m.sendEmail).toHaveBeenCalledWith(user, "c1", "S", "B", "service", undefined, undefined, { photo: { token: "T".repeat(32), alt: "The porch" } });
   });
 
   it("a blocked typed text says why (and when the window opens)", async () => {

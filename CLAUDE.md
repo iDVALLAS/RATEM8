@@ -662,6 +662,14 @@ continuity log is `LoanM8_Project_Handoff_README.md`.
     preview (as the first person sees it) + hold; each copy via `sendEmail` (marketing, signature, footer), marked before the next, a 90 s lock
     per job, 300 a day per LO (rest next morning), "try later" pauses the job; runs in `after()`, on page views and the daily tick; Stop;
     `cc_list_emails`; not assistants; audit counts only. Record permission's mixed line now says recording sends nothing.
+    D122 a photo inside an email (owner 2026-12-10, "inside the email, both places"; `lib/mail/photo.ts`, `app/mlo/EmailPhoto.tsx`, `app/mlo/mail-photo-actions.ts`,
+    copy `lib/content/email-photo.ts`): "Add a photo" on a contact's email box and on Email a list; shrunk on the device (JPEG, longest side 1,200 px, stored
+    details like location dropped), re-read by its header on the server (JPEG, 64–1,600 px, ≤450 KB), 40 a day, `cc_mail_photos`, served at the same public
+    `/sig/<token>.jpg` route (sig store first, then this one), kept because sent emails point at it. Hosted, never an attachment: `composeEmail`'s 4th part puts
+    it under the message and above the signature (HTML `width` for Outlook, `max-width:100%`), plain text gets "Photo (…): <url>". `sendEmail` `opts.photo`
+    {token, alt}: only the sender's own (`photoFor`), the description through `checkDraft`; the conversation logs "[Photo: …]". The list job keeps `photo` and
+    hands it to every copy. Beside the button: the checks can't read words in a picture (no rates or prices in photos) and people in marketing photos fall
+    under fair-housing advertising rules.
     D106 Agent Finder (`lib/finder/*`, never `lib/agents/*`; `/mlo/finder`, `/mlo/finder/[id]`, `/mlo/finder/data`, copy `lib/content/agent-finder.ts`): real estate
     agents ranked by an opening (`lib/finder/rank.ts` `RANK`, `signals.ts` `SIGNALS`): loan partner left/changed company/loyalty shift, moved firm or state,
     producer tier, quiet or new partners, new licensees; each with "How we know" (source + date). Facts from the LO's own closed loans (CD page 5 agents:
@@ -788,7 +796,7 @@ service area"), never scarcity language. Bracketed `[PLACEHOLDERS]` mean
    Do not promote to production and do not merge; production only on the
    owner's "promote".
 4. **Verify before every push:** `npm run verify` (lint, `check:copy`,
-   `check:identity`, `check:licensing`, 1961 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
+   `check:identity`, `check:licensing`, 1968 vitest tests (plus 37 live red-team cases, skipped without a key), production build, `check:bundle`). For layout changes also run the
    browser audits in `scripts/qa/` against a local `npm start` (see §7).
 5. **Facts come from config.** Never type a name, NMLS number,
    license, lender count, rate, or booking URL into a component.

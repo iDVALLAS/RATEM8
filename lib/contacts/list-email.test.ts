@@ -5,6 +5,7 @@ import { recordConsent } from "@/lib/contacts/service";
 import { MemoryContactStore, setContactStoreForTests, type Contact } from "@/lib/contacts/store";
 import { MemoryTouchStore, setTouchStoreForTests } from "@/lib/messaging/store";
 import type { sendEmail } from "@/lib/messaging/email";
+import { addMailPhoto, newMemoryMailPhotoStore, setMailPhotoStoreForTests } from "@/lib/mail/photo";
 import {
   audienceOf,
   checkListWords,
@@ -211,5 +212,27 @@ describe("D121 Write it with M8 for a list", () => {
     const call = vi.fn<ListWriteCall>();
     expect((await writeListEmail(lo, ids(...all), { topic: null, ask: "tell them today's rates" }, { now: NOW, call })).ok).toBe(false);
     expect(call).not.toHaveBeenCalled();
+  });
+});
+
+describe("D122 Email a list: a photo inside every copy", () => {
+  const jpeg = (w: number, h: number) => `data:image/jpeg;base64,${Buffer.from(new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, ...new Array(100).fill(0), 0xff, 0xd9])).toString("base64")}`;
+  beforeEach(() => setMailPhotoStoreForTests(newMemoryMailPhotoStore()));
+  afterEach(() => setMailPhotoStoreForTests(null));
+  it("keeps the sender's own photo on the job and hands it to every send; another person's photo is refused", async () => {
+    const lo = user("lw20");
+    const all = await seed(lo, 2, 2);
+    const mine = await addMailPhoto(lo.id, jpeg(900, 600), NOW);
+    const theirs = await addMailPhoto("someone-else", jpeg(900, 600), NOW);
+    if (!mine.ok || !theirs.ok) throw new Error("no photo");
+    expect((await startListEmail(lo, ids(...all), "", WORDS.subject, WORDS.body, NOW, { token: theirs.token, alt: "" })).ok).toBe(false);
+    expect((await startListEmail(lo, ids(...all), "", WORDS.subject, WORDS.body, NOW, { token: mine.token, alt: "Rates at 5.5%" })).ok).toBe(false);
+    const r = await startListEmail(lo, ids(...all), "", WORDS.subject, WORDS.body, NOW, { token: mine.token, alt: "Our open house" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.job.photo).toEqual({ token: mine.token, alt: "Our open house" });
+    const photos: unknown[] = [];
+    const send = vi.fn(async (...a: unknown[]) => (photos.push((a[7] as { photo?: unknown }).photo), { ok: true as const })) as unknown as Send;
+    expect(await runListEmail(r.job.id, NOW, { send })).toBe(2);
+    expect(photos).toEqual([{ token: mine.token, alt: "Our open house" }, { token: mine.token, alt: "Our open house" }]);
   });
 });

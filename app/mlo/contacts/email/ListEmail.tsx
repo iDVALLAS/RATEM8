@@ -7,6 +7,8 @@ import { ActionForm } from "../../hold/ActionPreview";
 import PreviewSheet from "../../hold/PreviewSheet";
 import type { HoldResult } from "../../hold/types";
 import type { ListWriteResult } from "@/lib/contacts/list-email";
+import { emailPhotoCopy as P } from "@/lib/content/email-photo";
+import EmailPhoto, { type PickedPhoto } from "../../EmailPhoto";
 
 type Checked = { ok: true; count: number; sample: { first: string; subject: string; body: string } } | { ok: false; error: string };
 const MAX_BODY = 600;
@@ -26,7 +28,7 @@ export default function ListEmail({
 }: {
   topics: { id: string; label: string }[];
   write: (i: { topic: string | null; ask: string }) => Promise<ListWriteResult>;
-  check: (subject: string, body: string) => Promise<Checked>;
+  check: (subject: string, body: string, photo: { token: string; alt: string } | null) => Promise<Checked>;
   send: (fd: FormData) => Promise<HoldResult>;
   canSend: boolean;
   count: number;
@@ -41,6 +43,7 @@ export default function ListEmail({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [prev, setPrev] = useState<{ subject: string; body: string } | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
   async function draft() {
@@ -143,6 +146,7 @@ export default function ListEmail({
           <span className="mlo-note" id={`${hid}-n`} aria-live="polite">{L.write.chars(body.length, MAX_BODY)}</span>
         </div>
         <p className="mlo-note" id={`${hid}-f`}>{L.write.firstNote} {L.write.foot}</p>
+        <EmailPhoto onChange={setPhoto} />
       </div>
 
       {canSend ? (
@@ -156,7 +160,7 @@ export default function ListEmail({
             dataKey="list-email"
             onOpen={() => {
               setChecked(null);
-              void check(subject, body).then(setChecked, () => setChecked({ ok: false, error: wc.failed }));
+              void check(subject, body, photo ? { token: photo.token, alt: photo.alt } : null).then(setChecked, () => setChecked({ ok: false, error: wc.failed }));
             }}
           >
             {!checked ? (
@@ -167,11 +171,16 @@ export default function ListEmail({
               <ActionForm hk="list-email" kind="send" action={send} label={L.preview.hold(checked.count)} long what={L.preview.what(checked.count, checked.sample.subject)}>
                 <input type="hidden" name="subject" value={subject} />
                 <input type="hidden" name="body" value={body} />
+                {photo ? <><input type="hidden" name="photo" value={photo.token} /><input type="hidden" name="photoAlt" value={photo.alt} /></> : null}
                 <p className="mlo-note">{L.preview.to(checked.count)}</p>
                 <p className="cc-pv__h">{L.preview.asSeen(checked.sample.first)}</p>
                 <div className="cc-lme__mail">
                   <p className="cc-lme__subj">{checked.sample.subject}</p>
                   <p className="cc-lme__text">{checked.sample.body}</p>
+                  {photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="cc-lme__photo" src={photo.src} alt={photo.alt || P.imgAlt} width={photo.w} height={photo.h} />
+                  ) : null}
                 </div>
                 <p className="mlo-note">{L.write.foot}</p>
               </ActionForm>
